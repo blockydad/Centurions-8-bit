@@ -17,8 +17,9 @@ Layout (matches docs/reference/title_reference.png):
   rows 11-18 X-pose centurion figure (16x32 design scaled x2), suit PF0,
              white highlights PF1, skin PF3 (multicolor cells 128+),
              navy glow backdrop; four 8px players side by side overlay the
-             figure with 2 extra colors (dark gold fists/boots/leg shading
-             on the outer quarters, silver chest/belt detail inside)
+             figure with 2 extra colors (dark gold rim shading down the
+             whole outer silhouette, silver visor/chest-pack/belt detail
+             inside)
   rows 19-20 blue globe with white grid under the figure (32x16 px);
              top-left/top-right/bottom-middle sections green land
   rows 21-23 starry sky fading back to dark navy
@@ -127,38 +128,38 @@ SMALL_FONT = {  # 5x7, one string per row
 # '4' player-overlay dark gold (design px 0-3/12-15 only), '5' silver
 # (design px 4-11 only).
 XPOSE = [
-    "14....2222....41",
-    "14...211112...41",
-    "11...233332...11",
-    ".11..233332..11.",
-    ".11...2332...11.",
-    "..1...2222...1..",
-    "..14.222222.41..",
-    "...1121111211...",
-    "....12155121....",
-    "....12111121....",
+    "44....2222....44",
+    "44...255552...44",
+    "44...233332...44",
+    ".44..233332..44.",
+    ".44...2332...44.",
+    "..4...2222...4..",
+    "..44.222222.44..",
+    "...4121111214...",
+    "....12555521....",
+    "....12555521....",
     ".....211112.....",
     ".....211112.....",
-    ".....225522.....",
+    ".....255552.....",
     "....22111122....",
     "....11....11....",
     "...41......14...",
     "...41......14...",
-    "..14........41..",
-    "..14........41..",
-    "..14........41..",
-    ".41..........14.",
-    ".41..........14.",
-    ".41..........14.",
-    ".21..........12.",
-    "11............11",
-    "11............11",
-    "11............11",
-    "111..........111",
-    "1141........1411",
-    "1141........1411",
-    "1221........1221",
-    "1221........1221",
+    "..44........44..",
+    "..44........44..",
+    "..44........44..",
+    ".44..........44.",
+    ".44..........44.",
+    ".44..........44.",
+    ".24..........42.",
+    "44............44",
+    "44............44",
+    "44............44",
+    "444..........444",
+    "4444........4444",
+    "4444........4444",
+    "4224........4224",
+    "4224........4224",
 ]
 
 STARS = [(0, 5), (0, 12), (0, 18), (0, 24), (0, 31), (0, 36),
@@ -307,7 +308,8 @@ def figure_pmg():
             if fig[dr][dx] in "45":
                 q, bx = divmod(dx, 8)
                 pm[q * 128 + j] |= 0x80 >> bx
-    assert sum(bin(b).count("1") for b in pm) == 60, "unexpected mark count"
+    total = sum(bin(b).count("1") for b in pm)
+    assert total >= 200, f"overlay lost its shading pass: {total} bits"
     return pm
 
 
