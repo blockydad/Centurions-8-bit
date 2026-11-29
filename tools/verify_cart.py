@@ -93,7 +93,7 @@ def parse_xex(path):
 
 def main():
     raw = open(CART, "rb").read()
-    magic, cart_type, checksum, zero = struct.unpack("<4sIII", raw[:16])
+    magic, cart_type, checksum, zero = struct.unpack(">4sIII", raw[:16])
     payload = raw[16:]
     assert magic == b"CART", "bad cart magic"
     assert cart_type == 65, f"unexpected cart type {cart_type}"

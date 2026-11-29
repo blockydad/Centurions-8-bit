@@ -4,9 +4,11 @@
 ' verification in Altirra happens on the dev machine.
 ' Anything that fails here gets fixed as a whole-file edit, never a patch.
 '
-' One test room. Walk, jump, gravity, coyote time, 4-frame walk cycle,
-' frame-driven music sequencer (voices 1-3), jump SFX (voice 4).
-' No bank switching, no DLIs, no attract mode.
+' Two states (gmode): 0 = M1 title screen (DLI color-band poster with
+' logo, subtitle, blinking prompt, X-pose figure; START or fire starts the
+' game), 1 = the M0 test room. Walk, jump, gravity, coyote time, 4-frame
+' walk cycle, frame-driven music sequencer (voices 1-3), jump SFX (voice 4).
+' No bank switching; the title screen adds one DLI blob at $B740.
 '
 ' Music: hand-arranged E-minor action placeholder (tools/music.py ->
 ' gen/music.bin + gen/song_ord.bin) driving the frame sequencer on voices
@@ -41,6 +43,9 @@ DATA hd_bin() BYTEFILE "gen/hd.bin"
 DATA charset_data() BYTEFILE "gen/charset.bin"
 DATA music_pat() BYTEFILE "gen/music.bin"
 DATA song_theme_ord() BYTEFILE "gen/song_ord.bin"
+DATA title_bin() BYTEFILE "gen/title.bin"
+DATA title_chr() BYTEFILE "gen/title_glyphs.bin"
+DATA title_dli() BYTEFILE "gen/title_dli.bin"
 
 ' --- Hardware ---
 SDMCTL = 559 : SDLSTL = 560 : CHBAS = 756
@@ -55,6 +60,7 @@ CHSET = $A000
 SCR   = $A400
 SHAD  = $A800
 DL    = $B700
+DLBLOB = $B740      ' title DLI/VBI blob (180 B; $B800+ is PMG space)
 
 ' --- Game constants ---
 GRAV = 20          ' downward accel (fixed point, 1/64 px per frame^2)
@@ -70,6 +76,10 @@ MUS_RATE = 5       ' frames per 16th step = 180 BPM at 60 fps
 PATROL_MIN = 40    ' auto-patrol bounds (feet stay on the platform, cols 10-21)
 PATROL_MAX = 72
 PATROL_VX = 80     ' patrol speed (~1.25 px/frame)
+TBLOB_VBI = 48     ' blob offsets - MUST match tools/title.py
+TBLOB_OLD = 54
+TBLOB_CNT = 64
+TBLOB_BLINK = 74   ' T0[9] = row 9 COLPF0 (PRESS START blink byte)
 
 ' Hero suit colors (PF0, register 708): 0=Ace blue, 1=Jake gold, 2=Max green
 DATA suit_col() BYTE = $8A, $2A, $CA
@@ -92,6 +102,7 @@ hero_id = 0 : prev_sel = 0
 sfx_t = 0
 last_rt = 0 : mus_accum = 0 : mus_step = 0 : mus_idx = 0
 song_id = 1 : mus_rate = MUS_RATE
+gmode = 0 : blink_t = 0 : blink_on = 1
 
 ' =============================================================
 PROC Fail code
@@ -113,10 +124,16 @@ PROC InitHardware
   POKE DL, $BB
   IF PEEK(DL) <> $BB THEN EXEC Fail 3
 
-  ' Charset
-  MOVE ADR(charset_data), CHSET, 1024
+ENDPROC
 
-  ' Screen: clear, floor of rock (tile 84) on rows 22-23
+PROC StartGame
+  ' Leave the title DLIs behind (the VBI chain stays hooked up; VDSLST
+  ' goes quiet with NMIEN bit 7 off).
+  POKE NMIEN, $40
+  gmode = 1
+
+  ' Gameplay charset + M0 room screen
+  MOVE ADR(charset_data), CHSET, 1024
   MSET SCR, 960, 0
   MSET SCR + 22 * 40, 40, 84
   MSET SCR + 23 * 40, 40, 84
@@ -127,8 +144,12 @@ PROC InitHardware
   ' Clean copy of the screen for glyph-cache cell restore
   MOVE SCR, SHAD, 960
 
-  ' Display list
+  ' Display list back to plain mode-4 rows (no DLIs)
   DPOKE ADR(dlist) + 30, ADR(dlist)
+  POKE ADR(dlist) + 3, $44
+  FOR i = 6 TO 28
+    POKE ADR(dlist) + i, $04
+  NEXT i
   DPOKE SDLSTL, ADR(dlist)
   POKE CHBAS, CHSET / 256
 
@@ -141,6 +162,70 @@ PROC InitHardware
 
   ' Playfield DMA only: no PMG in M0
   POKE SDMCTL, 46
+
+  ' Fresh hero state for a new run
+  px = 56 : py = 112
+  px_fp = px * 64 : py_fp = py * 64
+  vx = 0 : vy = 0
+  on_ground = 0 : coyote_t = 0 : anim_t = 0 : anim_f = 0
+  facing = 1 : walk_dir = 1
+  old_px = px : old_py = py : old_f = -1
+  sfx_t = 0
+ENDPROC
+
+PROC InitTitle
+  ' Poster screen, full title charset page, DLI blob at $B740
+  MOVE ADR(title_bin), SCR, 960
+  MOVE ADR(title_chr), CHSET, 1024
+  MOVE ADR(title_dli), DLBLOB, 180
+
+  ' Display list: DLI on row 0 ($C4) and rows 1-22 ($84); row 23 plain
+  DPOKE ADR(dlist) + 30, ADR(dlist)
+  POKE ADR(dlist) + 3, $C4
+  FOR i = 6 TO 27
+    POKE ADR(dlist) + i, $84
+  NEXT i
+  POKE ADR(dlist) + 28, $04
+  DPOKE SDLSTL, ADR(dlist)
+  POKE CHBAS, CHSET / 256
+  POKE SDMCTL, 46
+
+  ' Chain the OS VBI behind ours (keeps RTCLOK + shadow register updates),
+  ' then enable both NMI sources. The blob's VBI resets the DLI row count
+  ' every frame; the row-0 DLI rolls CNT from $FF to 0.
+  ' Poke the OS VBI address byte-by-byte: FastBasic arithmetic is signed
+  ' 16-bit, so ov / 256 would store $E5 for an OS vector like $E47A
+  ' (negative truncation) and mis-chain the VBI on real hardware.
+  ov = PEEK(548) + PEEK(549) * 256
+  POKE DLBLOB + TBLOB_OLD, PEEK(548)
+  POKE DLBLOB + TBLOB_OLD + 1, PEEK(549)
+  DPOKE 548, DLBLOB + TBLOB_VBI
+  DPOKE 512, DLBLOB
+  POKE NMIEN, $C0
+
+  ' Row-0 palette until the first DLI (also covers the 3 blank top lines)
+  POKE 708, $0E : POKE 709, 0 : POKE 710, 0 : POKE 711, 0
+  POKE 712, $84
+ENDPROC
+
+PROC TitleFrame
+  ' Blink PRESS START by poking the row-9 COLPF0 band entry (T0[9]); the
+  ' DLIs re-read the table every frame, so the table byte is the truth.
+  INC blink_t
+  IF blink_t >= 20
+    blink_t = 0
+    blink_on = 1 - blink_on
+    IF blink_on = 1
+      POKE DLBLOB + TBLOB_BLINK, $0E
+    ELSE
+      POKE DLBLOB + TBLOB_BLINK, 0
+    ENDIF
+  ENDIF
+
+  ' START (CONSOL bit 0) or joystick fire starts the game
+  IF (PEEK(CONSOL) & 1) = 0 OR PEEK(644) = 0
+    EXEC StartGame
+  ENDIF
 ENDPROC
 
 PROC UpdateSong
@@ -313,12 +398,19 @@ ENDPROC
 
 ' =============================================================
 EXEC InitHardware
+EXEC InitTitle
 last_rt = PEEK(20)
 
 DO
-  ' Wait for vertical blank FIRST, so the blit starts at the top of the
-  ' frame with maximum time before the beam reaches the sprite region.
+  ' Wait for vertical blank FIRST, so per-frame work starts at the top of
+  ' the frame with maximum time before the beam reaches the sprite region.
   PAUSE 1
+  EXEC UpdateSong
+  EXEC UpdateSfx
+
+  IF gmode = 0
+    EXEC TitleFrame
+  ELSE
   st = PEEK(632)
   trg = PEEK(644)
 
@@ -383,6 +475,5 @@ DO
   IF vy <> 0 THEN anim_f = 3
 
   EXEC HDRender
-  EXEC UpdateSong
-  EXEC UpdateSfx
+  ENDIF
 LOOP

@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+"""Instruction-level verification of the title-screen DLI blob (py65).
+
+Executes the real gen/title_dli.bin code at $B740 and asserts:
+
+  1. one DLI pass pokes COLPF0-3 + COLBK from the band tables at the
+     rolled-over CNT index, then restores A/X and the stack, returning
+     to the address the NMI pushed
+  2. the VBI stub sets CNT = $FF and jumps to the OS VBI address the
+     engine patches into +54/+55
+  3. blob offsets/sizes match the engine constants (parsed from
+     engine/centurions.bas) and the generator's contract
+  4. gen/title.bin and gen/title_glyphs.bin have sane contents
+
+This is the closest thing to an Altirra run available in this sandbox.
+"""
+
+import os
+import re
+import sys
+
+from py65.devices.mpu6502 import MPU
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+BLOB_ADDR = 0xB740
+OFF_VBI = 48
+OFF_OLD = 54
+OFF_CNT = 64
+OFF_T0 = 65
+BANDS = 23
+BLOB_LEN = 180
+
+SENTINEL = 0x1234
+
+
+class FlatMem:
+    """64K flat RAM with GTIA color-register readback."""
+
+    def __init__(self):
+        self.ram = bytearray(65536)
+
+    def __getitem__(self, addr):
+        return self.ram[addr]
+
+    def __setitem__(self, addr, value):
+        if isinstance(addr, slice):
+            self.ram[addr] = bytes(v & 0xFF for v in value)
+        else:
+            self.ram[addr] = value & 0xFF
+
+
+def run_until(mpu, stop_pc, max_steps=10000):
+    for _ in range(max_steps):
+        if mpu.pc == stop_pc:
+            return
+        mpu.step()
+    raise AssertionError(f"CPU never reached ${stop_pc:04X}")
+
+
+def check_static(blob, engine_text):
+    assert len(blob) == BLOB_LEN, f"blob is {len(blob)} bytes, want {BLOB_LEN}"
+    assert blob[0:3] == bytes([0x48, 0x8A, 0x48]), "DLI prologue missing"
+    assert blob[3] == 0xEE, "DLI does not INC CNT"
+    assert blob[6] == 0xAE, "DLI does not LDX CNT"
+    for i, reg in enumerate((0x12, 0x13, 0x14, 0x15, 0x1A)):
+        sta = blob[9 + i * 6 + 3:9 + i * 6 + 6]
+        assert sta == bytes([0x8D, reg, 0xD0]), f"COLPF poke {i} wrong: {sta.hex()}"
+    assert blob[OFF_VBI] == 0xA9 and blob[OFF_VBI + 1] == 0xFF, "VBI does not LDA #$FF"
+    assert blob[OFF_VBI + 5] == 0x4C, "VBI does not end in JMP"
+    assert blob[43:48] == bytes(5), "DLI overruns its 48-byte slot"
+
+    t0 = blob[OFF_T0:OFF_T0 + BANDS]
+    assert t0[9] == 0x0E, "row 9 (PRESS START) COLPF0 is not white"
+    assert blob[OFF_T0 + 3 * BANDS + 22] == 0x00, "row 22 COLBK not black"
+    assert t0[2] == t0[3] == t0[4] == 0x2A, "logo band COLPF0 not the orange suit tone"
+    assert blob[OFF_T0 + 1 * BANDS + 2] == 0x36, "logo band COLPF1 not the red right half"
+    assert blob[OFF_T0 + 2 * BANDS + 2] == 0x0E, "logo band COLPF2 not the white outline"
+
+    m = re.search(r"^DLBLOB = \$([0-9A-Fa-f]+)", engine_text, re.M)
+    assert m, "engine has no DLBLOB constant"
+    assert int(m.group(1), 16) == BLOB_ADDR, "engine DLBLOB != $B740"
+    for name, val in (("TBLOB_VBI", OFF_VBI), ("TBLOB_OLD", OFF_OLD),
+                      ("TBLOB_BLINK", OFF_T0 + 9)):
+        m = re.search(rf"^{name} = (\d+)", engine_text, re.M)
+        assert m and int(m.group(1)) == val, f"engine {name} mismatch"
+    print("[PASS] blob layout, tables, and engine constants agree")
+
+
+def check_dli(blob):
+    mem = FlatMem()
+    mem[BLOB_ADDR:BLOB_ADDR + len(blob)] = blob
+
+    for cnt_in, row in ((0xFF, 0), (5, 6), (9, 10)):
+        mem.ram[0x0100:0x0200] = bytes(256)
+        sp = 0x7F
+        mem[0x0100 + sp + 1] = 0x00          # P (don't care)
+        mem[0x0100 + sp + 2] = SENTINEL & 0xFF
+        mem[0x0100 + sp + 3] = SENTINEL >> 8
+        mem[BLOB_ADDR + OFF_CNT] = cnt_in
+
+        mpu = MPU(memory=mem)
+        mpu.sp = sp
+        mpu.a = 0x5A
+        mpu.x = 0xC3
+        mpu.pc = BLOB_ADDR
+        run_until(mpu, SENTINEL)
+
+        x = (cnt_in + 1) & 0xFF
+        want = [blob[OFF_T0 + ti * BANDS + x] for ti in range(5)]
+        got = [mem[0xD012], mem[0xD013], mem[0xD014], mem[0xD015], mem[0xD01A]]
+        assert got == want, f"DLI row pokes wrong: {[hex(g) for g in got]} != {[hex(w) for w in want]}"
+        assert mpu.a == 0x5A, "DLI did not restore A"
+        assert mpu.x == 0xC3, "DLI did not restore X"
+        assert mpu.sp == sp + 3, f"DLI stack unbalanced: {mpu.sp} != {sp + 3}"
+        if cnt_in == 0xFF:
+            assert x == 0 and want[4] == 0x84, "row-0 DLI did not roll CNT to sky band"
+    print("[PASS] DLI pokes 5 color registers per row, restores A/X/SP, RTIs")
+
+
+def check_vbi(blob):
+    mem = FlatMem()
+    mem[BLOB_ADDR:BLOB_ADDR + len(blob)] = blob
+    mem[BLOB_ADDR + OFF_CNT] = 0
+    mem[BLOB_ADDR + OFF_OLD] = SENTINEL & 0xFF
+    mem[BLOB_ADDR + OFF_OLD + 1] = SENTINEL >> 8
+
+    mpu = MPU(memory=mem)
+    mpu.pc = BLOB_ADDR + OFF_VBI
+    run_until(mpu, SENTINEL)
+    assert mem[BLOB_ADDR + OFF_CNT] == 0xFF, "VBI did not set CNT = $FF"
+    print("[PASS] VBI sets CNT = $FF and chains to the patched OS VBI")
+
+
+def check_engine_boot():
+    """Run the compiled engine in py65 from its run address and assert the
+    InitTitle path really produced the title screen (the stub verifies only
+    that the engine was copied and started).
+
+    The FastBasic runtime needs a sliver of OS state that Altirra normally
+    provides, so the sim stands in for it:
+      - MEMTOP ($02E5/$02E6, 16-bit little-endian) must be above the
+        program end or the runtime prints its "Memory Error" banner
+      - CIOV ($E456) is called during startup (close-all); RTS is enough
+      - CONSOL ($D01F) reads $07 (no keys) and STRIG0's shadow 644 reads 1
+        (not pressed) so TitleFrame does not fall into StartGame
+      - RTCLOK+2 (address 20) is pumped to simulate VBlank frames, which is
+        what PAUSE 1 and UpdateSong wait on; no NMI is injected, so the
+        DLI/VBI code itself is exercised only by check_dli/check_vbi
+    """
+    import struct
+
+    xex_path = os.path.join(ROOT, "engine", "centurions.xex")
+    if not os.path.isfile(xex_path):
+        raise AssertionError(
+            "engine/centurions.xex missing - this check runs the compiled "
+            "engine and must come after the compile step in build.ps1")
+    xex = open(xex_path, "rb").read()
+    segs = []
+    i = 2
+    while i + 4 <= len(xex):
+        start, end = struct.unpack("<HH", xex[i:i + 4])
+        segs.append((start, xex[i + 4:i + 4 + (end - start + 1)]))
+        i += 4 + (end - start + 1)
+    assert len(segs) == 3, \
+        f"expected 3 xex segments (main/zp/run), got {len(segs)}"
+    main_seg, zp_seg, run_seg = segs
+    assert zp_seg[0] < 0x0100, "second segment is not zero-page"
+    assert run_seg[0] == 0x02E0 and len(run_seg[1]) == 2, \
+        "third segment is not the run vector"
+    run_addr = run_seg[1][0] | (run_seg[1][1] << 8)
+
+    mem = FlatMem()
+    for s, d in segs:
+        mem.ram[s:s + len(d)] = d
+
+    mem[0x02E5] = 0xFF                   # MEMTOP = $BFFF > program end
+    mem[0x02E6] = 0xBF
+    mem[0xE456] = 0x60                   # CIOV: RTS (success)
+
+    old_vbi = 0xE47A                     # stand-in for the OS immediate VBI
+    mem[548] = old_vbi & 0xFF
+    mem[549] = old_vbi >> 8
+
+    mem[0xD01F] = 0x07                   # CONSOL: no START/SELECT/OPTION
+    mem[644] = 1                         # STRIG0: trigger not pressed
+
+    mpu = MPU(memory=mem)
+    mpu.pc = run_addr
+    for n in range(400_000):
+        if n % 5000 == 0:                # frame pump: RTCLOK+2 tick
+            mem[20] = (mem[20] + 1) & 0xFF
+        mpu.step()
+        assert mpu.pc != 0, \
+            f"engine jumped to $0000 at step {n} (OS call into empty ROM?)"
+
+    title = open(os.path.join(ROOT, "gen", "title.bin"), "rb").read()
+    chrblk = open(os.path.join(ROOT, "gen", "title_glyphs.bin"), "rb").read()
+    blob = open(os.path.join(ROOT, "gen", "title_dli.bin"), "rb").read()
+
+    assert mem.ram[0xA400:0xA400 + 960] == title, "SCR does not hold the title screen"
+    assert mem.ram[0xA000:0xA000 + 1024] == chrblk, "CHSET does not hold the title page"
+    got_blob = bytes(mem.ram[BLOB_ADDR:BLOB_ADDR + BLOB_LEN])
+    expect = bytearray(blob)
+    expect[OFF_OLD:OFF_OLD + 2] = struct.pack("<H", old_vbi)
+    expect[OFF_T0 + 9] = got_blob[OFF_T0 + 9]   # blink toggles every 20 frames
+    assert got_blob == bytes(expect), \
+        "blob not moved to $B740 (or patched VBI/blink bytes wrong)"
+    assert got_blob[OFF_T0 + 9] in (0x0E, 0), "blink byte not $0E/0"
+    assert mem[BLOB_ADDR + OFF_OLD] == (old_vbi & 0xFF) \
+        and mem[BLOB_ADDR + OFF_OLD + 1] == (old_vbi >> 8), "old-VBI JMP not patched"
+    assert mem[0xD40E] == 0xC0, "NMIEN not set to VBI+DLI"
+    assert mem[559] == 46, "SDMCTL not re-enabled"
+    assert mem[756] == 0xA0, "CHBAS not pointed at CHSET"
+    dl = mem[560] + mem[561] * 256
+    assert mem[dl + 3] == 0xC4, "DL row 0 lacks the DLI bit"
+    assert all(mem[dl + i] == 0x84 for i in range(6, 28)), "DL rows 1-22 lack DLI bits"
+    assert mem[dl + 28] == 0x04, "DL row 23 must stay plain"
+    print("[PASS] engine boot: InitTitle installed screen/charset/blob/VBI/DLI")
+
+
+def check_data():
+    title = open(os.path.join(ROOT, "gen", "title.bin"), "rb").read()
+    assert len(title) == 960, f"title.bin is {len(title)} bytes, want 960"
+    logo = title[2 * 40:5 * 40]
+    assert max(logo) >= 14, "logo rows are empty"
+    assert any(b >= 128 for b in title[10 * 40:18 * 40]), "figure has no multicolor cells"
+    assert any(b for b in title[6 * 40:7 * 40]), "subtitle row empty"
+    assert any(b for b in title[9 * 40:10 * 40]), "prompt row empty"
+
+    chrblk = open(os.path.join(ROOT, "gen", "title_glyphs.bin"), "rb").read()
+    assert len(chrblk) == 1024, f"title_glyphs.bin is {len(chrblk)} bytes, want 1024"
+    assert chrblk[0:80] == bytes(80), "codes 0-9 must stay blank"
+    print("[PASS] title.bin cells and title_glyphs.bin page are sane")
+
+
+def main():
+    blob = open(os.path.join(ROOT, "gen", "title_dli.bin"), "rb").read()
+    engine_text = open(os.path.join(ROOT, "engine", "centurions.bas")).read()
+    check_static(blob, engine_text)
+    check_dli(blob)
+    check_vbi(blob)
+    check_data()
+    check_engine_boot()
+    print("TITLE VERIFICATION PASSED")
+
+
+if __name__ == "__main__":
+    main()

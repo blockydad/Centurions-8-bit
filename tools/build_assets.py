@@ -10,6 +10,9 @@ Outputs:
   gen/charset.bin       ANTIC 4 playfield charset (1024 bytes, BYTEFILE)
   gen/music.bin         music patterns (128 bytes each, BYTEFILE)
   gen/song_ord.bin      song pattern order table (BYTEFILE)
+  gen/title.bin         title screen cells (960 bytes, BYTEFILE)
+  gen/title_glyphs.bin  title charset page (1024 bytes, BYTEFILE)
+  gen/title_dli.bin     title DLI/VBI blob (180 bytes, BYTEFILE)
   gen/sprites_data.bas  PMG-layer sprite frames (M1 use)
   previews/*.png        review artifacts for sprite/tile art
 """
@@ -26,6 +29,7 @@ STEPS = [
     ("hd_chars", os.path.join(HERE, "hd_chars.py")),
     ("tiles", os.path.join(HERE, "tiles.py")),
     ("music", os.path.join(HERE, "music.py")),
+    ("title", os.path.join(HERE, "title.py")),
 ]
 
 # Josh's FujiConvert cartridge is consumed by build_cart.py (theme audio
@@ -41,6 +45,9 @@ def expected_outputs():
         os.path.join(ROOT, "gen", "music.bin"),
         os.path.join(ROOT, "gen", "sprites_data.bas"),
         os.path.join(ROOT, "gen", "song_ord.bin"),
+        os.path.join(ROOT, "gen", "title.bin"),
+        os.path.join(ROOT, "gen", "title_glyphs.bin"),
+        os.path.join(ROOT, "gen", "title_dli.bin"),
     ]
 
 

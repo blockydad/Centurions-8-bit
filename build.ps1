@@ -51,6 +51,12 @@ if (-not (Test-Path $xex)) {
 $size = (Get-Item $xex).Length
 if ($size -lt 1024) { throw "centurions.xex is only $size bytes - suspiciously small." }
 
+# Title verification includes the instruction-level boot check, which runs
+# the compiled engine - it must see the binary from THIS build, not a stale
+# one from the previous run.
+& $PythonExe tools\verify_title.py
+if ($LASTEXITCODE -ne 0) { throw "Title verification failed." }
+
 Write-Host "`n[3/4] Building cartridge..." -ForegroundColor Cyan
 & $PythonExe tools\build_cart.py
 if ($LASTEXITCODE -ne 0) { throw "Cart build failed." }

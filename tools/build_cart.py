@@ -7,6 +7,12 @@ Cart layout, 8KB banks:
   banks N+1..       theme audio banks copied verbatim from Josh's FujiConvert
                     cartridge (sample banks only; its player bank is dropped)
 
+Header note: the CART format stores the type and checksum fields in MSB
+(big-endian) order - the spec in atari800's DOC/cart.txt says so, and the
+FujiConvert theme cartridge (type 65, MSB) is the working reference. Writing
+them little-endian makes Altirra read type 0x41000000 and reject the image
+with "No compatible mappers found".
+
 Atari cartridge boot convention (verified against FujiConvert's player image
 and the atari800 cartridge documentation):
   $BFFA-B  START vector - the OS jumps here when the cart's flags say
@@ -65,6 +71,10 @@ def parse_xex(path):
         i += 4 + n
     if len(segs) < 3:
         sys.exit("FAIL: expected main, zero-page and run-vector segments")
+    if len(segs) > 3:
+        sys.exit("FAIL: xex has " + str(len(segs)) + " segments; the boot stub\n"
+                 "copies only main + zero-page and would drop: "
+                 + ", ".join(f"${s:04X}" for s, _ in segs[3:]))
     main_seg = segs[0]
     zp_seg = next(((a, d) for a, d in segs if a < 0x0100), None)
     run_seg = next(((a, d) for a, d in segs if a == 0x02E0), None)
@@ -83,6 +93,9 @@ def emit_copy_chunk(dst_hi, bank, pages, tail_abs=None):
                   BANK_LO_REG >> 8])          # LDA #blo / STA $D5A0
     out += bytes([0xA9, (bank >> 8) & 0xFF, 0x8D, BANK_HI_REG & 0xFF,
                   BANK_HI_REG >> 8])          # LDA #bhi / STA $D5A1
+    out += bytes([0xA9, 0xA0, 0x85, 0x81])    # LDA #$A0 / STA $81 (window
+                                              # base: INC $81 walked it past
+                                              # $BFFF after the previous bank)
     out += bytes([0xA9, dst_hi, 0x85, 0x83])  # LDA #dsthi / STA $83
     out += bytes([0xA2, pages])               # LDX #pages
     loop = bytes([0xB1, 0x80,                # c: LDA ($80),Y
@@ -120,7 +133,7 @@ def build_stub(main_seg, zp_seg, run_addr):
     full_chunks = len(main_data) // BANK
     rem = len(main_data) % BANK
 
-    P1_LEN = 15
+    P1_LEN = 17   # SEI LDX#0 LDA STA INX CPX BNE JMP (phase-1 self-copy)
     STUB_RAM = 0x0600
 
     body = bytearray()
@@ -181,16 +194,19 @@ def build_stub(main_seg, zp_seg, run_addr):
     # Phase 1: the OS enters the stub inside the bank-mapped window, where
     # any $D5A0/$D5A1 write would instantly swap the code under the running
     # CPU. So the stub first copies itself to free RAM at $0600 and continues
-    # there; every bank write then executes from RAM.
+    # there; every bank write then executes from RAM. Count-up + CPX (not
+    # DEX/BPL, whose N flag breaks past 128) so the stub may exceed 128 B.
     total = P1_LEN + len(body)
-    assert total <= 0x80, "boot stub too large for BPL one-page RAM copy"
+    assert total <= 0xFF, "boot stub too large for one-page RAM copy"
     p1 = bytearray([0x78])                                     # SEI
-    p1 += bytes([0xA2, total - 1])                             # LDX #total-1
+    p1 += bytes([0xA2, 0x00])                                  # LDX #0
     p1 += bytes([0xBD, 0x00, 0xA0])                            # l: LDA $A000,X
     p1 += bytes([0x9D]) + struct.pack("<H", STUB_RAM)          #     STA $0600,X
-    p1 += bytes([0xCA])                                        #     DEX
-    p1 += bytes([0x10, (3 - 12) & 0xFF])                       #     BPL l
+    p1 += bytes([0xE8])                                        #     INX
+    p1 += bytes([0xE0, total])                                 #     CPX #total
+    p1 += bytes([0xD0, (3 - (len(p1) + 2)) & 0xFF])            #     BNE l
     p1 += bytes([0x4C]) + struct.pack("<H", STUB_RAM + P1_LEN)  # JMP body
+    assert len(p1) == P1_LEN, f"phase-1 length {len(p1)} != P1_LEN {P1_LEN}"
 
     stub = p1 + body
     tail_addr = STUB_RAM + P1_LEN + (len(body) - TAIL_LEN)
@@ -245,8 +261,8 @@ def build_cart():
 
     payload = b"".join(banks)
     checksum = sum(payload) & 0xFFFFFFFF
-    header = (b"CART" + struct.pack("<I", CART_TYPE_THECART_32M)
-              + struct.pack("<I", checksum) + struct.pack("<I", 0))
+    header = (b"CART" + struct.pack(">III", CART_TYPE_THECART_32M,
+                                    checksum, 0))
     with open(OUT, "wb") as f:
         f.write(header + payload)
     print(f"[cart] bank 0 = boot stub, banks 1-{engine_banks - 2} = engine, "
