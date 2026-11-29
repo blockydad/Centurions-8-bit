@@ -337,13 +337,34 @@ def check_game_boot():
     game = False
     game_frames = 0
     game_loops = 0
-    for _ in range(6_000_000):
+    # After 240 patrol frames, settle momentum (stick up = no horizontal
+    # input), then drive 30-frame phases: right (7), left (11), up-right
+    # (6), down-left (9). Sample the engine's vx var at each phase end and
+    # assert its SIGN - HPOS deltas are unreliable here because the loop
+    # runs every 2 frames, so HPOS lags px mid-phase. STICK0 diagonals:
+    # 10=up-left, 6=up-right, 9=down-left, 5=down-right; the engine must
+    # map 6 to RIGHT and 9 to LEFT. VAR_VX is the fb_var_VX address from
+    # the `fb -g` label dump of this exact source.
+    VAR_VX = 0x4266
+    script = [(240, 300, 14), (300, 330, 7), (330, 360, 11), (360, 390, 6), (390, 420, 9)]
+    # track min/max of vx within each phase (robust to the 2-frame loop lag)
+    vx_extremes = {}
+    for _ in range(14_000_000):
         if mpu.processorCycles >= next_frame:
             mem[20] = (mem[20] + 1) & 0xFF
             next_frame += FRAME
             frames += 1
             if game:
                 game_frames += 1
+                for lo, hi, st in script:
+                    if lo <= game_frames < hi:
+                        mem[632] = st
+                        lo16 = mem.ram[VAR_VX] | (mem.ram[VAR_VX + 1] << 8)
+                        if lo16 >= 32768:
+                            lo16 -= 65536
+                        cur = vx_extremes.setdefault((lo, hi), [lo16, lo16])
+                        cur[0] = min(cur[0], lo16)
+                        cur[1] = max(cur[1], lo16)
         if mpu.pc == pause_pc and game:
             game_loops += 1
         mpu.step()
@@ -359,7 +380,7 @@ def check_game_boot():
             dl = mem[560] + mem[561] * 256
             if mem[dl + 3] == 0x44:   # game room DL row 0 = plain LMS $44
                 game = True
-        if game and game_frames >= 240:
+        if game and game_frames >= 420:
             break
 
     assert game, "engine never entered the game room (StartGame not reached)"
@@ -383,8 +404,20 @@ def check_game_boot():
     assert game_loops >= 100, \
         f"main loop too slow in game mode: {game_loops} iterations in " \
         f"{game_frames} frames (glyph-blitter regression: need >=100/240)"
+    # stick direction sanity via vx extremes: 7=right, 6=up-right must
+    # reach vx > 0; 11=left, 9=down-left must reach vx < 0
+    phases = {(300, 330): (7, 1), (330, 360): (11, -1),
+              (360, 390): (6, 1), (390, 420): (9, -1)}
+    assert set(vx_extremes) == {(lo, hi) for lo, hi, _ in script}, \
+        f"stick script did not reach all phases: {sorted(vx_extremes)}"
+    for rng, (st, want_sign) in phases.items():
+        lo_v, hi_v = vx_extremes[rng]
+        got = hi_v if want_sign > 0 else lo_v
+        assert got * want_sign > 0, \
+            f"st={st} phase vx range [{lo_v},{hi_v}], want sign {want_sign:+d}"
     print(f"[PASS] game boot: PMG hero live, loop at "
-          f"{game_loops}/{game_frames} frames (perf regression guard)")
+          f"{game_loops}/{game_frames} frames, stick mapping OK "
+          f"(vx ranges { {k: tuple(v) for k, v in vx_extremes.items()} })")
 
 
 def main():

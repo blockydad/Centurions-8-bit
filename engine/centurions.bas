@@ -295,7 +295,7 @@ PROC UpdateSong
   dt = (now_rt - last_rt) & 255
   last_rt = now_rt
   IF dt = 0 THEN EXIT
-  IF dt > 4 THEN dt = 4
+  IF dt > 8 THEN dt = 8
   mus_accum = mus_accum + dt
 
   DO
@@ -438,11 +438,12 @@ DO
   st = PEEK(632)
   trg = PEEK(644)
 
-  ' Horizontal input -> acceleration (stick: 11=left, 7=right, diagonals 5/6/9/10)
-  IF st = 11 OR st = 10 OR st = 6
+  ' Horizontal input -> acceleration. STICK0: 15=center, 14=up, 13=down,
+  ' 11=left, 7=right, 10=up-left, 6=up-right, 9=down-left, 5=down-right.
+  IF st = 11 OR st = 10 OR st = 9
     vx = vx - 12
     facing = -1
-  ELIF st = 7 OR st = 9 OR st = 5
+  ELIF st = 7 OR st = 6 OR st = 5
     vx = vx + 12
     facing = 1
   ELSE
@@ -451,9 +452,11 @@ DO
   IF vx < -140 THEN vx = -140
   IF vx > 140 THEN vx = 140
 
-  ' Auto-patrol when the stick is neutral: walk the platform, turn at the
-  ' bounds. Any stick input hands control back instantly.
-  IF st = 15
+  ' Auto-patrol when the stick is neutral AND the hero is on the ground:
+  ' walk the platform, turn at the bounds. Any stick input hands control
+  ' back instantly; in the air a neutral stick just bleeds velocity off
+  ' (no mid-jump drift).
+  IF st = 15 AND on_ground = 1
     IF px <= PATROL_MIN THEN walk_dir = 1
     IF px >= PATROL_MAX THEN walk_dir = -1
     vx = PATROL_VX * walk_dir
