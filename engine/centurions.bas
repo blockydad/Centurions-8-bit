@@ -236,6 +236,20 @@ PROC InitTitle
 ENDPROC
 
 PROC TitleFrame
+  ' Re-assert the PMG overlay state every frame, after the VBI and
+  ' before the beam reaches the figure. The boot-time pokes in InitTitle
+  ' are not enough on real hardware: the emulator shows the overlay
+  ' data displaced right and stretched to quadruple width, which means
+  ' some per-frame agent (OS VBI chain) rewrites HPOSP/SIZEP after our
+  ' one-time init. Re-poking here wins because TitleFrame runs after
+  ' the VBI, and nothing else touches these registers during the
+  ' visible frame (the DLI only writes COLPF/COLBK). Also refreshes the
+  ' player data in case $BA00-$BBFF gets scribbled.
+  MOVE ADR(title_pmg), $BA00, 512
+  POKE SIZEP0, 1 : POKE SIZEP1, 1 : POKE SIZEP2, 1 : POKE SIZEP3, 1
+  POKE HPOSP0, 136 : POKE HPOSP1, 152 : POKE HPOSP2, 168 : POKE HPOSP3, 184
+  POKE 704, $26 : POKE 705, $0A : POKE 706, $0A : POKE 707, $26
+
   ' Blink PRESS START by poking the row-9 COLPF0 band entry (T0[8]; the
   ' DLIs re-read the table every frame, so the table byte is the truth).
   INC blink_t

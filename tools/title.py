@@ -51,12 +51,15 @@ PMG overlay (gen/title_pmg.bin, 512 B): double-line resolution, so a
 player byte covers 2 scanlines and byte 16 = playfield top (scanline 32;
 De Re Atari: 16 bytes per player lie above the standard playfield). The
 figure occupies scanlines 120-183 -> bytes 60-91 of each 128 B block.
-Players are 8 color clocks wide = 8 scaled px = 4 design px, so P0-P3
-tile left to right over the 32px figure (P0 at HPOS 112: the playfield's
-left edge is HPOS 48 per De Re Atari, plus 64 px). Art discipline: '4'
-marks (dark gold) only in design px 0-3/12-15, '5' (silver) only in
-4-11 - the generator asserts this. Base glyphs map '4'->'1', '5'->'2'
-(the overlay covers those pixels; keeps the charset 2bpp-valid).
+Players are double-width (SIZEP = 1: 16 color clocks = 8 scaled px = 4
+design px), so P0-P3 tile left to right over the 32-scaled-px figure:
+the visible window is 336 clocks, the playfield starts at clock 8, and
+the figure spans cells 16-23 = clocks 136-199 -> HPOS 136/152/168/184,
+re-asserted every frame in TitleFrame (see engine InitTitle/TitleFrame).
+Art discipline: '4' marks (dark gold) only in design px 0-3/12-15,
+'5' (silver) only in 4-11 - the generator asserts this. Base glyphs
+map '4'->'1', '5'->'2' (the overlay covers those pixels; keeps the
+charset 2bpp-valid).
 
 Outputs: gen/title.bin (960), gen/title_glyphs.bin (1024),
 gen/title_dli.bin (180), gen/title_pmg.bin (512),
