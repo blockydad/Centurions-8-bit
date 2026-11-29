@@ -56,8 +56,11 @@ highest-definition Atari 8-bit games (e.g. Great Axe) draw their casts.
   >= 128 is a borrowed cell and is restored from SHAD next frame.
 - **Pre-shifted data:** Python emits 4 shift variants (0-3 mode-4 pixels)
   per animation frame; the engine never shifts at runtime. Data layout:
-  `DATA ace_f{0-3}_s{0-3}() BYTE` = 32 rows x 5 cells = 160 bytes each;
-  engine byte = `ADR(ace_f{f}_s{s}) + row*5 + cell`.
+  `gen/hd.bin` = 4 frames x 4 shifts x 160 bytes, frame-major (frame `f`,
+  shift `s` at offset `(f*4 + s)*160`); engine byte = `ADR(hd_bin) +
+  (f*4 + s)*160 + row*5 + cell`. Loaded via `DATA hd_bin() BYTEFILE`, the
+  cross-compiler's raw-binary data directive (there is no INCLUDE statement
+  in FastBasic - verified in the compiler grammar, v4.8.1).
 - **Shared playfield palette** (tiles and char-sprites share registers):
   708 = PF0 hero suit (Ace `$8A` / Jake `$2A` / Max `$CA`), 709 = PF1 metal
   `$0C`, 710 = PF2 terrain `$84`, 711 = PF3 skin `$36`, 712 = BAK dark.

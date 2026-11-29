@@ -15,14 +15,16 @@
 '   PF3 (711) = skin, BAK (712) = backdrop.
 ' SELECT key cycles hero = a single POKE to 708. PMG is unused in M0
 ' (SDMCTL bit 3 off); M1 adds a PMG underlay for 1px outlines.
-' NOTE: INCLUDE paths resolve relative to this file; if fb.exe resolves them
-' against the CWD instead on first compile, run fb from the project root
-' (build.ps1 already does).
+' Data files are loaded with DATA ... BYTEFILE (the cross-compiler has no
+' INCLUDE statement). BYTEFILE resolves the path against this file's folder
+' first, then the CWD; build.ps1 runs fb from the project root, so "gen/..."
+' works.
 ' =============================================================
 
-INCLUDE "gen/hd_data.bas"
-INCLUDE "gen/charset_data.bas"
-INCLUDE "gen/music_data.bas"
+DATA hd_bin() BYTEFILE "gen/hd.bin"
+DATA charset_data() BYTEFILE "gen/charset.bin"
+DATA music_pat() BYTEFILE "gen/music.bin"
+DATA song_theme_ord() BYTE = 0, 1, 2, 3
 
 ' --- Hardware ---
 SDMCTL = 559 : SDLSTL = 560 : CHBAS = 756
@@ -86,14 +88,7 @@ PROC InitHardware
   IF PEEK(DL) <> $BB THEN EXEC Fail 3
 
   ' Charset
-  MOVE ADR(charset_0), CHSET + 0, 128
-  MOVE ADR(charset_1), CHSET + 128, 128
-  MOVE ADR(charset_2), CHSET + 256, 128
-  MOVE ADR(charset_3), CHSET + 384, 128
-  MOVE ADR(charset_4), CHSET + 512, 128
-  MOVE ADR(charset_5), CHSET + 640, 128
-  MOVE ADR(charset_6), CHSET + 768, 128
-  MOVE ADR(charset_7), CHSET + 896, 128
+  MOVE ADR(charset_data), CHSET, 1024
 
   ' Screen: clear, floor of rock (tile 84) on rows 22-23
   MSET SCR, 960, 0
@@ -189,7 +184,7 @@ PROC MoveAndCollide
   ENDIF
   r1 = (py + 2) / 8
   r2 = (py + 28) / 8
-  EXEC TileAt c r1
+  EXEC TileAt c, r1
   EXEC Solid TILE
   IF SOLID
     px_fp = px_fp - vx
@@ -213,10 +208,10 @@ PROC MoveAndCollide
     r = (py + 32) / 8
     c1 = (px + 1) / 4
     c2 = (px + 14) / 4
-    EXEC TileAt c1 r
+    EXEC TileAt c1, r
     EXEC Solid TILE
     IF SOLID THEN on_ground = 1
-    EXEC TileAt c2 r
+    EXEC TileAt c2, r
     EXEC Solid TILE
     IF SOLID THEN on_ground = 1
     IF on_ground
@@ -241,49 +236,9 @@ PROC HDRender
     NEXT cc
   NEXT rr
 
-  ' Pick the pre-shifted frame base (16 branches; arrays are not contiguous).
+  ' Pick the pre-shifted frame: gen/hd.bin is frame-major, 160 bytes per shift.
   s = px & 3
-  IF anim_f = 0
-    IF s = 0
-      fbase = ADR(ace_f0_s0)
-    ELIF s = 1
-      fbase = ADR(ace_f0_s1)
-    ELIF s = 2
-      fbase = ADR(ace_f0_s2)
-    ELSE
-      fbase = ADR(ace_f0_s3)
-    ENDIF
-  ELIF anim_f = 1
-    IF s = 0
-      fbase = ADR(ace_f1_s0)
-    ELIF s = 1
-      fbase = ADR(ace_f1_s1)
-    ELIF s = 2
-      fbase = ADR(ace_f1_s2)
-    ELSE
-      fbase = ADR(ace_f1_s3)
-    ENDIF
-  ELIF anim_f = 2
-    IF s = 0
-      fbase = ADR(ace_f2_s0)
-    ELIF s = 1
-      fbase = ADR(ace_f2_s1)
-    ELIF s = 2
-      fbase = ADR(ace_f2_s2)
-    ELSE
-      fbase = ADR(ace_f2_s3)
-    ENDIF
-  ELSE
-    IF s = 0
-      fbase = ADR(ace_f3_s0)
-    ELIF s = 1
-      fbase = ADR(ace_f3_s1)
-    ELIF s = 2
-      fbase = ADR(ace_f3_s2)
-    ELSE
-      fbase = ADR(ace_f3_s3)
-    ENDIF
-  ENDIF
+  fbase = ADR(hd_bin) + (anim_f * 4 + s) * 160
 
   ' Blit: composite sprite pixels over tile glyphs into cache slots.
   c = px / 4 : r = py / 8 : v = py & 7

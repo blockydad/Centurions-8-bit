@@ -6,10 +6,10 @@ inconsistent. The engine consumes the emitted include files; nothing is ever
 patched in place.
 
 Outputs:
-  gen/hd_data.bas       HD char-sprite frames (glyph-cache blitter)
-  gen/sprites_data.bas  sprite frames as DATA (P0/P1 layer bytes; PMG use)
-  gen/music_data.bas    music patterns + song order tables (validated)
-  gen/charset.bin       ANTIC 4 playfield charset (1024 bytes)
+  gen/hd.bin            HD char-sprite frames, raw binary (BYTEFILE)
+  gen/charset.bin       ANTIC 4 playfield charset (1024 bytes, BYTEFILE)
+  gen/music.bin         music patterns (512 bytes, BYTEFILE)
+  gen/sprites_data.bas  PMG-layer sprite frames (M1 use)
   previews/*.png        review artifacts for sprite/tile art
 """
 
@@ -30,11 +30,10 @@ STEPS = [
 
 def expected_outputs():
     return [
-        os.path.join(ROOT, "gen", "hd_data.bas"),
-        os.path.join(ROOT, "gen", "sprites_data.bas"),
-        os.path.join(ROOT, "gen", "charset_data.bas"),
+        os.path.join(ROOT, "gen", "hd.bin"),
         os.path.join(ROOT, "gen", "charset.bin"),
-        os.path.join(ROOT, "gen", "music_data.bas"),
+        os.path.join(ROOT, "gen", "music.bin"),
+        os.path.join(ROOT, "gen", "sprites_data.bas"),
     ]
 
 

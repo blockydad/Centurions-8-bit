@@ -21,17 +21,10 @@ CACHE_BASE = 14
 
 
 def load_hd_data():
-    """Parse gen/hd_data.bas exactly as the engine will read it."""
-    arrays = {}
-    with open(os.path.join(ROOT, "gen", "hd_data.bas")) as f:
-        for line in f:
-            if line.startswith("DATA "):
-                name, vals = line[5:].split(" BYTE = ")
-                arrays[name.strip().rstrip("()")] = [int(v) for v in vals.split(",")]
-    assert len(arrays) == 16
-    for name, vals in arrays.items():
-        assert len(vals) == 160, name
-    return arrays
+    """Load gen/hd.bin exactly as the engine will (BYTEFILE blob)."""
+    blob = open(os.path.join(ROOT, "gen", "hd.bin"), "rb").read()
+    assert len(blob) == 4 * 4 * 160
+    return blob
 
 
 def load_charset():
@@ -54,11 +47,11 @@ def build_screen():
 class Engine:
     """The exact HDRender algorithm from engine/centurions.bas."""
 
-    def __init__(self, scr, chset, arrays):
+    def __init__(self, scr, chset, hd_bin):
         self.scr = bytearray(scr)
         self.shad = bytearray(scr)
         self.chset = bytearray(chset)
-        self.arrays = arrays
+        self.hd_bin = hd_bin
         self.old_px = 0
         self.old_py = 0
 
@@ -75,11 +68,10 @@ class Engine:
                 if b >= 128:
                     scr[i] = shad[i]
 
-        # pick pre-shifted frame base (engine: 16-branch IF tree)
+        # pick pre-shifted frame (engine formula: frame-major blob)
         s = px & 3
-        fbase_name = f"ace_f{anim_f}_s{s}"
-        fbase = self.arrays[fbase_name]
-        fb = 0  # engine uses ADR(); we index the parsed list directly
+        fbase = self.hd_bin
+        fb = (anim_f * 4 + s) * 160
 
         # blit
         c = px // 4
@@ -152,7 +144,7 @@ def hw_render(scr, chset, px, py, anim_f, w=160, h=192):
 
 
 def main():
-    arrays = load_hd_data()
+    hd_bin = load_hd_data()
     chset0 = load_charset()
     scr0 = build_screen()
 
@@ -170,7 +162,7 @@ def main():
            (110, 84, 60), (228, 172, 132)]
     scale = 4
     shots = []
-    eng = Engine(scr0, chset0, arrays)
+    eng = Engine(scr0, chset0, hd_bin)
     for label, px, py, f in scenarios:
         eng.hdrender(px, py, f)
         eng.assert_clean(px, py)
