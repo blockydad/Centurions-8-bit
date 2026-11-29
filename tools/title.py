@@ -37,8 +37,8 @@ by the blitter during gameplay, so no restore bookkeeping is needed there.
 
 DLI blob (gen/title_dli.bin, 180 B at $B740; table Tn[i] = row i palette):
   +0   DLI: save A/X, INC CNT, poke COLPF0-3 + COLBK from 5 tables
-  +48  VBI: CNT = $FF (the row-0 DLI rolls it to 0), JMP old VBI
-  +54  operand of that JMP - engine patches the saved OS VBI address
+  +48  VBI: PHA, CNT = $FF (the row-0 DLI rolls it to 0), PLA, JMP old VBI
+  +56  operand of that JMP - engine patches the saved OS VBI address
   +64  CNT byte
   +65  T0[23] COLPF0 rows 1..23 (T[i] renders on row i+1)
   +88  T1[23] COLPF1, +111 T2[23] COLPF2, +134 T3[23] COLPF3,
@@ -79,7 +79,7 @@ from atarilib import write_png  # noqa: E402
 BLOB_ADDR = 0xB740
 OFF_DLI = 0
 OFF_VBI = 48
-OFF_OLD = 54
+OFF_OLD = 56
 OFF_CNT = 64
 OFF_T0 = 65
 BLINK_IDX = 9            # T0 index displayed on row 10 (PRESS START)
@@ -468,10 +468,15 @@ def main():
     d += bytes([0x68, 0xAA, 0x68, 0x40])                 # PLA TAX PLA RTI
     assert len(d) <= OFF_VBI, len(d)
     blob[OFF_DLI:OFF_DLI + len(d)] = d
-    blob[OFF_VBI:OFF_VBI + 8] = bytes([
+    blob[OFF_VBI:OFF_VBI + 10] = bytes([
+        0x48,                                            # PHA (must not
+                                                         # clobber the
+                                                         # interrupted
+                                                         # engine's A)
         0xA9, 0xFF,                                      # LDA #$FF
         0x8D, (BLOB_ADDR + OFF_CNT) & 0xFF,
         (BLOB_ADDR + OFF_CNT) >> 8,                      # STA CNT
+        0x68,                                            # PLA
         0x4C, 0x00, 0x00])                               # JMP old VBI
     for ri, band in enumerate(bands()):
         for ci, val in enumerate(band):

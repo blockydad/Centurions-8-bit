@@ -26,7 +26,7 @@ ROOT = os.path.dirname(HERE)
 
 BLOB_ADDR = 0xB740
 OFF_VBI = 48
-OFF_OLD = 54
+OFF_OLD = 56
 OFF_CNT = 64
 OFF_T0 = 65
 BANDS = 23
@@ -67,8 +67,10 @@ def check_static(blob, engine_text):
     for i, reg in enumerate((0x16, 0x17, 0x18, 0x19, 0x1A)):
         sta = blob[9 + i * 6 + 3:9 + i * 6 + 6]
         assert sta == bytes([0x8D, reg, 0xD0]), f"COLPF poke {i} wrong: {sta.hex()}"
-    assert blob[OFF_VBI] == 0xA9 and blob[OFF_VBI + 1] == 0xFF, "VBI does not LDA #$FF"
-    assert blob[OFF_VBI + 5] == 0x4C, "VBI does not end in JMP"
+    assert blob[OFF_VBI] == 0x48, "VBI does not save A (PHA)"
+    assert blob[OFF_VBI + 1] == 0xA9 and blob[OFF_VBI + 2] == 0xFF, "VBI does not LDA #$FF"
+    assert blob[OFF_VBI + 6] == 0x68, "VBI does not restore A (PLA)"
+    assert blob[OFF_VBI + 7] == 0x4C, "VBI does not end in JMP"
     assert blob[43:48] == bytes(5), "DLI overruns its 48-byte slot"
 
     t0 = blob[OFF_T0:OFF_T0 + BANDS]
@@ -130,10 +132,12 @@ def check_vbi(blob):
     mem[BLOB_ADDR + OFF_OLD + 1] = SENTINEL >> 8
 
     mpu = MPU(memory=mem)
+    mpu.a = 0x5A
     mpu.pc = BLOB_ADDR + OFF_VBI
     run_until(mpu, SENTINEL)
     assert mem[BLOB_ADDR + OFF_CNT] == 0xFF, "VBI did not set CNT = $FF"
-    print("[PASS] VBI sets CNT = $FF and chains to the patched OS VBI")
+    assert mpu.a == 0x5A, "VBI clobbered A (interrupted engine code corrupts)"
+    print("[PASS] VBI preserves A, sets CNT = $FF, chains to the patched OS VBI")
 
 
 def check_engine_boot():

@@ -81,7 +81,7 @@ PATROL_MIN = 40    ' auto-patrol bounds (feet stay on the platform, cols 10-21)
 PATROL_MAX = 72
 PATROL_VX = 80     ' patrol speed (~1.25 px/frame)
 TBLOB_VBI = 48     ' blob offsets - MUST match tools/title.py
-TBLOB_OLD = 54
+TBLOB_OLD = 56
 TBLOB_CNT = 64
 TBLOB_BLINK = 74   ' T0[9] = band rendered on row 10 (PRESS START blink;
                    ' DLIs fire on the last scanline of a row, so T[i]
