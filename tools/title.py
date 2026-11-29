@@ -17,7 +17,8 @@ Layout (matches docs/reference/title_reference.png):
   rows 11-18 X-pose centurion figure (16x32 design scaled x2), suit PF0,
              white highlights PF1, skin PF3 (multicolor cells 128+),
              navy glow backdrop
-  rows 19-20 blue globe with white grid under the figure (32x16 px)
+  rows 19-20 blue globe with white grid under the figure (32x16 px);
+             top-left/top-right/bottom-middle sections green land
   rows 21-23 starry sky fading back to dark navy
 
 DLI timing: ANTIC fires the DLI on the LAST scanline of a mode row, so a
@@ -147,7 +148,7 @@ SUBTITLE = (0x0E, 0, 0, 0, 0x82)
 PROMPT = (0x0E, 0, 0, 0, 0x82)
 FIG_TOP = (0x2A, 0x0E, 0, 0x28, 0x84)
 FIG_BOT = (0x2A, 0x0E, 0, 0x28, 0x84)
-GLOBE = (0x0E, 0, 0x8A, 0, 0x84)
+GLOBE = (0x0E, 0xCA, 0x8A, 0, 0x84)
 SKY2 = (0x0E, 0, 0, 0, 0x82)
 DEEP = (0x0E, 0, 0, 0, 0x80)
 
@@ -255,10 +256,18 @@ def scaled_figure():
 
 
 def globe_grid():
-    """32x16 px: blue globe, white rim + grid. '1'=white (PF0),
-    '3'=blue (PF2; plain cells, pair 11)."""
+    """32x16 px: blue globe, white rim + grid, green land. The grid
+    divides the globe into six sections; top-left, top-right and
+    bottom-middle are land. '1'=white rim/grid (PF0), '2'=green land
+    (PF1), '3'=blue ocean (PF2; plain cells, pair 11)."""
     W, H = 32, 16
     cx, cy, rx, ry = 15.5, 7.5, 15.0, 7.0
+
+    def land(x, y):
+        top = y < 7
+        left, mid, right = x < 10, 10 <= x <= 21, x > 21
+        return (top and (left or right)) or (not top and mid)
+
     g = []
     for y in range(H):
         row = []
@@ -270,6 +279,8 @@ def globe_grid():
                 row.append(".")
             elif d > 0.85 or y == 7 or x in (10, 21):
                 row.append("1")
+            elif land(x, y):
+                row.append("2")
             else:
                 row.append("3")
         g.append("".join(row))
@@ -399,12 +410,13 @@ def main():
           f"gen/title_dli.bin ({BLOB_LEN})")
 
     # --- preview ----------------------------------------------------
-    PAL_ORDER = [0x00, 0x80, 0x82, 0x84, 0x0E, 0x1E, 0x28, 0x2A, 0x8A]
+    PAL_ORDER = [0x00, 0x80, 0x82, 0x84, 0x0E, 0x1E, 0x28, 0x2A, 0x8A,
+                 0xCA]
     PAL_RGB = {
         0x00: (0, 0, 0), 0x80: (16, 22, 96), 0x82: (30, 42, 126),
         0x84: (48, 68, 162), 0x0E: (232, 232, 232),
         0x1E: (240, 220, 60), 0x28: (236, 120, 88), 0x2A: (230, 140, 40),
-        0x8A: (70, 110, 230),
+        0x8A: (70, 110, 230), 0xCA: (64, 178, 90),
     }
     pal = {c: i for i, c in enumerate(PAL_ORDER)}
     scale = 8

@@ -77,6 +77,8 @@ def check_static(blob, engine_text):
     assert t0[2] == t0[3] == t0[4] == 0x2A, "logo band COLPF0 not the orange suit tone"
     assert blob[OFF_T0 + 1 * BANDS + 3] == 0x1E, "logo band COLPF1 not the gold right half"
     assert blob[OFF_T0 + 2 * BANDS + 3] == 0x0E, "logo band COLPF2 not the white outline"
+    assert blob[OFF_T0 + 1 * BANDS + 18] == 0xCA \
+        and blob[OFF_T0 + 1 * BANDS + 19] == 0xCA, "globe band COLPF1 not green land"
     assert t0[1] == t0[6] == 0x2A, "arch rows lost the logo palette"
 
     m = re.search(r"^DLBLOB = \$([0-9A-Fa-f]+)", engine_text, re.M)
