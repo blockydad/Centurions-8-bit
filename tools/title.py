@@ -48,15 +48,19 @@ blink byte T0[9] at +74 (T[9] renders on row 10 = PRESS START). Offsets
 are FIXED; the engine's constants must match (tools/verify_title.py).
 
 PMG overlay (gen/title_pmg.bin, 512 B): double-line resolution, so a
-player byte covers 2 scanlines and byte 16 = playfield top (scanline 32;
-De Re Atari: 16 bytes per player lie above the standard playfield). The
-figure occupies scanlines 120-183 -> bytes 60-91 of each 128 B block.
-Players are double-width (SIZEP = 1: 16 color clocks = 8 scaled px = 4
-design px), so P0-P3 tile left to right over the 32-scaled-px figure:
-the visible window is 336 clocks, the playfield starts at clock 8, and
-the figure spans cells 16-23 = clocks 136-199 -> HPOS 136/152/168/184,
-re-asserted every frame in TitleFrame (see engine InitTitle/TitleFrame).
-Art discipline: '4' marks (dark gold) only in design px 0-3/12-15,
+player byte covers 2 scanlines and byte 16 = playfield top. The figure
+occupies bytes 60-91 of each 128 B block (PMG_BYTE0; empirically the
+overlay top lands exactly on the figure top in Altirra).
+Horizontal geometry (verified against Josh's Altirra screenshots, see
+tools/check_title_shot.py): ANTIC mode 4 px = 1 color clock (160 px
+playfield = 160 clocks), and the normal playfield's left edge is at
+HPOS 48. The figure spans cells 16-23 = playfield px 64-95 = HPOS
+112-143. One overlay bit = 1 scaled px = 1 clock, so players are
+NORMAL width (SIZEP = 0, 8 clocks each) and P0..P3 at HPOS
+112/120/128/136 tile the figure exactly. GPRIOR must be 3 (priority
+select 11: all players above all playfield) or the overlay hides
+behind the figure's own pixels - the engine pokes it every frame.
+P0/P3 dark gold on the outer quarters, P1/P2 silver inside.
 '5' (silver) only in 4-11 - the generator asserts this. Base glyphs
 map '4'->'1', '5'->'2' (the overlay covers those pixels; keeps the
 charset 2bpp-valid).
@@ -83,16 +87,16 @@ BLOB_LEN = 180
 BANDS = 23
 
 # PMG overlay: P0..P3 blocks of 128 B in gen/title_pmg.bin. Double-line
-# byte j displays on scanlines 2j/2j+1 (byte 16 = playfield top); the
-# figure spans screen rows 11-18 = scanlines 120-183, i.e. bytes 60-91.
-# HPOS: the visible window is 336 color clocks, so the 320-clock
-# playfield starts at clock 8. Mode-4 px are 2 clocks wide and the
-# figure spans cells 16-23 = clocks 136..199. Players are double-width
-# (SIZEP = 1, 16 clocks each) so one overlay bit = 1 scaled px, and
-# P0..P3 at HPOS 136/152/168/184 tile the figure left to right.
+# byte j displays on scanlines 2j/2j+1; the figure top lands on byte 60
+# (verified empirically against Altirra screenshots). ANTIC mode 4 px =
+# 1 color clock and the playfield left edge = HPOS 48, so the figure
+# (cells 16-23 = playfield px 64-95) spans HPOS 112-143. Players are
+# NORMAL width (SIZEP = 0: 1 clock per bit = 1 scaled px) and P0..P3 at
+# HPOS 112/120/128/136 tile the figure left to right. GPRIOR = 3 puts
+# the players above the figure's playfield pixels.
 # P0/P3 dark gold on the outer quarters, P1/P2 silver inside.
 PMG_BYTE0 = 60
-PMG_HPOS = (136, 152, 168, 184)
+PMG_HPOS = (112, 120, 128, 136)
 PMG_COLORS = (0x26, 0x0A, 0x0A, 0x26)
 
 # Chunky 6x12 design letters, scaled x2 -> 12x24 screen px.

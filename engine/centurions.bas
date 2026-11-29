@@ -50,7 +50,7 @@ DATA title_pmg() BYTEFILE "gen/title_pmg.bin"
 
 ' --- Hardware ---
 SDMCTL = 559 : SDLSTL = 560 : CHBAS = 756
-PMBASE = $D407 : GRACTL = $D01D
+PMBASE = $D407 : GRACTL = $D01D : GPRIOR = $D01B
 HPOSP0 = $D000 : HPOSP1 = $D001 : HPOSP2 = $D002 : HPOSP3 = $D003
 SIZEP0 = $D008 : SIZEP1 = $D009 : SIZEP2 = $D00A : SIZEP3 = $D00B
 CONSOL = $D01F
@@ -197,22 +197,26 @@ PROC InitTitle
   POKE CHBAS, CHSET / 256
   POKE SDMCTL, 46
 
-  ' PMG overlay over the figure: four double-width (16 color clock)
+  ' PMG overlay over the figure: four normal-width (8 color clock)
   ' players side by side (double line, so players live at PMBASE $B8 +
   ' $200/$280/$300/$380 and one byte covers 2 scanlines). Missiles stay
   ' blank. Colors go to the shadow registers 704-707; the OS VBI copies
   ' them to $D012-$D015.
-  ' HPOS: the visible window is 336 color clocks, so the 320-clock
-  ' playfield starts at clock 8. Mode-4 pixels are 2 clocks wide, and
-  ' the figure spans cells 16-23 = clocks 8 + 16*8 .. 8 + 24*8 =
-  ' 136..199. Each double-width player covers 16 clocks = 8 scaled px,
-  ' so one overlay bit (1 bit per scaled px in gen/title_pmg.bin) is
-  ' exactly 2 clocks wide: P0..P3 tile the figure left to right.
+  ' HPOS: mode-4 pixels are 1 color clock wide (160 px playfield = 160
+  ' clocks) and the normal playfield's left edge sits at HPOS 48. The
+  ' figure spans cells 16-23 = playfield px 64-95 = HPOS 112-143. One
+  ' overlay bit (1 bit per scaled px in gen/title_pmg.bin) is exactly
+  ' 1 clock, so players are NORMAL width and P0..P3 at HPOS
+  ' 112/120/128/136 tile the figure left to right. GPRIOR = 3 (priority
+  ' select 11) puts the players above the figure's playfield pixels -
+  ' with GPRIOR 0 they hide behind the figure and only leak through its
+  ' background gaps.
   MSET $B980, 128, 0
   MOVE ADR(title_pmg), $BA00, 512
   POKE PMBASE, $B8
-  POKE SIZEP0, 1 : POKE SIZEP1, 1 : POKE SIZEP2, 1 : POKE SIZEP3, 1
-  POKE HPOSP0, 136 : POKE HPOSP1, 152 : POKE HPOSP2, 168 : POKE HPOSP3, 184
+  POKE GPRIOR, 3
+  POKE SIZEP0, 0 : POKE SIZEP1, 0 : POKE SIZEP2, 0 : POKE SIZEP3, 0
+  POKE HPOSP0, 112 : POKE HPOSP1, 120 : POKE HPOSP2, 128 : POKE HPOSP3, 136
   POKE 704, $26 : POKE 705, $0A : POKE 706, $0A : POKE 707, $26
   POKE GRACTL, 3
 
@@ -236,18 +240,15 @@ PROC InitTitle
 ENDPROC
 
 PROC TitleFrame
-  ' Re-assert the PMG overlay state every frame, after the VBI and
-  ' before the beam reaches the figure. The boot-time pokes in InitTitle
-  ' are not enough on real hardware: the emulator shows the overlay
-  ' data displaced right and stretched to quadruple width, which means
-  ' some per-frame agent (OS VBI chain) rewrites HPOSP/SIZEP after our
-  ' one-time init. Re-poking here wins because TitleFrame runs after
-  ' the VBI, and nothing else touches these registers during the
-  ' visible frame (the DLI only writes COLPF/COLBK). Also refreshes the
-  ' player data in case $BA00-$BBFF gets scribbled.
+  ' Belt-and-braces: re-assert the PMG overlay state every frame.
+  ' Screenshot forensics proved the registers already hold the init
+  ' values at render time, so this is insurance against future runtime
+  ' agents, not a fix. It also refreshes the player data in case
+  ' $BA00-$BBFF ever gets scribbled.
   MOVE ADR(title_pmg), $BA00, 512
-  POKE SIZEP0, 1 : POKE SIZEP1, 1 : POKE SIZEP2, 1 : POKE SIZEP3, 1
-  POKE HPOSP0, 136 : POKE HPOSP1, 152 : POKE HPOSP2, 168 : POKE HPOSP3, 184
+  POKE GPRIOR, 3
+  POKE SIZEP0, 0 : POKE SIZEP1, 0 : POKE SIZEP2, 0 : POKE SIZEP3, 0
+  POKE HPOSP0, 112 : POKE HPOSP1, 120 : POKE HPOSP2, 128 : POKE HPOSP3, 136
   POKE 704, $26 : POKE 705, $0A : POKE 706, $0A : POKE 707, $26
 
   ' Blink PRESS START by poking the row-9 COLPF0 band entry (T0[8]; the
