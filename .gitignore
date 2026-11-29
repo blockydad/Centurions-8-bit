@@ -1,0 +1,6 @@
+gen/
+*.xex
+*.o
+*.asm
+*.lbl
+__pycache__/
