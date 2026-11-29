@@ -64,7 +64,7 @@ def check_static(blob, engine_text):
     assert blob[0:3] == bytes([0x48, 0x8A, 0x48]), "DLI prologue missing"
     assert blob[3] == 0xEE, "DLI does not INC CNT"
     assert blob[6] == 0xAE, "DLI does not LDX CNT"
-    for i, reg in enumerate((0x12, 0x13, 0x14, 0x15, 0x1A)):
+    for i, reg in enumerate((0x16, 0x17, 0x18, 0x19, 0x1A)):
         sta = blob[9 + i * 6 + 3:9 + i * 6 + 6]
         assert sta == bytes([0x8D, reg, 0xD0]), f"COLPF poke {i} wrong: {sta.hex()}"
     assert blob[OFF_VBI] == 0xA9 and blob[OFF_VBI + 1] == 0xFF, "VBI does not LDA #$FF"
@@ -75,7 +75,7 @@ def check_static(blob, engine_text):
     assert t0[9] == 0x0E, "row 9 (PRESS START) COLPF0 is not white"
     assert blob[OFF_T0 + 3 * BANDS + 22] == 0x00, "row 22 COLBK not black"
     assert t0[2] == t0[3] == t0[4] == 0x2A, "logo band COLPF0 not the orange suit tone"
-    assert blob[OFF_T0 + 1 * BANDS + 2] == 0x36, "logo band COLPF1 not the red right half"
+    assert blob[OFF_T0 + 1 * BANDS + 2] == 0x1E, "logo band COLPF1 not the gold right half"
     assert blob[OFF_T0 + 2 * BANDS + 2] == 0x0E, "logo band COLPF2 not the white outline"
 
     m = re.search(r"^DLBLOB = \$([0-9A-Fa-f]+)", engine_text, re.M)
@@ -109,13 +109,13 @@ def check_dli(blob):
 
         x = (cnt_in + 1) & 0xFF
         want = [blob[OFF_T0 + ti * BANDS + x] for ti in range(5)]
-        got = [mem[0xD012], mem[0xD013], mem[0xD014], mem[0xD015], mem[0xD01A]]
+        got = [mem[0xD016], mem[0xD017], mem[0xD018], mem[0xD019], mem[0xD01A]]
         assert got == want, f"DLI row pokes wrong: {[hex(g) for g in got]} != {[hex(w) for w in want]}"
         assert mpu.a == 0x5A, "DLI did not restore A"
         assert mpu.x == 0xC3, "DLI did not restore X"
         assert mpu.sp == sp + 3, f"DLI stack unbalanced: {mpu.sp} != {sp + 3}"
         if cnt_in == 0xFF:
-            assert x == 0 and want[4] == 0x84, "row-0 DLI did not roll CNT to sky band"
+            assert x == 0 and want[4] == 0x00, "row-0 DLI did not roll CNT to sky band"
     print("[PASS] DLI pokes 5 color registers per row, restores A/X/SP, RTIs")
 
 

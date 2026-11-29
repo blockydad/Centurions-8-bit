@@ -2,13 +2,14 @@
 """Title screen (M1, Josh's preferred compact poster) - ANTIC mode 4, 40x24.
 
 Layout (matches docs/reference/title_reference.png):
-  rows 0-1   starry sky (dark navy)
+  rows 0-1   starry sky (black)
   rows 2-4   CENTURIONS - 24px chunky letters, per-letter horizontal
-             orange->red gradient (body left half = pair 01 = PF0, right
+             orange->gold gradient (body left half = pair 01 = PF0, right
              half = pair 10 = PF1), white outline (pair 11 = PF2, plain
-             chars), black-navy backdrop
-  row 6      POWER XTREME - 3x5 font, yellow->orange two-tone per letter
-  row 9      PRESS START - white, blinked by the engine (band-table poke)
+             chars), black backdrop
+  row 6      POWER XTREME - 5x7 font, white (reference is white)
+  row 9      PRESS START - 5x7 font, white, blinked by the engine
+             (band-table poke)
   rows 10-17 X-pose centurion figure (16x32 design scaled x2), suit PF0,
              white highlights PF1, skin PF3 (multicolor cells 128+)
   rows 18-19 blue globe with white grid under the figure (32x16 px)
@@ -74,17 +75,17 @@ LETTERS = {
           ".....#", ".....#", ".....#", ".....#", "#.....", "#####."],
 }
 
-SMALL_FONT = {  # 3x5
-    "P": ["110", "101", "110", "100", "100"],
-    "O": ["010", "101", "101", "101", "010"],
-    "W": ["101", "101", "111", "111", "101"],
-    "E": ["111", "100", "110", "100", "111"],
-    "R": ["110", "101", "110", "110", "101"],
-    "X": ["101", "101", "010", "101", "101"],
-    "T": ["111", "010", "010", "010", "010"],
-    "M": ["101", "111", "111", "101", "101"],
-    "A": ["111", "101", "111", "101", "101"],
-    "S": ["011", "100", "010", "001", "110"],
+SMALL_FONT = {  # 5x7, one string per row
+    "P": ["11110", "10001", "10001", "11110", "10000", "10000", "10000"],
+    "O": ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
+    "W": ["10001", "10001", "10001", "10101", "10101", "10101", "01010"],
+    "E": ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
+    "R": ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
+    "X": ["10001", "10001", "01010", "00100", "01010", "10001", "10001"],
+    "T": ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
+    "M": ["10001", "11011", "10101", "10101", "10001", "10001", "10001"],
+    "A": ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
+    "S": ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
 }
 
 # X-pose centurion, 16x32 design px: '1' suit, '2' highlight, '3' skin.
@@ -128,13 +129,15 @@ STARS = [(0, 5), (0, 18), (0, 24), (0, 31), (1, 10), (1, 26), (1, 36),
          (20, 4), (20, 35), (21, 12), (21, 27)]
 
 # DLI band table rows 0..22: (PF0, PF1, PF2, PF3, BAK); row 23 inherits 22.
-SKY = (0x0E, 0, 0, 0, 0x84)
-LOGO = (0x2A, 0x36, 0x0E, 0, 0x84)
-SUBTITLE = (0x1E, 0x2A, 0, 0, 0x82)
-PROMPT = (0x0E, 0, 0, 0, 0x82)
-FIG_TOP = (0x2A, 0x0E, 0, 0x36, 0x81)
-FIG_BOT = (0x2A, 0x0E, 0, 0x36, 0x80)
-GLOBE = (0x0E, 0, 0x8A, 0, 0x80)
+# Reference palette: predominantly black backdrop, orange/gold metallic
+# logo, white POWER XTREME.
+SKY = (0x0E, 0, 0, 0, 0x00)
+LOGO = (0x2A, 0x1E, 0x0E, 0, 0x00)
+SUBTITLE = (0x0E, 0x0A, 0, 0, 0x00)
+PROMPT = (0x0E, 0, 0, 0, 0x00)
+FIG_TOP = (0x2A, 0x0E, 0, 0x28, 0x00)
+FIG_BOT = (0x2A, 0x0E, 0, 0x28, 0x00)
+GLOBE = (0x0E, 0, 0x8A, 0, 0x00)
 BLACK = (0, 0, 0, 0, 0x00)
 
 
@@ -158,7 +161,7 @@ def bands():
         elif 18 <= r <= 19:
             b.append(GLOBE)
         elif 20 <= r <= 21:
-            b.append((0x0E, 0, 0, 0, 0x80))
+            b.append(SKY)
         else:
             b.append(BLACK)
     assert len(b) == BANDS
@@ -211,13 +214,15 @@ def grid_to_glyph(rows, wide):
     return out
 
 
-def small_glyph(ch, two_tone):
-    rows = ["0000"] * 8
-    for i, r in enumerate(SMALL_FONT[ch]):
-        rows[1 + i] = "".join("1" if (c == "1" and (not two_tone or k == 0))
-                              else ("2" if c == "1" else "0")
-                              for k, c in enumerate(r)) + "0"
-    return grid_to_glyph(rows, 4)
+def small_glyph(ch):
+    """5x7 letter split across two 4px cells (8px pitch)."""
+    rows7 = SMALL_FONT[ch]
+    left, right = [], []
+    for i in range(8):
+        r = rows7[i] if i < 7 else "00000"
+        left.append(r[0:4])
+        right.append(r[4] + "000")
+    return grid_to_glyph(left, 4), grid_to_glyph(right, 4)
 
 
 def star_glyph():
@@ -236,7 +241,8 @@ def scaled_figure():
 
 
 def globe_grid():
-    """32x16 px: blue globe, white rim + grid. '1'=white, '2'=blue."""
+    """32x16 px: blue globe, white rim + grid. '1'=white (PF0),
+    '3'=blue (PF2; plain cells, pair 11)."""
     W, H = 32, 16
     cx, cy, rx, ry = 15.5, 7.5, 15.0, 7.0
     g = []
@@ -251,7 +257,7 @@ def globe_grid():
             elif d > 0.85 or y == 7 or x in (10, 21):
                 row.append("1")
             else:
-                row.append("2")
+                row.append("3")
         g.append("".join(row))
     return g
 
@@ -288,12 +294,15 @@ def main():
                 if code:
                     screen[2 + rr][x0 + cc] = code
 
-    # Subtitle (two-tone) + prompt (plain white)
-    for text, row, tt in (("POWER XTREME", 6, True), ("PRESS START", 9, False)):
-        x0 = (40 - len(text)) // 2
+    # Subtitle + prompt: 5x7 font, 8px pitch (2 cells per letter)
+    for text, row in (("POWER XTREME", 6), ("PRESS START", 9)):
+        x0 = (40 - len(text) * 2) // 2
         for i, ch in enumerate(text):
-            if ch != " ":
-                screen[row][x0 + i] = take(small_glyph(ch, tt))
+            if ch == " ":
+                continue
+            left, right = small_glyph(ch)
+            screen[row][x0 + i * 2] = take(left)
+            screen[row][x0 + i * 2 + 1] = take(right)
 
     # Figure: rows 10-17, cols 16-23 (multicolor cells so pair 11 = PF3 skin)
     fig = scaled_figure()
@@ -348,7 +357,7 @@ def main():
                 (BLOB_ADDR + OFF_CNT) >> 8])             # INC CNT
     d += bytes([0xAE, (BLOB_ADDR + OFF_CNT) & 0xFF,
                 (BLOB_ADDR + OFF_CNT) >> 8])             # LDX CNT
-    for ti, reg in enumerate((0x12, 0x13, 0x14, 0x15, 0x1A)):
+    for ti, reg in enumerate((0x16, 0x17, 0x18, 0x19, 0x1A)):
         taddr = BLOB_ADDR + OFF_T0 + ti * BANDS
         d += bytes([0xBD, taddr & 0xFF, taddr >> 8])     # LDA Tn,X
         d += bytes([0x8D, reg, 0xD0])                    # STA COLxx
@@ -370,11 +379,10 @@ def main():
           f"gen/title_dli.bin ({BLOB_LEN})")
 
     # --- preview ----------------------------------------------------
-    PAL_ORDER = [0x00, 0x0E, 0x1E, 0x2A, 0x36, 0x80, 0x81, 0x82, 0x84, 0x8A]
+    PAL_ORDER = [0x00, 0x0A, 0x0E, 0x1E, 0x28, 0x2A, 0x8A]
     PAL_RGB = {
-        0x00: (0, 0, 0), 0x0E: (232, 232, 232), 0x1E: (240, 220, 60),
-        0x2A: (230, 140, 40), 0x36: (205, 60, 70), 0x80: (8, 10, 40),
-        0x81: (12, 16, 60), 0x82: (18, 24, 80), 0x84: (26, 34, 105),
+        0x00: (0, 0, 0), 0x0A: (168, 168, 176), 0x0E: (232, 232, 232),
+        0x1E: (240, 220, 60), 0x28: (236, 120, 88), 0x2A: (230, 140, 40),
         0x8A: (70, 110, 230),
     }
     pal = {c: i for i, c in enumerate(PAL_ORDER)}

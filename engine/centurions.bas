@@ -205,7 +205,7 @@ PROC InitTitle
 
   ' Row-0 palette until the first DLI (also covers the 3 blank top lines)
   POKE 708, $0E : POKE 709, 0 : POKE 710, 0 : POKE 711, 0
-  POKE 712, $84
+  POKE 712, 0
 ENDPROC
 
 PROC TitleFrame
