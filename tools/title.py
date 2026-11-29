@@ -3,19 +3,21 @@
 
 Layout (matches docs/reference/title_reference.png):
   rows 0-1   starry sky (dark navy)
-  rows 2-6   CENTURIONS arched over the curve - 24px chunky letters
-             (edge letters 2 rows lower), per-letter horizontal
+  rows 2-7   CENTURIONS arched as a staircase cascade - 24px chunky
+             letters, C-E-N and O-N-S each one row lower per letter,
+             T-U-R-I level at the top; per-letter horizontal
              orange->gold gradient (body left half = pair 01 = PF0, right
              half = pair 10 = PF1), white outline (pair 11 = PF2, plain
              chars), navy backdrop
-  row 7      POWER XTREME - 5x7 font, white (reference is white)
-  row 9      PRESS START - 5x7 font, white, blinked by the engine
+  row 8      POWER XTREME - 5x7 font, white (reference is white)
+  row 9      star gap
+  row 10     PRESS START - 5x7 font, white, blinked by the engine
              (band-table poke)
-  rows 10-17 X-pose centurion figure (16x32 design scaled x2), suit PF0,
+  rows 11-18 X-pose centurion figure (16x32 design scaled x2), suit PF0,
              white highlights PF1, skin PF3 (multicolor cells 128+),
              navy glow backdrop
-  rows 18-19 blue globe with white grid under the figure (32x16 px)
-  rows 20-23 starry sky fading back to dark navy
+  rows 19-20 blue globe with white grid under the figure (32x16 px)
+  rows 21-23 starry sky fading back to dark navy
 
 DLI timing: ANTIC fires the DLI on the LAST scanline of a mode row, so a
 table written during row i colors row i+1. The band tables are therefore
@@ -37,7 +39,7 @@ DLI blob (gen/title_dli.bin, 180 B at $B740; table Tn[i] = row i palette):
   +88  T1[23] COLPF1, +111 T2[23] COLPF2, +134 T3[23] COLPF3,
   +157 T4[23] COLBK
 The engine points VDSLST (+0) and VVBLKI (+48) at the blob and pokes the
-blink byte T0[8] at +73 (T[8] renders on row 9 = PRESS START). Offsets
+blink byte T0[9] at +74 (T[9] renders on row 10 = PRESS START). Offsets
 are FIXED; the engine's constants must match (tools/verify_title.py).
 
 Outputs: gen/title.bin (960), gen/title_glyphs.bin (1024),
@@ -56,7 +58,7 @@ OFF_VBI = 48
 OFF_OLD = 54
 OFF_CNT = 64
 OFF_T0 = 65
-BLINK_IDX = 8            # T0 index displayed on row 9 (PRESS START)
+BLINK_IDX = 9            # T0 index displayed on row 10 (PRESS START)
 BLOB_LEN = 180
 BANDS = 23
 
@@ -132,8 +134,8 @@ XPOSE = [
 ]
 
 STARS = [(0, 5), (0, 18), (0, 24), (0, 31), (1, 10), (1, 26), (1, 36),
-         (6, 5), (6, 34), (7, 3), (7, 36), (8, 8), (8, 28), (8, 20),
-         (8, 36), (20, 4), (20, 35), (21, 12), (21, 27)]
+         (6, 14), (6, 26), (7, 10), (7, 30), (9, 6), (9, 33),
+         (21, 4), (21, 35), (22, 12), (22, 27)]
 
 # Per-screen-row palettes (PF0, PF1, PF2, PF3, BAK). Navy gradient:
 # $80 rows 0-2, $82 through the logo/subtitle, $84 glow behind the
@@ -157,19 +159,19 @@ def row_palette(r):
         return SHADOW
     if r == 1:
         return SKY
-    if r <= 6:
+    if r <= 7:
         return LOGO
-    if r == 7:
+    if r == 8:
         return SUBTITLE
-    if r <= 9:
+    if r <= 10:
         return PROMPT
-    if r <= 13:
+    if r <= 14:
         return FIG_TOP
-    if r <= 17:
+    if r <= 18:
         return FIG_BOT
-    if r <= 19:
+    if r <= 20:
         return GLOBE
-    if r <= 21:
+    if r <= 22:
         return SKY2
     return DEEP
 
@@ -295,9 +297,10 @@ def main():
     screen = [[0] * 40 for _ in range(24)]
     multi = [[False] * 40 for _ in range(24)]
 
-    # Logo: 10 letters arched over rows 2-6, letter i at col i*4
-    # (3 cells + 1 gap); edge letters sit 2 rows lower than the centre
-    ARCH = [2, 1, 1, 0, 0, 0, 0, 1, 1, 2]
+    # Logo: 10 letters in a staircase arch over rows 2-7, letter i at
+    # col i*4 (3 cells + 1 gap); C-E-N and O-N-S cascade one row per
+    # letter, T-U-R-I level at the top
+    ARCH = [3, 2, 1, 0, 0, 0, 0, 1, 2, 3]
     for li, ch in enumerate("CENTURIONS"):
         g = compose_letter(ch)
         x0 = li * 4
@@ -312,8 +315,9 @@ def main():
                     screen[top + rr][x0 + cc] = code
 
     # Subtitle + prompt: 5x7 font, 8px pitch (2 cells per letter);
-    # row 7 clears the arch (edge letters end on row 6, cols 0-7/32-39)
-    for text, row in (("POWER XTREME", 7), ("PRESS START", 9)):
+    # POWER XTREME sits right under the arch, PRESS START one row below
+    # a star gap
+    for text, row in (("POWER XTREME", 8), ("PRESS START", 10)):
         x0 = (40 - len(text) * 2) // 2
         for i, ch in enumerate(text):
             if ch == " ":
@@ -322,26 +326,26 @@ def main():
             screen[row][x0 + i * 2] = take(left)
             screen[row][x0 + i * 2 + 1] = take(right)
 
-    # Figure: rows 10-17, cols 16-23 (multicolor cells so pair 11 = PF3 skin)
+    # Figure: rows 11-18, cols 16-23 (multicolor cells so pair 11 = PF3 skin)
     fig = scaled_figure()
     for rr in range(8):
         for cc in range(8):
             cell = [fig[rr * 8 + y][cc * 4:cc * 4 + 4] for y in range(8)]
             code = take(grid_to_glyph(cell, 4))
             if code:
-                assert screen[10 + rr][16 + cc] == 0
-                screen[10 + rr][16 + cc] = code
-                multi[10 + rr][16 + cc] = True
+                assert screen[11 + rr][16 + cc] == 0
+                screen[11 + rr][16 + cc] = code
+                multi[11 + rr][16 + cc] = True
 
-    # Globe: rows 18-19, cols 16-23 (plain cells, pair 11 = PF2 blue)
+    # Globe: rows 19-20, cols 16-23 (plain cells, pair 11 = PF2 blue)
     glo = globe_grid()
     for rr in range(2):
         for cc in range(8):
             cell = [glo[rr * 8 + y][cc * 4:cc * 4 + 4] for y in range(8)]
             code = take(grid_to_glyph(cell, 4))
             if code:
-                assert screen[18 + rr][16 + cc] == 0
-                screen[18 + rr][16 + cc] = code
+                assert screen[19 + rr][16 + cc] == 0
+                screen[19 + rr][16 + cc] = code
 
     # Stars (placed last; must land on empty sky cells)
     for r, c in STARS:

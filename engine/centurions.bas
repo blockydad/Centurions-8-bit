@@ -79,9 +79,9 @@ PATROL_VX = 80     ' patrol speed (~1.25 px/frame)
 TBLOB_VBI = 48     ' blob offsets - MUST match tools/title.py
 TBLOB_OLD = 54
 TBLOB_CNT = 64
-TBLOB_BLINK = 73   ' T0[8] = band rendered on row 9 (PRESS START blink;
+TBLOB_BLINK = 74   ' T0[9] = band rendered on row 10 (PRESS START blink;
                    ' DLIs fire on the last scanline of a row, so T[i]
-                   ' displays on row i+1 - T0[9] bled onto the figure)
+                   ' displays on row i+1)
 
 ' Hero suit colors (PF0, register 708): 0=Ace blue, 1=Jake gold, 2=Max green
 DATA suit_col() BYTE = $8A, $2A, $CA
