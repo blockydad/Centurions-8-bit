@@ -8,9 +8,14 @@
 ' frame-driven music sequencer (voices 1-3), jump SFX (voice 4).
 ' No bank switching, no DLIs, no attract mode.
 '
-' Music: hand-arranged theme approximation (tools/music.py, provenance in
-' its docstring); tools/midi_import.py converts a real SMF to the same
+' Music: automated transcription of the REAL theme, decoded from Josh's
+' FujiConvert PDM cartridge (tools/theme_from_pdm.py, provenance and decode
+' fingerprint in its docstring). The hand-arranged first pass remains in
+' tools/music.py; tools/midi_import.py converts a real SMF to the same
 ' format. gen/song_ord.bin is the song's pattern order.
+'
+' Ace auto-patrols the platform when the stick is neutral (demo walk); the
+' joystick takes over instantly and patrol resumes on release.
 '
 ' Characters are 16x32 ANTIC mode-4 char-sprites drawn with a glyph-cache
 ' blitter (HDRender): sprite pixels are composited over tile glyphs in
@@ -57,8 +62,11 @@ TILE_SOLID_MIN = 80
 TILE_LADDER = 96
 NUM_HEROES = 3
 CACHE_BASE = 14    ' first reserved glyph slot (14..38, 25 cells max)
-ORDER_LEN = 8      ' song_theme_ord entries; must match the generator output
-MUS_RATE = 5       ' frames per 16th step = 180 BPM at 60 fps
+ORDER_LEN = 84     ' song_theme_ord entries; must match the generator output
+MUS_RATE = 7       ' frames per 16th step = 128 BPM at 60 fps
+PATROL_MIN = 40    ' auto-patrol bounds (feet stay on the platform, cols 10-21)
+PATROL_MAX = 72
+PATROL_VX = 80     ' patrol speed (~1.25 px/frame)
 
 ' Hero suit colors (PF0, register 708): 0=Ace blue, 1=Jake gold, 2=Max green
 DATA suit_col() BYTE = $8A, $2A, $CA
@@ -68,12 +76,14 @@ DATA dlist() BYTE = $70, $70, $70, $44, $00, $A4, $04, $04, $04, $04, $04, $04, 
 
 ' --- State ---
 ' Spawn standing on the platform ledge (top of tile row 18 = y 144), so
-' the first frame shows a stable hero, not a mid-air fall. Walking off
-' either edge drops him to the floor; jump tests the platform landing.
+' the first frame shows a stable hero, not a mid-air fall. The auto-patrol
+' then walks him back and forth across the ledge; walking off either edge
+' drops him to the floor; jump tests the platform landing.
 py = 112 : py_fp = py * 64
 px = 56 : px_fp = px * 64
 vx = 0 : vy = 0
 on_ground = 0 : coyote_t = 0 : anim_t = 0 : anim_f = 0 : facing = 1
+walk_dir = 1
 old_px = px : old_py = py : old_f = -1
 hero_id = 0 : prev_sel = 0
 sfx_t = 0
@@ -107,8 +117,9 @@ PROC InitHardware
   MSET SCR, 960, 0
   MSET SCR + 22 * 40, 40, 84
   MSET SCR + 23 * 40, 40, 84
-  ' One platform ledge (tile 80) to test jump-through landing
-  MSET SCR + 18 * 40 + 12, 8, 80
+  ' Platform ledge (tile 80, 12 cells at cols 10-21) for jump-through
+  ' landing and the auto-patrol walk
+  MSET SCR + 18 * 40 + 10, 12, 80
 
   ' Clean copy of the screen for glyph-cache cell restore
   MOVE SCR, SHAD, 960
@@ -312,6 +323,15 @@ DO
   ENDIF
   IF vx < -140 THEN vx = -140
   IF vx > 140 THEN vx = 140
+
+  ' Auto-patrol when the stick is neutral: walk the platform, turn at the
+  ' bounds. Any stick input hands control back instantly.
+  IF st = 15
+    IF px <= PATROL_MIN THEN walk_dir = 1
+    IF px >= PATROL_MAX THEN walk_dir = -1
+    vx = PATROL_VX * walk_dir
+    facing = walk_dir
+  ENDIF
 
   ' Jump with fire, coyote time
   IF on_ground
