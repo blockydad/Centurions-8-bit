@@ -79,7 +79,7 @@ ORDER_LEN = 8      ' song_theme_ord entries; must match the generator output
 MUS_RATE = 5       ' frames per 16th step = 180 BPM at 60 fps
 PATROL_MIN = 40    ' auto-patrol bounds (feet stay on the platform, cols 10-21)
 PATROL_MAX = 72
-PATROL_VX = 80     ' patrol speed (~1.25 px/frame)
+PATROL_VX = 160  ' patrol walk speed (~2.5 px/frame at 60 fps)
 TBLOB_VBI = 48     ' blob offsets - MUST match tools/title.py
 TBLOB_OLD = 56
 TBLOB_CNT = 64
@@ -456,7 +456,10 @@ last_rt = PEEK(20)
 DO
   ' Wait for vertical blank FIRST, so per-frame work starts at the top of
   ' the frame with maximum time before the beam reaches the sprite region.
-  PAUSE 1
+  ' PAUSE 0, not PAUSE 1: FastBasic's PAUSE n waits n+1 RTCLOK ticks, so
+  ' PAUSE 1 ran the loop at 30fps (slow patrol, laggy input, dt-capped
+  ' music crawl). PAUSE 0 waits exactly one frame.
+  PAUSE 0
   EXEC UpdateSong
   EXEC UpdateSfx
 
