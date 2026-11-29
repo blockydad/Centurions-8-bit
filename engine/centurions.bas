@@ -52,6 +52,7 @@ DATA title_pmg() BYTEFILE "gen/title_pmg.bin"
 SDMCTL = 559 : SDLSTL = 560 : CHBAS = 756
 PMBASE = $D407 : GRACTL = $D01D
 HPOSP0 = $D000 : HPOSP1 = $D001 : HPOSP2 = $D002 : HPOSP3 = $D003
+SIZEP0 = $D008 : SIZEP1 = $D009 : SIZEP2 = $D00A : SIZEP3 = $D00B
 CONSOL = $D01F
 AUDF1 = $D200 : AUDC1 = $D201 : AUDF2 = $D202 : AUDC2 = $D203
 AUDF3 = $D204 : AUDC3 = $D205 : AUDF4 = $D206 : AUDC4 = $D207
@@ -196,16 +197,22 @@ PROC InitTitle
   POKE CHBAS, CHSET / 256
   POKE SDMCTL, 46
 
-  ' PMG overlay over the figure: four 8px players side by side (double
-  ' line, so players live at PMBASE $B8 + $200/$280/$300/$380 and one
-  ' byte covers 2 scanlines). Missiles stay blank. Colors go to the
-  ' shadow registers 704-707; the OS VBI copies them to $D012-$D015.
-  ' HPOS: playfield left edge = color clock 48 (De Re Atari) + figure
-  ' left edge (col 16 = mode-4 px 64).
+  ' PMG overlay over the figure: four double-width (16 color clock)
+  ' players side by side (double line, so players live at PMBASE $B8 +
+  ' $200/$280/$300/$380 and one byte covers 2 scanlines). Missiles stay
+  ' blank. Colors go to the shadow registers 704-707; the OS VBI copies
+  ' them to $D012-$D015.
+  ' HPOS: the visible window is 336 color clocks, so the 320-clock
+  ' playfield starts at clock 8. Mode-4 pixels are 2 clocks wide, and
+  ' the figure spans cells 16-23 = clocks 8 + 16*8 .. 8 + 24*8 =
+  ' 136..199. Each double-width player covers 16 clocks = 8 scaled px,
+  ' so one overlay bit (1 bit per scaled px in gen/title_pmg.bin) is
+  ' exactly 2 clocks wide: P0..P3 tile the figure left to right.
   MSET $B980, 128, 0
   MOVE ADR(title_pmg), $BA00, 512
   POKE PMBASE, $B8
-  POKE HPOSP0, 112 : POKE HPOSP1, 120 : POKE HPOSP2, 128 : POKE HPOSP3, 136
+  POKE SIZEP0, 1 : POKE SIZEP1, 1 : POKE SIZEP2, 1 : POKE SIZEP3, 1
+  POKE HPOSP0, 136 : POKE HPOSP1, 152 : POKE HPOSP2, 168 : POKE HPOSP3, 184
   POKE 704, $26 : POKE 705, $0A : POKE 706, $0A : POKE 707, $26
   POKE GRACTL, 3
 

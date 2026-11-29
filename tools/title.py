@@ -82,11 +82,14 @@ BANDS = 23
 # PMG overlay: P0..P3 blocks of 128 B in gen/title_pmg.bin. Double-line
 # byte j displays on scanlines 2j/2j+1 (byte 16 = playfield top); the
 # figure spans screen rows 11-18 = scanlines 120-183, i.e. bytes 60-91.
-# HPOS: playfield left edge = 48 (De Re
-# Atari) + figure left edge (mode-4 px 64). P0/P3 dark gold on the outer
-# quarters, P1/P2 silver inside.
+# HPOS: the visible window is 336 color clocks, so the 320-clock
+# playfield starts at clock 8. Mode-4 px are 2 clocks wide and the
+# figure spans cells 16-23 = clocks 136..199. Players are double-width
+# (SIZEP = 1, 16 clocks each) so one overlay bit = 1 scaled px, and
+# P0..P3 at HPOS 136/152/168/184 tile the figure left to right.
+# P0/P3 dark gold on the outer quarters, P1/P2 silver inside.
 PMG_BYTE0 = 60
-PMG_HPOS = (112, 120, 128, 136)
+PMG_HPOS = (136, 152, 168, 184)
 PMG_COLORS = (0x26, 0x0A, 0x0A, 0x26)
 
 # Chunky 6x12 design letters, scaled x2 -> 12x24 screen px.

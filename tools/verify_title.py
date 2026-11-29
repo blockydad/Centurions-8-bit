@@ -222,7 +222,9 @@ def check_engine_boot():
     assert mem[0xD407] == 0xB8, "PMBASE not $B8"
     assert mem[0xD01D] == 3, "GRACTL not 3 (players/missiles on)"
     assert [mem[0xD000], mem[0xD001], mem[0xD002], mem[0xD003]] \
-        == [112, 120, 128, 136], "player HPOS wrong"
+        == [136, 152, 168, 184], "player HPOS wrong"
+    assert [mem[0xD008], mem[0xD009], mem[0xD00A], mem[0xD00B]] \
+        == [1, 1, 1, 1], "players must be double-width"
     assert [mem[704], mem[705], mem[706], mem[707]] \
         == [0x26, 0x0A, 0x0A, 0x26], "player color shadows wrong"
     dl = mem[560] + mem[561] * 256
