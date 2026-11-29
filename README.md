@@ -36,6 +36,24 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -RunAltirra
 The build script fails loudly: every step asserts its own output, and nothing
 is ever patched in place by string substitution.
 
+## Getting updates (no git required)
+
+The dev machine does not have git installed - updates arrive as zip
+downloads:
+
+1. Download the working branch as a zip:
+   <https://github.com/blockydad/Centurions-8-bit/archive/refs/heads/vibe/skeleton-92b331.zip>
+2. Extract it to a **fresh folder** (the extracted folder name already
+   matches the branch). If an old folder of the same name exists, delete
+   it first - mixing old and new files in one folder silently rebuilds
+   stale code.
+3. Run the build from the new folder.
+
+To confirm a build really is the latest code, compare the asset log
+against the counts quoted in the latest assistant message (e.g. the
+`[title] glyph codes used:` line). The generators are deterministic, so
+the same code always prints the same counts.
+
 ## Current status
 
 **Milestone 0 (vertical slice)** - see [docs/milestones.md](docs/milestones.md).
