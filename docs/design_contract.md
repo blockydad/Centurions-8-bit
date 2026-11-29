@@ -114,6 +114,11 @@ highest-definition Atari 8-bit games (e.g. Great Axe) draw their casts.
   again.
 - Rests are encoded as volume 0 (`AUDC = 0`), never as frequency 0 with a
   live volume byte. A rest can never produce a tone.
+- **AUDC's high nibble selects the waveform.** A bare volume byte (high
+  nibble 0) selects 5-bit polynomial NOISE, not a tone - the first live
+  run played the whole theme as garbled rumble because the generator
+  emitted `AUDC = volume`. All melodic voices use distortion `$A`
+  (pure tone): `AUDC = $A0 + volume` (`tools/music.py` enforces this).
 
 ## 5. Display List Interrupts
 
@@ -149,3 +154,35 @@ When the cartridge packaging step is added:
   by the human before the next change is made.
 - Diagnoses come from the Altirra debugger (memory windows, watchpoints,
   break-on-register-write), never from screenshot archaeology alone.
+
+## 8. Verified FastBasic language facts (v4.8.1, from compiler source + probes)
+
+Each fact below was verified against the FastBasic grammar
+(`src/syntax/*.syn`) or by compiling a probe and reading the emitted token
+stream. These are the traps the first attempt fell into; do not re-learn
+them at runtime.
+
+- **`AND` / `OR` are LOGICAL (boolean) operators**, not bitwise. They
+  coerce to 0/1 and compile to `TOK_L_AND` / `TOK_L_OR` - the sprite
+  merge mask built with them produced 0/+1 instead of a bit mask
+  (probe t1). The bitwise operators are **`&` (and), `!` (or), `EXOR`
+  (xor)** (probe t2). Boolean use of `AND`/`OR` (e.g. `IF a = 1 OR b = 2`)
+  is correct and stays.
+- **Precedence is not classic BASIC.** The flattened grammar
+  (`INT_EXPR: T_EXPR BIT_EXPR_MORE ...`) makes `&`/`!`/EXOR bind TIGHTER
+  than `*`//`MOD`, which bind tighter than `+`/`-`. So `sb ! sb * 2`
+  evaluates as `(sb ! sb) * 2`. **Fully parenthesize every bit-math
+  expression** - no exceptions.
+- **There is no `INCLUDE` statement.** External binaries load with
+  `DATA name() BYTEFILE "file.bin"` (path resolves against the .bas
+  file's folder first, then the CWD).
+- **Single-line `IF ... THEN` executes exactly ONE statement.** Statement
+  lists after `:` on that line run unconditionally - a silent-bug hazard.
+  Single-line `IF ... THEN ... ELSE` is a parse error; use multi-line
+  `IF / ELSE / ENDIF` blocks.
+- **`EXEC` arguments are comma-separated**; `PROC` declarations keep
+  space-separated parameters. `EXIT` outside a loop but inside a PROC
+  compiles to a conditional PROC return (safe, verified by probe t3).
+- **Compile with `-t:atari-int`** (section 1): on the default
+  floating-point target `/` is real division, which breaks every
+  fixed-point computation in the engine.

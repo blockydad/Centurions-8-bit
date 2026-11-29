@@ -1,6 +1,7 @@
 ' =============================================================
 ' CENTURIONS - M0 vertical slice (HD-everywhere)
-' STATUS: UNTESTED - first compile happens on the dev machine.
+' STATUS: compiles clean with FastBasic 4.8.1 (-t:atari-int); live-run
+' verification in Altirra happens on the dev machine.
 ' Anything that fails here gets fixed as a whole-file edit, never a patch.
 '
 ' One test room. Walk, jump, gravity, coyote time, 4-frame walk cycle,
@@ -19,6 +20,9 @@
 ' INCLUDE statement). BYTEFILE resolves the path against this file's folder
 ' first, then the CWD; build.ps1 runs fb from the project root, so "gen/..."
 ' works.
+'   '!' and '&' are the BITWISE or/and (AND/OR are boolean); bitwise ops bind
+'   tighter than * and /, so bit-math is fully parenthesized (see
+'   design_contract.md section 8).
 ' =============================================================
 
 DATA hd_bin() BYTEFILE "gen/hd.bin"
@@ -255,8 +259,8 @@ PROC HDRender
           sb = PEEK(fbase + sr * 5 + cc)
           IF sb <> 0
             empty = 0
-            m = ((sb OR sb * 2) AND $AA) OR ((sb OR sb / 2) AND $55)
-            mrg = (mrg AND (255 - m)) OR sb
+            m = ((sb ! (sb * 2)) & $AA) ! ((sb ! (sb / 2)) & $55)
+            mrg = (mrg & (255 - m)) ! sb
           ENDIF
         ENDIF
         POKE CHSET + (CACHE_BASE + ci) * 8 + gr, mrg

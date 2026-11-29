@@ -7,6 +7,10 @@ Voices 1-3 belong to the music; voice 4 is reserved for SFX.
 
 Rules enforced here (see design_contract.md section 4):
   - rests are AUDC = 0 with AUDF = 0 (never frequency 0 with live volume)
+  - every melodic voice uses distortion $A (pure tone): the AUDC high
+    nibble selects the waveform, and a bare volume byte (high nibble 0)
+    selects 5-bit polynomial NOISE, not a tone - the cause of the first
+    live run's "garbled noise instead of music"
   - every song order table references only patterns that exist
   - all notes verified against the 64 kHz pure-tone range
 
@@ -46,6 +50,11 @@ ARPEGGIO = [
 ]
 
 VOL = {"lead": 10, "bass": 8, "arp": 5}
+DIST_PURE = 10  # AUDC distortion nibble: pure tone
+
+
+def audc_for(vol):
+    return (DIST_PURE << 4) | vol
 
 SONGS = {
     "song_theme_ord": [0, 1, 2, 3],
@@ -60,7 +69,7 @@ def step_bytes(lead, bass, arp):
             if n == "-":
                 out += [0, 0]
             else:
-                out += [audf_for(n), vol]
+                out += [audf_for(n), audc_for(vol)]
         out += [0, 0]  # voice 4: SFX-only
     return out
 

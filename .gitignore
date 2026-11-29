@@ -4,3 +4,4 @@ gen/
 *.asm
 *.lbl
 __pycache__/
+*.lst
