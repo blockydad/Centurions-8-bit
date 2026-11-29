@@ -22,6 +22,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 from atarilib import write_png  # noqa: E402
+from tiles import draw_label  # noqa: E402
 
 HD_ACE = [
     "................",
@@ -79,6 +80,19 @@ def add_outline(grid, outline="4"):
     return ["".join(r) for r in out]
 
 
+def render(grid, scale, pal):
+    h = len(grid)
+    w = len(grid[0])
+    px = [[0] * w * scale for _ in range(h * scale)]
+    for ry, row in enumerate(grid):
+        for rx, ch in enumerate(row):
+            v = 0 if ch == "." else int(ch)
+            for dy in range(scale):
+                for dx in range(scale):
+                    px[ry * scale + dy][rx * scale + dx] = v
+    return px
+
+
 def main():
     root = os.path.join(os.path.dirname(__file__), "..")
     for row in HD_ACE:
@@ -89,9 +103,35 @@ def main():
     grid = add_outline(HD_ACE)
 
     scale = 16
+    # Comparison sheet: old style (black bg, gaps = bg) vs outlined+room tone.
+    # Palette: 0 black, 1 blue, 2 silver, 3 skin, 4 outline, 5 room tone.
+    pal_cmp = [(0, 0, 0), (48, 96, 224), (200, 204, 216), (228, 172, 132),
+               (12, 12, 20), (88, 96, 120)]
+    gap = scale
+    old_px = render(HD_ACE, scale, pal_cmp)
+    px_new = []
+    for row in grid:
+        line = []
+        for ch in row:
+            v = {".": 5, "1": 1, "2": 2, "3": 3, "4": 4}[ch]
+            line.extend([v] * scale)
+        px_new.extend([line] * scale)
+    width = 16 * scale * 2 + gap * 3
+    height = 32 * scale + 6 * scale
+    px = [[5] * width for _ in range(height)]
+    for y in range(32 * scale):
+        for x in range(16 * scale):
+            px[scale + y][gap + x] = old_px[y][x]
+            px[scale + y][gap * 2 + 16 * scale + x] = px_new[y][x]
+    draw_label(px, gap, scale // 2 + 2, "OLD: BG=GAPS", 1, px_size=4)
+    draw_label(px, gap * 2 + 16 * scale, scale // 2 + 2, "NEW: 1PX OUTLINE", 1, px_size=4)
+    write_png(os.path.join(root, "previews", "hd_ace_compare.png"),
+              width, height, pal_cmp, px)
+    print("[OK] comparison -> previews/hd_ace_compare.png")
+
+    # Single view: outlined figure on room-tone backdrop.
     width = 16 * scale + 2 * scale
     height = 32 * scale + 2 * scale
-    # 0 backdrop stand-in, 1 suit blue, 2 silver, 3 skin, 4 outline
     pal = [(88, 96, 120), (48, 96, 224), (200, 204, 216), (228, 172, 132),
            (12, 12, 20)]
     px = [[0] * width for _ in range(height)]
