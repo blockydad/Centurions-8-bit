@@ -42,9 +42,13 @@ Rules:
   GTIA reads: missiles at `PMBASE+$300`, players at `PMBASE+$400..$700`.
 - All four SIZE registers (`$D008-$D00B`) are explicitly cleared at init and
   whenever display mode changes. Nothing is left to GTIA power-on state.
-- Sprite layering: each character = P0 + P1 overlay (3 effective colors:
-  P0 color, P1 color, overlap color via priority OR). Enemy + effects use
-  P2/P3 and missiles.
+- Sprite layering: each character is **16 pixels wide x 24 scanlines**, split
+  across two players side by side (left half -> even player P0/P2, right half
+  -> odd player P1/P3 at HPOS+8). Two colors per character: primary in the
+  even player, accent in the odd player, with GTIA priority P0>P1>P2>P3
+  letting accent pixels appear anywhere in the 16px width. Heroes ride
+  P0/P1; companions and enemies ride P2/P3. Missiles stay free for effects.
+- Grid format for source art: '1' = primary, '2' = accent, '.' = empty.
 - Sprite data lives in RAM buffers, written by the render routine every frame
   (old rows cleared, new rows drawn). The previous row position is tracked and
   cleared exactly - no `MSET` of the whole 2KB per frame.

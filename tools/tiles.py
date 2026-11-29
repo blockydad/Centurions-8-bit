@@ -7,6 +7,9 @@ Each tile is 8 rows of 4 chars; each char is a 2-bit color pair:
 Tile indices follow the original project's legend so the engine constants
 stay stable: '-' floor=13, '*' cell=10, '=' platform=80..83, '#' rock=84,
 'd' gate=88, '|' wall=92, 'h' ladder=96, '@' beacon=102.
+
+The preview renders every tile at 16x scale with its screen-code index
+above and its name below, using a tiny 3x5 bitmap font.
 """
 
 import os
@@ -20,10 +23,10 @@ TILES = {
     "empty": (0, ["0000"] * 8),
     "cell": (10, ["0000", "0330", "0330", "0220", "0220", "0330", "0330", "0000"]),
     "floor": (13, ["1111", "1111", "1111", "1111", "2222", "2222", "1111", "1111"]),
-    "platform": (80, ["3333", "3333", "1111", "0000", "0000", "0000", "0000", "0000"]),
-    "plat2": (81, ["3333", "3333", "1111", "0000", "0000", "0000", "0000", "0000"]),
-    "plat3": (82, ["3333", "3333", "1111", "0000", "0000", "0000", "0000", "0000"]),
-    "plat4": (83, ["3333", "3333", "1111", "0000", "0000", "0000", "0000", "0000"]),
+    "plat": (80, ["3333", "3131", "3333", "1111", "1010", "1010", "0000", "0000"]),
+    "plat2": (81, ["3333", "3223", "3223", "3333", "3223", "3223", "3333", "0000"]),
+    "plat3": (82, ["3333", "3131", "3333", "3131", "3333", "3131", "3333", "0000"]),
+    "plat4": (83, ["3222", "3222", "3222", "3222", "3222", "3222", "3333", "0000"]),
     "rock": (84, ["2222", "2112", "2112", "2222", "1221", "1221", "2222", "1111"]),
     "gate": (88, ["3030", "3030", "3030", "3030", "3030", "3030", "3030", "3030"]),
     "wall": (92, ["3333", "3113", "3113", "3113", "3113", "3113", "3113", "3333"]),
@@ -32,6 +35,63 @@ TILES = {
 }
 
 PLAYFIELD_BASE = 0x40  # internal screen codes: chars we use must map to these indices
+
+# Tiny 3x5 bitmap font for preview labels (uppercase + digits).
+FONT = {
+    "A": ["111", "101", "111", "101", "101"],
+    "B": ["110", "101", "110", "101", "110"],
+    "C": ["011", "100", "100", "100", "011"],
+    "D": ["110", "101", "101", "101", "110"],
+    "E": ["111", "100", "110", "100", "111"],
+    "F": ["111", "100", "110", "100", "100"],
+    "G": ["011", "100", "101", "101", "011"],
+    "H": ["101", "101", "111", "101", "101"],
+    "I": ["111", "010", "010", "010", "111"],
+    "J": ["001", "001", "001", "101", "010"],
+    "K": ["101", "110", "100", "110", "101"],
+    "L": ["100", "100", "100", "100", "111"],
+    "M": ["101", "111", "111", "101", "101"],
+    "N": ["110", "101", "101", "101", "101"],
+    "O": ["010", "101", "101", "101", "010"],
+    "P": ["110", "101", "110", "100", "100"],
+    "Q": ["010", "101", "101", "110", "011"],
+    "R": ["110", "101", "110", "110", "101"],
+    "S": ["011", "100", "010", "001", "110"],
+    "T": ["111", "010", "010", "010", "010"],
+    "U": ["101", "101", "101", "101", "111"],
+    "V": ["101", "101", "101", "101", "010"],
+    "W": ["101", "101", "111", "111", "101"],
+    "X": ["101", "101", "010", "101", "101"],
+    "Y": ["101", "101", "010", "010", "010"],
+    "Z": ["111", "001", "010", "100", "111"],
+    "0": ["111", "101", "101", "101", "111"],
+    "1": ["010", "110", "010", "010", "111"],
+    "2": ["110", "001", "010", "100", "111"],
+    "3": ["111", "001", "011", "001", "111"],
+    "4": ["101", "101", "111", "001", "001"],
+    "5": ["111", "100", "111", "001", "111"],
+    "6": ["011", "100", "111", "101", "111"],
+    "7": ["111", "001", "010", "010", "010"],
+    "8": ["111", "101", "111", "101", "111"],
+    "9": ["111", "101", "111", "001", "110"],
+    " ": ["000", "000", "000", "000", "000"],
+}
+
+
+def draw_label(px, x0, y0, text, color, px_size=2):
+    for i, ch in enumerate(text.upper()):
+        glyph = FONT.get(ch, FONT[" "])
+        for gy, row in enumerate(glyph):
+            for gx, bit in enumerate(row):
+                if bit == "1":
+                    for dy in range(px_size):
+                        for dx in range(px_size):
+                            px[y0 + gy * px_size + dy][
+                                x0 + i * (4 * px_size) + gx * px_size + dx] = color
+
+
+def label_width(text, px_size=2):
+    return len(text) * 4 * px_size - px_size
 
 
 def tile_to_bytes(rows):
@@ -53,21 +113,32 @@ def main():
         for i, b in enumerate(data):
             charset[idx * 8 + i] = b
 
-    # Preview: render every defined tile at 16x scale in a row.
+    # Preview: each tile at 16x scale, index label above, name label below.
     scale = 16
     names = list(TILES)
-    width = len(names) * (4 * scale + scale) + scale
-    height = 8 * scale + 2 * scale
-    pal = [(0, 0, 0), (64, 64, 96), (144, 144, 160), (224, 224, 208)]
+    col_w = 4 * scale + scale
+    width = len(names) * col_w + scale
+    lbl_h = 5 * 2
+    height = scale + lbl_h + 2 + 8 * scale + 4 + lbl_h + scale
+    # 0 black, 1 dark, 2 mid, 3 light, 4 label white, 5 label grey
+    pal = [(0, 0, 0), (64, 64, 96), (144, 144, 160), (224, 224, 208),
+           (255, 255, 255), (120, 120, 140)]
     px = [[0] * width for _ in range(height)]
     for ti, name in enumerate(names):
-        rows = TILES[name][1]
-        x0 = scale + ti * (4 * scale + scale)
+        idx, rows = TILES[name]
+        x0 = scale + ti * col_w + scale // 2
+        idx_txt = str(idx)
+        draw_label(px, x0 + (4 * scale - label_width(idx_txt)) // 2,
+                   scale, idx_txt, 4)
+        y0 = scale + lbl_h + 2
         for ry, row in enumerate(rows):
             for rx, ch in enumerate(row):
                 for dy in range(scale):
                     for dx in range(scale):
-                        px[scale + ry * scale + dy][x0 + rx * scale + dx] = int(ch)
+                        px[y0 + ry * scale + dy][x0 + rx * scale + dx] = int(ch)
+        name_y = y0 + 8 * scale + 4
+        draw_label(px, x0 + (4 * scale - label_width(name)) // 2,
+                   name_y, name, 5)
     write_png(os.path.join(root, "previews", "tiles.png"), width, height, pal, px)
     print(f"[OK] {len(names)} tiles -> previews/tiles.png  "
           f"({', '.join(names)})")

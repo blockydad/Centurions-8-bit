@@ -6,6 +6,9 @@
 ' One test room. Walk, jump, gravity, coyote time, 4-frame walk cycle,
 ' frame-driven music sequencer (voices 1-3), jump SFX (voice 4).
 ' No bank switching, no DLIs, no attract mode.
+' Sprites: v2 format, 16px wide x 24 rows, split across two players
+' (left half -> P0, right half -> P1 at HPOS+8), 2 colors per character.
+' SELECT key cycles hero: Ace -> Jake -> Max (colors + sprite data swap).
 ' NOTE: INCLUDE paths resolve relative to this file; if fb.exe resolves them
 ' against the CWD instead on first compile, run fb from the project root
 ' (build.ps1 already does).
@@ -19,6 +22,7 @@ INCLUDE "gen/music_data.bas"
 SDMCTL = 559 : SDLSTL = 560 : CHBAS = 756 : GPRIOR = 623
 PMBASE = $D407 : GRACTL = $D01D
 HPOSP0 = $D000 : HPOSP1 = $D001 : SIZEP0 = $D008 : SIZEP1 = $D009
+CONSOL = $D01F
 AUDF1 = $D200 : AUDC1 = $D201 : AUDF2 = $D202 : AUDC2 = $D203
 AUDF3 = $D204 : AUDC3 = $D205 : AUDF4 = $D206 : AUDC4 = $D207
 AUDCTL = $D208 : SKCTL = $D20F
@@ -38,6 +42,12 @@ MAX_FALL = 400
 COYOTE = 6
 TILE_SOLID_MIN = 80
 TILE_LADDER = 96
+NUM_HEROES = 3
+
+' Hero colors: primary (P0) and accent (P1) per hero.
+' 0=Ace blue/silver, 1=Jake gold/dark-grey, 2=Max green/dark-grey
+DATA hero_c0() BYTE = $88, $28, $C8
+DATA hero_c1() BYTE = $0C, $06, $06
 
 ' Display list: 3 blank, mode-4 LMS row 0, 23 more mode-4 rows, JVB (32 bytes)
 DATA dlist() BYTE = $70, $70, $70, $44, $00, $A4, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $41, $00, $B7
@@ -48,6 +58,7 @@ px = 80 : px_fp = px * 64
 vx = 0 : vy = 0
 on_ground = 0 : coyote_t = 0 : anim_t = 0 : anim_f = 0 : facing = 1
 old_py = py
+hero_id = 0 : prev_sel = 0
 sfx_t = 0
 last_rt = 0 : mus_accum = 0 : mus_step = 0 : mus_idx = 0
 song_id = 1 : mus_rate = 10
@@ -110,8 +121,8 @@ PROC InitHardware
   POKE $D00A, 0
   POKE $D00B, 0
   POKE GPRIOR, 1
-  POKE 704, $78
-  POKE 705, $0E
+  POKE 704, hero_c0(hero_id)
+  POKE 705, hero_c1(hero_id)
 ENDPROC
 
 PROC UpdateSong
@@ -211,12 +222,20 @@ PROC MoveAndCollide
 ENDPROC
 
 PROC RenderSprite
-  MSET PMG_P0 + old_py, 20, 0
-  MSET PMG_P1 + old_py, 20, 0
-  MOVE ADR(ace_p0) + anim_f * 20, PMG_P0 + py, 20
-  MOVE ADR(ace_p1) + anim_f * 20, PMG_P1 + py, 20
+  MSET PMG_P0 + old_py, 24, 0
+  MSET PMG_P1 + old_py, 24, 0
+  IF hero_id = 0
+    MOVE ADR(ace_p0) + anim_f * 24, PMG_P0 + py, 24
+    MOVE ADR(ace_p1) + anim_f * 24, PMG_P1 + py, 24
+  ELIF hero_id = 1
+    MOVE ADR(jake_p0) + anim_f * 24, PMG_P0 + py, 24
+    MOVE ADR(jake_p1) + anim_f * 24, PMG_P1 + py, 24
+  ELSE
+    MOVE ADR(max_p0) + anim_f * 24, PMG_P0 + py, 24
+    MOVE ADR(max_p1) + anim_f * 24, PMG_P1 + py, 24
+  ENDIF
   POKE HPOSP0, px
-  POKE HPOSP1, px
+  POKE HPOSP1, px + 8
   old_py = py
 ENDPROC
 
@@ -251,6 +270,18 @@ DO
   ENDIF
 
   EXEC MoveAndCollide
+
+  ' SELECT cycles hero (edge-detected, CONSOL bit 1 = 0 when pressed)
+  c = PEEK(CONSOL)
+  sel_down = 0
+  IF (c & 2) = 0 THEN sel_down = 1
+  IF sel_down = 1 AND prev_sel = 0
+    INC hero_id
+    IF hero_id >= NUM_HEROES THEN hero_id = 0
+    POKE 704, hero_c0(hero_id)
+    POKE 705, hero_c1(hero_id)
+  ENDIF
+  prev_sel = sel_down
 
   ' Animation: walk cycle when moving, idle otherwise
   IF vx <> 0
