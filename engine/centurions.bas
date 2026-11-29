@@ -250,50 +250,58 @@ PROC MoveAndCollide
 ENDPROC
 
 PROC HDRender
-  ' Skip entirely when nothing changed: re-restoring and re-compositing the
-  ' same cells every frame while idle makes the beam catch the erased state
-  ' (the sprite visibly flickers/redraws). Screen + cache already hold the
-  ' correct composite, so a static scene needs zero render work.
+  ' Skip entirely when nothing changed (static hero = zero render work).
   IF px = old_px AND py = old_py AND anim_f = old_f THEN EXIT
 
-  ' Restore every cell the previous frame borrowed (codes >= 128).
   ocol = old_px / 4 : orow = old_py / 8
+  s = px & 3
+  c = px / 4 : r = py / 8 : v = py & 7
+  fbase = ADR(hd_bin) + (anim_f * 4 + s) * 160
+
+  ' Phase 1: restore only cells the previous frame borrowed that the new
+  ' block does not cover. A 1px move overlaps most of the 5x5 block, so the
+  ' old full-block erase (caught by the beam as redraw shimmer on every
+  ' moving frame) disappears.
   FOR rr = 0 TO 4
     FOR cc = 0 TO 4
       i = (orow + rr) * 40 + ocol + cc
-      b = PEEK(SCR + i)
-      IF b >= 128 THEN POKE SCR + i, PEEK(SHAD + i)
+      IF PEEK(SCR + i) >= 128
+        drr = orow + rr - r : dcc = ocol + cc - c
+        IF drr < 0 OR drr > 4 OR dcc < 0 OR dcc > 4 THEN POKE SCR + i, PEEK(SHAD + i)
+      ENDIF
     NEXT cc
   NEXT rr
 
-  ' Pick the pre-shifted frame: gen/hd.bin is frame-major, 160 bytes per shift.
-  s = px & 3
-  fbase = ADR(hd_bin) + (anim_f * 4 + s) * 160
-
-  ' Blit: composite sprite pixels over tile glyphs into cache slots.
-  c = px / 4 : r = py / 8 : v = py & 7
-  ci = 0
+  ' Phase 2: recomposite the new block in place. Slots are FIXED per relative
+  ' cell (rr*5+cc), so a cell keeps its slot across sub-cell moves and only
+  ' glyph bytes change under the beam - never the erase of a visible cell.
   FOR rr = 0 TO 4
     FOR cc = 0 TO 4
       i = (r + rr) * 40 + c + cc
-      code = PEEK(SHAD + i)
-      empty = 1
-      FOR gr = 0 TO 7
-        sr = rr * 8 + gr - v
-        mrg = PEEK(CHSET + code * 8 + gr)
+      has = 0
+      FOR sr = rr * 8 - v TO rr * 8 + 7 - v
         IF sr >= 0 AND sr < 32
-          sb = PEEK(fbase + sr * 5 + cc)
-          IF sb <> 0
-            empty = 0
-            m = ((sb ! (sb * 2)) & $AA) ! ((sb ! (sb / 2)) & $55)
-            mrg = (mrg & (255 - m)) ! sb
-          ENDIF
+          IF PEEK(fbase + sr * 5 + cc) <> 0 THEN has = 1
         ENDIF
-        POKE CHSET + (CACHE_BASE + ci) * 8 + gr, mrg
-      NEXT gr
-      IF empty = 0
-        POKE SCR + i, 128 + CACHE_BASE + ci
-        INC ci
+      NEXT sr
+      IF has = 0
+        IF PEEK(SCR + i) >= 128 THEN POKE SCR + i, PEEK(SHAD + i)
+      ELSE
+        slot = CACHE_BASE + rr * 5 + cc
+        code = PEEK(SHAD + i)
+        FOR gr = 0 TO 7
+          sr = rr * 8 + gr - v
+          mrg = PEEK(CHSET + code * 8 + gr)
+          IF sr >= 0 AND sr < 32
+            sb = PEEK(fbase + sr * 5 + cc)
+            IF sb <> 0
+              m = ((sb ! (sb * 2)) & $AA) ! ((sb ! (sb / 2)) & $55)
+              mrg = (mrg & (255 - m)) ! sb
+            ENDIF
+          ENDIF
+          POKE CHSET + slot * 8 + gr, mrg
+        NEXT gr
+        POKE SCR + i, 128 + slot
       ENDIF
     NEXT cc
   NEXT rr

@@ -159,7 +159,12 @@ def track_f0(x, srd, fmin, fmax, hop_s=0.01, frame_s=0.09):
             continue
         ac = ac / ac[0]
         w = ac[lagmin: lagmax + 1]
-        j = int(np.argmax(w))
+        # Early-lag preference: the first lag within 92% of the peak is the
+        # highest candidate frequency that explains the frame nearly as well
+        # as the peak. Picking it avoids the classic octave-DOWN error when a
+        # subharmonic lag scores marginally higher on noisy synth pads.
+        mx = float(w.max())
+        j = int(np.argmax(w >= 0.92 * mx))
         lag = lagmin + j
         if 0 < j < len(w) - 1:
             a, b, c = w[j - 1], w[j], w[j + 1]
@@ -179,7 +184,22 @@ def median5(a):
 
 
 def segment_notes(f0, conf, hop_s):
-    """Voiced, stable f0 runs -> [(t0, t1, midi)] in seconds."""
+    """Voiced, stable f0 runs -> [(t0, t1, midi)] in seconds.
+
+    Notes are snapped to the E-minor scale (the theme's key) when within one
+    semitone; off-scale residual pitches are left untouched.
+    """
+    E_MINOR = {0, 2, 4, 6, 7, 9, 11}
+
+    def snap_scale(m):
+        pc = m % 12
+        if pc in E_MINOR:
+            return m
+        for d in (1, -1):
+            if (m + d) % 12 in E_MINOR:
+                return m + d
+        return m
+
     f0s = median5(f0)
     notes = []
     run_start = None
@@ -188,10 +208,11 @@ def segment_notes(f0, conf, hop_s):
     def close(run_start, run_end, pitch):
         dur = (run_end - run_start) * hop_s
         if dur >= 0.055:
-            notes.append((run_start * hop_s, run_end * hop_s, pitch))
+            notes.append((run_start * hop_s, run_end * hop_s,
+                          snap_scale(pitch)))
 
     for i in range(len(f0s)):
-        ok = conf[i] > 0.5 and f0s[i] > 0
+        ok = conf[i] > 0.4 and f0s[i] > 0
         if ok:
             mf = 69 + 12 * math.log2(f0s[i] / 440.0)
             ok = abs(mf - round(mf)) < 0.6
@@ -211,7 +232,7 @@ def segment_notes(f0, conf, hop_s):
 
     merged = []
     for t0, t1, m in notes:
-        if merged and merged[-1][2] == m and t0 - merged[-1][1] < 0.05:
+        if merged and merged[-1][2] == m and t0 - merged[-1][1] < 0.09:
             merged[-1] = (merged[-1][0], t1, m)
         else:
             merged.append((t0, t1, m))
@@ -281,7 +302,57 @@ def quantize(notes, bpm, phase, max_steps):
                 placed = True
         if placed:
             used += 1
+    fill_gaps(grid, max_steps)
     return grid, used
+
+
+def fill_gaps(grid, max_steps):
+    """Bridge short silent gaps that are tracking dropouts, not rests:
+    up to 4 silent steps between identical pitches, and a single silent
+    step between different pitches (legato - sustain the previous note).
+    Longer gaps and phrase breaks are left as real rests."""
+    i = 1
+    while i < max_steps:
+        if grid[i] is None:
+            j = i
+            while j < max_steps and grid[j] is None:
+                j += 1
+            left = grid[i - 1] if i > 0 else None
+            right = grid[j] if j < max_steps else None
+            glen = j - i
+            if left is not None and right is not None:
+                if left == right and glen <= 4:
+                    fill = left
+                elif glen <= 1:
+                    fill = left
+                else:
+                    fill = None
+                if fill is not None:
+                    for s in range(i, j):
+                        grid[s] = fill
+            i = j
+        else:
+            i += 1
+
+
+def grid_metrics(grid, label):
+    """Step coverage and mean note length (in steps) for one voice."""
+    steps = sum(1 for m in grid if m is not None)
+    runs = []
+    cur = 0
+    for m in grid:
+        if m is not None:
+            cur += 1
+        elif cur:
+            runs.append(cur)
+            cur = 0
+    if cur:
+        runs.append(cur)
+    avg = (sum(runs) / len(runs)) if runs else 0.0
+    print(f"     {label}: {steps}/{len(grid)} steps filled "
+          f"({100.0 * steps / len(grid):.0f}%), "
+          f"avg note {avg:.1f} steps, {len(runs)} notes")
+    return steps, avg
 
 
 def raise_to_floor(m):
@@ -371,6 +442,15 @@ def main():
 
     lead_m = [raise_to_floor(m) if m is not None else None for m in lead_g]
     bass_m = [raise_to_floor(m) if m is not None else None for m in bass_g]
+
+    grid_metrics(lead_m, "lead")
+    grid_metrics(bass_m, "bass")
+    both = sum(1 for a, b in zip(lead_m, bass_m)
+               if a is None and b is None)
+    print(f"     both-silent: {both}/{max_steps} steps "
+          f"({100.0 * both / max_steps:.0f}%)")
+    if 100.0 * both / max_steps >= 25.0:
+        print("[WARN] both-silent still high - fragmentation persists")
 
     npat = int(math.ceil(max_steps / STEPS_PER_PATTERN))
     flat = bytearray()

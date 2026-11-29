@@ -45,7 +45,7 @@ def build_screen():
 
 
 class Engine:
-    """The exact HDRender algorithm from engine/centurions.bas."""
+    """The exact incremental HDRender algorithm from engine/centurions.bas."""
 
     def __init__(self, scr, chset, hd_bin):
         self.scr = bytearray(scr)
@@ -54,50 +54,62 @@ class Engine:
         self.hd_bin = hd_bin
         self.old_px = 0
         self.old_py = 0
+        self.old_f = -1
 
     def hdrender(self, px, py, anim_f):
         scr, shad, chset = self.scr, self.shad, self.chset
 
-        # restore cells covered last frame
+        # idle-skip guard: identical position and frame = zero render work
+        if px == self.old_px and py == self.old_py and anim_f == self.old_f:
+            return
+
         ocol = self.old_px // 4
         orow = self.old_py // 8
-        for rr in range(5):
-            for cc in range(5):
-                i = (orow + rr) * 40 + ocol + cc
-                b = scr[i]
-                if b >= 128:
-                    scr[i] = shad[i]
-
-        # pick pre-shifted frame (engine formula: frame-major blob)
         s = px & 3
-        fbase = self.hd_bin
-        fb = (anim_f * 4 + s) * 160
-
-        # blit
         c = px // 4
         r = py // 8
         v = py & 7
-        ci = 0
+        fb = (anim_f * 4 + s) * 160
+        fbase = self.hd_bin
+
+        # Phase 1: restore only old borrowed cells NOT covered by the new block
+        for rr in range(5):
+            for cc in range(5):
+                i = (orow + rr) * 40 + ocol + cc
+                if scr[i] >= 128:
+                    drr = orow + rr - r
+                    dcc = ocol + cc - c
+                    if drr < 0 or drr > 4 or dcc < 0 or dcc > 4:
+                        scr[i] = shad[i]
+
+        # Phase 2: recomposite the new block with FIXED per-relative-cell slots
         for rr in range(5):
             for cc in range(5):
                 i = (r + rr) * 40 + c + cc
-                code = shad[i]
-                empty = 1
-                for gr in range(8):
-                    sr = rr * 8 + gr - v
-                    mrg = chset[code * 8 + gr]
+                has = 0
+                for sr in range(rr * 8 - v, rr * 8 + 8 - v):
                     if 0 <= sr < 32:
-                        sb = fbase[fb + sr * 5 + cc]
-                        if sb != 0:
-                            empty = 0
-                            m = ((sb | sb * 2) & 0xAA) | ((sb | sb // 2) & 0x55)
-                            mrg = (mrg & (255 - m)) | sb
-                    chset[(CACHE_BASE + ci) * 8 + gr] = mrg
-                if empty == 0:
-                    scr[i] = 128 + CACHE_BASE + ci
-                    ci += 1
+                        if fbase[fb + sr * 5 + cc] != 0:
+                            has = 1
+                if has == 0:
+                    if scr[i] >= 128:
+                        scr[i] = shad[i]
+                else:
+                    slot = CACHE_BASE + rr * 5 + cc
+                    code = shad[i]
+                    for gr in range(8):
+                        sr = rr * 8 + gr - v
+                        mrg = chset[code * 8 + gr]
+                        if 0 <= sr < 32:
+                            sb = fbase[fb + sr * 5 + cc]
+                            if sb != 0:
+                                m = ((sb | sb * 2) & 0xAA) | ((sb | sb // 2) & 0x55)
+                                mrg = (mrg & (255 - m)) | sb
+                        chset[slot * 8 + gr] = mrg
+                    scr[i] = 128 + slot
         self.old_px = px
         self.old_py = py
+        self.old_f = anim_f
 
     def assert_clean(self, px, py):
         """No borrowed cell may exist outside the current 5x5 window."""
@@ -160,7 +172,6 @@ def main():
 
     pal = [(16, 18, 28), (72, 128, 240), (200, 204, 216),
            (110, 84, 60), (228, 172, 132)]
-    scale = 4
     shots = []
     eng = Engine(scr0, chset0, hd_bin)
     for label, px, py, f in scenarios:
@@ -177,8 +188,17 @@ def main():
         print(f"[PASS] {label}: pixel-exact vs reference compositor")
         shots.append((label, hw))
 
-    # Consecutive-move test: restore path across three draws.
-    moves = [(83, 101, 0), (84, 101, 0), (100, 101, 0), (100, 102, 1)]
+    # Idle-skip: re-render identical state must be a no-op.
+    eng.hdrender(83, 101, 0)
+    before = (bytes(eng.scr), bytes(eng.chset))
+    eng.hdrender(83, 101, 0)
+    after = (bytes(eng.scr), bytes(eng.chset))
+    assert before == after, "idle re-render mutated screen/charset"
+    print("[PASS] idle-skip guard: identical state is a no-op")
+
+    # Consecutive-move test: sub-cell and cross-cell moves, then return path.
+    moves = [(83, 101, 0), (84, 101, 0), (100, 101, 0), (100, 102, 1),
+             (83, 101, 2)]
     for px, py, f in moves:
         eng.hdrender(px, py, f)
         eng.assert_clean(px, py)
