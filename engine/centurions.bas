@@ -79,7 +79,9 @@ PATROL_VX = 80     ' patrol speed (~1.25 px/frame)
 TBLOB_VBI = 48     ' blob offsets - MUST match tools/title.py
 TBLOB_OLD = 54
 TBLOB_CNT = 64
-TBLOB_BLINK = 74   ' T0[9] = row 9 COLPF0 (PRESS START blink byte)
+TBLOB_BLINK = 73   ' T0[8] = band rendered on row 9 (PRESS START blink;
+                   ' DLIs fire on the last scanline of a row, so T[i]
+                   ' displays on row i+1 - T0[9] bled onto the figure)
 
 ' Hero suit colors (PF0, register 708): 0=Ace blue, 1=Jake gold, 2=Max green
 DATA suit_col() BYTE = $8A, $2A, $CA
@@ -203,14 +205,15 @@ PROC InitTitle
   DPOKE 512, DLBLOB
   POKE NMIEN, $C0
 
-  ' Row-0 palette until the first DLI (also covers the 3 blank top lines)
+  ' Row-0 palette until the first DLI (navy backdrop; the DLI bands then
+  ' hold the per-row gradient - T[i] renders on row i+1)
   POKE 708, $0E : POKE 709, 0 : POKE 710, 0 : POKE 711, 0
-  POKE 712, 0
+  POKE 712, $80
 ENDPROC
 
 PROC TitleFrame
-  ' Blink PRESS START by poking the row-9 COLPF0 band entry (T0[9]); the
-  ' DLIs re-read the table every frame, so the table byte is the truth.
+  ' Blink PRESS START by poking the row-9 COLPF0 band entry (T0[8]; the
+  ' DLIs re-read the table every frame, so the table byte is the truth).
   INC blink_t
   IF blink_t >= 20
     blink_t = 0

@@ -2,18 +2,25 @@
 """Title screen (M1, Josh's preferred compact poster) - ANTIC mode 4, 40x24.
 
 Layout (matches docs/reference/title_reference.png):
-  rows 0-1   starry sky (black)
-  rows 2-4   CENTURIONS - 24px chunky letters, per-letter horizontal
+  rows 0-1   starry sky (dark navy)
+  rows 2-6   CENTURIONS arched over the curve - 24px chunky letters
+             (edge letters 2 rows lower), per-letter horizontal
              orange->gold gradient (body left half = pair 01 = PF0, right
              half = pair 10 = PF1), white outline (pair 11 = PF2, plain
-             chars), black backdrop
-  row 6      POWER XTREME - 5x7 font, white (reference is white)
+             chars), navy backdrop
+  row 7      POWER XTREME - 5x7 font, white (reference is white)
   row 9      PRESS START - 5x7 font, white, blinked by the engine
              (band-table poke)
   rows 10-17 X-pose centurion figure (16x32 design scaled x2), suit PF0,
-             white highlights PF1, skin PF3 (multicolor cells 128+)
+             white highlights PF1, skin PF3 (multicolor cells 128+),
+             navy glow backdrop
   rows 18-19 blue globe with white grid under the figure (32x16 px)
-  rows 20-23 starry sky fading to black
+  rows 20-23 starry sky fading back to dark navy
+
+DLI timing: ANTIC fires the DLI on the LAST scanline of a mode row, so a
+table written during row i colors row i+1. The band tables are therefore
+built as T[i] = palette for screen row i+1; screen row 0 shows the engine's
+shadow palette until the first DLI (InitTitle must match SHADOW here).
 
 Charset plan: title gets the WHOLE 1KB charset page (gen/title_glyphs.bin,
 codes 0-127; code 0 blank). Gameplay tiles are not shown on the title
@@ -26,12 +33,12 @@ DLI blob (gen/title_dli.bin, 180 B at $B740; table Tn[i] = row i palette):
   +48  VBI: CNT = $FF (the row-0 DLI rolls it to 0), JMP old VBI
   +54  operand of that JMP - engine patches the saved OS VBI address
   +64  CNT byte
-  +65  T0[23] COLPF0 rows 0..22 (row 23 inherits row 22)
+  +65  T0[23] COLPF0 rows 1..23 (T[i] renders on row i+1)
   +88  T1[23] COLPF1, +111 T2[23] COLPF2, +134 T3[23] COLPF3,
   +157 T4[23] COLBK
 The engine points VDSLST (+0) and VVBLKI (+48) at the blob and pokes the
-blink byte T0[9] at +74 (row 9 = PRESS START). Offsets are FIXED; the
-engine's constants must match (asserted by tools/verify_title.py).
+blink byte T0[8] at +73 (T[8] renders on row 9 = PRESS START). Offsets
+are FIXED; the engine's constants must match (tools/verify_title.py).
 
 Outputs: gen/title.bin (960), gen/title_glyphs.bin (1024),
 gen/title_dli.bin (180), previews/title.png (band-accurate render).
@@ -49,7 +56,7 @@ OFF_VBI = 48
 OFF_OLD = 54
 OFF_CNT = 64
 OFF_T0 = 65
-BLINK_IDX = 9            # T0 index of row 9 (PRESS START)
+BLINK_IDX = 8            # T0 index displayed on row 9 (PRESS START)
 BLOB_LEN = 180
 BANDS = 23
 
@@ -125,45 +132,52 @@ XPOSE = [
 ]
 
 STARS = [(0, 5), (0, 18), (0, 24), (0, 31), (1, 10), (1, 26), (1, 36),
-         (5, 3), (5, 33), (7, 8), (7, 28), (8, 20), (8, 36),
-         (20, 4), (20, 35), (21, 12), (21, 27)]
+         (6, 5), (6, 34), (7, 3), (7, 36), (8, 8), (8, 28), (8, 20),
+         (8, 36), (20, 4), (20, 35), (21, 12), (21, 27)]
 
-# DLI band table rows 0..22: (PF0, PF1, PF2, PF3, BAK); row 23 inherits 22.
-# Reference palette: predominantly black backdrop, orange/gold metallic
-# logo, white POWER XTREME.
-SKY = (0x0E, 0, 0, 0, 0x00)
-LOGO = (0x2A, 0x1E, 0x0E, 0, 0x00)
-SUBTITLE = (0x0E, 0x0A, 0, 0, 0x00)
-PROMPT = (0x0E, 0, 0, 0, 0x00)
-FIG_TOP = (0x2A, 0x0E, 0, 0x28, 0x00)
-FIG_BOT = (0x2A, 0x0E, 0, 0x28, 0x00)
-GLOBE = (0x0E, 0, 0x8A, 0, 0x00)
-BLACK = (0, 0, 0, 0, 0x00)
+# Per-screen-row palettes (PF0, PF1, PF2, PF3, BAK). Navy gradient:
+# $80 rows 0-2, $82 through the logo/subtitle, $84 glow behind the
+# figure and globe, easing back to $80 at the bottom.
+SHADOW = (0x0E, 0, 0, 0, 0x80)
+SKY = (0x0E, 0, 0, 0, 0x80)
+LOGO = (0x2A, 0x1E, 0x0E, 0x0E, 0x82)
+SUBTITLE = (0x0E, 0, 0, 0, 0x82)
+PROMPT = (0x0E, 0, 0, 0, 0x82)
+FIG_TOP = (0x2A, 0x0E, 0, 0x28, 0x84)
+FIG_BOT = (0x2A, 0x0E, 0, 0x28, 0x84)
+GLOBE = (0x0E, 0, 0x8A, 0, 0x84)
+SKY2 = (0x0E, 0, 0, 0, 0x82)
+DEEP = (0x0E, 0, 0, 0, 0x80)
+
+
+def row_palette(r):
+    """Palette displayed on screen row r (0..23). Row 0 is the engine's
+    shadow palette (InitTitle must keep POKE 712, $80 in sync)."""
+    if r == 0:
+        return SHADOW
+    if r == 1:
+        return SKY
+    if r <= 6:
+        return LOGO
+    if r == 7:
+        return SUBTITLE
+    if r <= 9:
+        return PROMPT
+    if r <= 13:
+        return FIG_TOP
+    if r <= 17:
+        return FIG_BOT
+    if r <= 19:
+        return GLOBE
+    if r <= 21:
+        return SKY2
+    return DEEP
 
 
 def bands():
-    b = []
-    for r in range(0, 23):
-        if r <= 1:
-            b.append(SKY)
-        elif 2 <= r <= 4:
-            b.append(LOGO)
-        elif r == 5:
-            b.append(SKY)
-        elif r == 6:
-            b.append(SUBTITLE)
-        elif 7 <= r <= 9:
-            b.append(PROMPT)
-        elif 10 <= r <= 13:
-            b.append(FIG_TOP)
-        elif 14 <= r <= 17:
-            b.append(FIG_BOT)
-        elif 18 <= r <= 19:
-            b.append(GLOBE)
-        elif 20 <= r <= 21:
-            b.append(SKY)
-        else:
-            b.append(BLACK)
+    """DLI tables T[0..22]; T[i] is poked at the end of row i and so
+    renders on screen row i+1 (row 23 inherits row 22's DLI state)."""
+    b = [row_palette(r + 1) for r in range(23)]
     assert len(b) == BANDS
     return b
 
@@ -281,10 +295,13 @@ def main():
     screen = [[0] * 40 for _ in range(24)]
     multi = [[False] * 40 for _ in range(24)]
 
-    # Logo: 10 letters, rows 2-4, letter i at col i*4 (3 cells + 1 gap)
+    # Logo: 10 letters arched over rows 2-6, letter i at col i*4
+    # (3 cells + 1 gap); edge letters sit 2 rows lower than the centre
+    ARCH = [2, 1, 1, 0, 0, 0, 0, 1, 1, 2]
     for li, ch in enumerate("CENTURIONS"):
         g = compose_letter(ch)
         x0 = li * 4
+        top = 2 + ARCH[li]
         for rr in range(3):
             for cc in range(4):
                 px0 = cc * 4
@@ -292,10 +309,11 @@ def main():
                         for y in range(8)]
                 code = take(grid_to_glyph(cell, 4))
                 if code:
-                    screen[2 + rr][x0 + cc] = code
+                    screen[top + rr][x0 + cc] = code
 
-    # Subtitle + prompt: 5x7 font, 8px pitch (2 cells per letter)
-    for text, row in (("POWER XTREME", 6), ("PRESS START", 9)):
+    # Subtitle + prompt: 5x7 font, 8px pitch (2 cells per letter);
+    # row 7 clears the arch (edge letters end on row 6, cols 0-7/32-39)
+    for text, row in (("POWER XTREME", 7), ("PRESS START", 9)):
         x0 = (40 - len(text) * 2) // 2
         for i, ch in enumerate(text):
             if ch == " ":
@@ -379,20 +397,20 @@ def main():
           f"gen/title_dli.bin ({BLOB_LEN})")
 
     # --- preview ----------------------------------------------------
-    PAL_ORDER = [0x00, 0x0A, 0x0E, 0x1E, 0x28, 0x2A, 0x8A]
+    PAL_ORDER = [0x00, 0x80, 0x82, 0x84, 0x0E, 0x1E, 0x28, 0x2A, 0x8A]
     PAL_RGB = {
-        0x00: (0, 0, 0), 0x0A: (168, 168, 176), 0x0E: (232, 232, 232),
+        0x00: (0, 0, 0), 0x80: (16, 22, 96), 0x82: (30, 42, 126),
+        0x84: (48, 68, 162), 0x0E: (232, 232, 232),
         0x1E: (240, 220, 60), 0x28: (236, 120, 88), 0x2A: (230, 140, 40),
         0x8A: (70, 110, 230),
     }
     pal = {c: i for i, c in enumerate(PAL_ORDER)}
-    band = bands()
     scale = 8
     W, H = 40 * 4 * scale, 24 * 8 * scale
     px = [[0] * W for _ in range(H)]
     for r in range(24):
-        pf = band[r if r < 23 else 22][:4]
-        bak = band[r if r < 23 else 22][4]
+        pf = row_palette(r)[:4]
+        bak = row_palette(r)[4]
         for c in range(40):
             code = flat[r * 40 + c]
             base = code & 127

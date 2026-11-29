@@ -72,17 +72,18 @@ def check_static(blob, engine_text):
     assert blob[43:48] == bytes(5), "DLI overruns its 48-byte slot"
 
     t0 = blob[OFF_T0:OFF_T0 + BANDS]
-    assert t0[9] == 0x0E, "row 9 (PRESS START) COLPF0 is not white"
-    assert blob[OFF_T0 + 3 * BANDS + 22] == 0x00, "row 22 COLBK not black"
+    assert t0[8] == 0x0E, "T0[8] (renders on row 9, PRESS START) not white"
+    assert blob[OFF_T0 + 4 * BANDS + 22] == 0x80, "row 22 COLBK not navy"
     assert t0[2] == t0[3] == t0[4] == 0x2A, "logo band COLPF0 not the orange suit tone"
-    assert blob[OFF_T0 + 1 * BANDS + 2] == 0x1E, "logo band COLPF1 not the gold right half"
-    assert blob[OFF_T0 + 2 * BANDS + 2] == 0x0E, "logo band COLPF2 not the white outline"
+    assert blob[OFF_T0 + 1 * BANDS + 3] == 0x1E, "logo band COLPF1 not the gold right half"
+    assert blob[OFF_T0 + 2 * BANDS + 3] == 0x0E, "logo band COLPF2 not the white outline"
+    assert t0[1] == t0[5] == 0x2A, "arch edge rows lost the logo palette"
 
     m = re.search(r"^DLBLOB = \$([0-9A-Fa-f]+)", engine_text, re.M)
     assert m, "engine has no DLBLOB constant"
     assert int(m.group(1), 16) == BLOB_ADDR, "engine DLBLOB != $B740"
     for name, val in (("TBLOB_VBI", OFF_VBI), ("TBLOB_OLD", OFF_OLD),
-                      ("TBLOB_BLINK", OFF_T0 + 9)):
+                      ("TBLOB_BLINK", OFF_T0 + 8)):
         m = re.search(rf"^{name} = (\d+)", engine_text, re.M)
         assert m and int(m.group(1)) == val, f"engine {name} mismatch"
     print("[PASS] blob layout, tables, and engine constants agree")
@@ -115,7 +116,7 @@ def check_dli(blob):
         assert mpu.x == 0xC3, "DLI did not restore X"
         assert mpu.sp == sp + 3, f"DLI stack unbalanced: {mpu.sp} != {sp + 3}"
         if cnt_in == 0xFF:
-            assert x == 0 and want[4] == 0x00, "row-0 DLI did not roll CNT to sky band"
+            assert x == 0 and want[4] == 0x80, "row-0 DLI did not roll CNT to the navy sky band"
     print("[PASS] DLI pokes 5 color registers per row, restores A/X/SP, RTIs")
 
 
@@ -204,10 +205,10 @@ def check_engine_boot():
     got_blob = bytes(mem.ram[BLOB_ADDR:BLOB_ADDR + BLOB_LEN])
     expect = bytearray(blob)
     expect[OFF_OLD:OFF_OLD + 2] = struct.pack("<H", old_vbi)
-    expect[OFF_T0 + 9] = got_blob[OFF_T0 + 9]   # blink toggles every 20 frames
+    expect[OFF_T0 + 8] = got_blob[OFF_T0 + 8]   # blink toggles every 20 frames
     assert got_blob == bytes(expect), \
         "blob not moved to $B740 (or patched VBI/blink bytes wrong)"
-    assert got_blob[OFF_T0 + 9] in (0x0E, 0), "blink byte not $0E/0"
+    assert got_blob[OFF_T0 + 8] in (0x0E, 0), "blink byte not $0E/0"
     assert mem[BLOB_ADDR + OFF_OLD] == (old_vbi & 0xFF) \
         and mem[BLOB_ADDR + OFF_OLD + 1] == (old_vbi >> 8), "old-VBI JMP not patched"
     assert mem[0xD40E] == 0xC0, "NMIEN not set to VBI+DLI"
@@ -223,10 +224,10 @@ def check_engine_boot():
 def check_data():
     title = open(os.path.join(ROOT, "gen", "title.bin"), "rb").read()
     assert len(title) == 960, f"title.bin is {len(title)} bytes, want 960"
-    logo = title[2 * 40:5 * 40]
+    logo = title[2 * 40:7 * 40]
     assert max(logo) >= 14, "logo rows are empty"
     assert any(b >= 128 for b in title[10 * 40:18 * 40]), "figure has no multicolor cells"
-    assert any(b for b in title[6 * 40:7 * 40]), "subtitle row empty"
+    assert any(b for b in title[7 * 40:8 * 40]), "subtitle row empty"
     assert any(b for b in title[9 * 40:10 * 40]), "prompt row empty"
 
     chrblk = open(os.path.join(ROOT, "gen", "title_glyphs.bin"), "rb").read()
