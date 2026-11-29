@@ -49,7 +49,9 @@ ARPEGGIO = [
     ["G4", "B4", "D5", "B4", "G4", "B4", "D5", "B4", "G4", "B4", "D5", "B4", "G4", "B4", "D5", "B4"],
 ]
 
-VOL = {"lead": 10, "bass": 8, "arp": 5}
+# arp keeps moving under the lead's rests; too quiet and the repeating bass
+# dominates as a monotone drone between lead phrases.
+VOL = {"lead": 10, "bass": 8, "arp": 8}
 DIST_PURE = 10  # AUDC distortion nibble: pure tone
 
 

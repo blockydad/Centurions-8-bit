@@ -61,11 +61,14 @@ DATA suit_col() BYTE = $8A, $2A, $CA
 DATA dlist() BYTE = $70, $70, $70, $44, $00, $A4, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $41, $00, $A0
 
 ' --- State ---
-py = 100 : py_fp = py * 64
-px = 80 : px_fp = px * 64
+' Spawn standing on the platform ledge (top of tile row 18 = y 144), so
+' the first frame shows a stable hero, not a mid-air fall. Walking off
+' either edge drops him to the floor; jump tests the platform landing.
+py = 112 : py_fp = py * 64
+px = 56 : px_fp = px * 64
 vx = 0 : vy = 0
 on_ground = 0 : coyote_t = 0 : anim_t = 0 : anim_f = 0 : facing = 1
-old_px = px : old_py = py
+old_px = px : old_py = py : old_f = -1
 hero_id = 0 : prev_sel = 0
 sfx_t = 0
 last_rt = 0 : mus_accum = 0 : mus_step = 0 : mus_idx = 0
@@ -230,6 +233,12 @@ PROC MoveAndCollide
 ENDPROC
 
 PROC HDRender
+  ' Skip entirely when nothing changed: re-restoring and re-compositing the
+  ' same cells every frame while idle makes the beam catch the erased state
+  ' (the sprite visibly flickers/redraws). Screen + cache already hold the
+  ' correct composite, so a static scene needs zero render work.
+  IF px = old_px AND py = old_py AND anim_f = old_f THEN EXIT
+
   ' Restore every cell the previous frame borrowed (codes >= 128).
   ocol = old_px / 4 : orow = old_py / 8
   FOR rr = 0 TO 4
@@ -271,15 +280,17 @@ PROC HDRender
       ENDIF
     NEXT cc
   NEXT rr
-  old_px = px : old_py = py
+  old_px = px : old_py = py : old_f = anim_f
 ENDPROC
 
 ' =============================================================
 EXEC InitHardware
-EXEC SfxJump
 last_rt = PEEK(20)
 
 DO
+  ' Wait for vertical blank FIRST, so the blit starts at the top of the
+  ' frame with maximum time before the beam reaches the sprite region.
+  PAUSE 1
   st = PEEK(632)
   trg = PEEK(644)
 
@@ -337,5 +348,4 @@ DO
   EXEC HDRender
   EXEC UpdateSong
   EXEC UpdateSfx
-  PAUSE 1
 LOOP
