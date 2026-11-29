@@ -8,6 +8,10 @@
 ' frame-driven music sequencer (voices 1-3), jump SFX (voice 4).
 ' No bank switching, no DLIs, no attract mode.
 '
+' Music: hand-arranged theme approximation (tools/music.py, provenance in
+' its docstring); tools/midi_import.py converts a real SMF to the same
+' format. gen/song_ord.bin is the song's pattern order.
+'
 ' Characters are 16x32 ANTIC mode-4 char-sprites drawn with a glyph-cache
 ' blitter (HDRender): sprite pixels are composited over tile glyphs in
 ' reserved charset slots 14-38, then screen cells are POKE'd to multicolor
@@ -28,7 +32,7 @@
 DATA hd_bin() BYTEFILE "gen/hd.bin"
 DATA charset_data() BYTEFILE "gen/charset.bin"
 DATA music_pat() BYTEFILE "gen/music.bin"
-DATA song_theme_ord() BYTE = 0, 1, 2, 3
+DATA song_theme_ord() BYTEFILE "gen/song_ord.bin"
 
 ' --- Hardware ---
 SDMCTL = 559 : SDLSTL = 560 : CHBAS = 756
@@ -53,6 +57,8 @@ TILE_SOLID_MIN = 80
 TILE_LADDER = 96
 NUM_HEROES = 3
 CACHE_BASE = 14    ' first reserved glyph slot (14..38, 25 cells max)
+ORDER_LEN = 8      ' song_theme_ord entries; must match the generator output
+MUS_RATE = 5       ' frames per 16th step = 180 BPM at 60 fps
 
 ' Hero suit colors (PF0, register 708): 0=Ace blue, 1=Jake gold, 2=Max green
 DATA suit_col() BYTE = $8A, $2A, $CA
@@ -72,7 +78,7 @@ old_px = px : old_py = py : old_f = -1
 hero_id = 0 : prev_sel = 0
 sfx_t = 0
 last_rt = 0 : mus_accum = 0 : mus_step = 0 : mus_idx = 0
-song_id = 1 : mus_rate = 10
+song_id = 1 : mus_rate = MUS_RATE
 
 ' =============================================================
 PROC Fail code
@@ -147,7 +153,7 @@ PROC UpdateSong
     IF mus_step >= 16
       mus_step = 0
       INC mus_idx
-      IF mus_idx >= 4 THEN mus_idx = 0
+      IF mus_idx >= ORDER_LEN THEN mus_idx = 0
     ENDIF
   LOOP
 ENDPROC
