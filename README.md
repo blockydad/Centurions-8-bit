@@ -49,10 +49,12 @@ downloads:
    stale code.
 3. Run the build from the new folder.
 
-To confirm a build really is the latest code, compare the asset log
-against the counts quoted in the latest assistant message (e.g. the
-`[title] glyph codes used:` line). The generators are deterministic, so
-the same code always prints the same counts.
+To confirm a build really is the latest code, check the `Build tag:`
+line printed at the start of every build - it must match the tag quoted
+in the latest assistant message. Asset log counts (e.g. the
+`[title] glyph codes used:` line) are a second fingerprint: the
+generators are deterministic, so the same code always prints the same
+counts.
 
 ## Current status
 

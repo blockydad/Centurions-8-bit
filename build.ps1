@@ -9,6 +9,10 @@ param(
 $ErrorActionPreference = "Stop"
 $StartTime = Get-Date
 
+if (Test-Path .\VERSION) {
+    Write-Host ("Build tag: {0}" -f (Get-Content .\VERSION -Raw).Trim()) -ForegroundColor Cyan
+}
+
 function Resolve-Tool {
     param([string]$Explicit, [string[]]$Names)
     if ($Explicit -and (Test-Path $Explicit)) { return (Resolve-Path $Explicit).Path }
