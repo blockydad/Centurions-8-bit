@@ -7,6 +7,7 @@ patched in place.
 
 Outputs:
   gen/hd.bin            HD char-sprite frames, raw binary (BYTEFILE)
+  gen/hd_pmg.bin        hero PMG color planes for gameplay (BYTEFILE)
   gen/charset.bin       ANTIC 4 playfield charset (1024 bytes, BYTEFILE)
   gen/music.bin         music patterns (128 bytes each, BYTEFILE)
   gen/song_ord.bin      song pattern order table (BYTEFILE)
@@ -42,6 +43,7 @@ THEME_CAR = os.path.join(
 def expected_outputs():
     return [
         os.path.join(ROOT, "gen", "hd.bin"),
+        os.path.join(ROOT, "gen", "hd_pmg.bin"),
         os.path.join(ROOT, "gen", "charset.bin"),
         os.path.join(ROOT, "gen", "music.bin"),
         os.path.join(ROOT, "gen", "sprites_data.bas"),

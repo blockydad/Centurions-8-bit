@@ -22,14 +22,15 @@
 ' Ace auto-patrols the platform when the stick is neutral (demo walk); the
 ' joystick takes over instantly and patrol resumes on release.
 '
-' Characters are 16x32 ANTIC mode-4 char-sprites drawn with a glyph-cache
-' blitter (HDRender): sprite pixels are composited over tile glyphs in
-' reserved charset slots 14-38, then screen cells are POKE'd to multicolor
-' codes 128+slot. Shared playfield palette (design_contract.md section 3):
+' Characters are 16x32 sprites drawn as three overlapping double-width
+' PMG players P0-P2 (suit/metal/skin color planes, gen/hd_pmg.bin), so
+' hero compositing is free in hardware - the glyph-cache blitter it
+' replaces cost ~1.3M cycles/frame in interpreted code (44-frame loop).
+' Shared playfield palette (design_contract.md section 3):
 '   PF0 (708) = hero suit, PF1 (709) = metal, PF2 (710) = terrain,
-'   PF3 (711) = skin, BAK (712) = backdrop.
-' SELECT key cycles hero = a single POKE to 708. M0 keeps GRACTL off
-' (no PMG); M1 turns on a four-player overlay over the title figure.
+'   PF3 (711) = skin, BAK (712) = backdrop; player colors at 704-707.
+' SELECT key cycles hero = POKE 704/708. M1 title adds a four-player
+' overlay over the title figure.
 ' Data files are loaded with DATA ... BYTEFILE (the cross-compiler has no
 ' INCLUDE statement). BYTEFILE resolves the path against this file's folder
 ' first, then the CWD; build.ps1 runs fb from the project root, so "gen/..."
@@ -40,6 +41,7 @@
 ' =============================================================
 
 DATA hd_bin() BYTEFILE "gen/hd.bin"
+DATA hd_pmg() BYTEFILE "gen/hd_pmg.bin"
 DATA charset_data() BYTEFILE "gen/charset.bin"
 DATA music_pat() BYTEFILE "gen/music.bin"
 DATA song_theme_ord() BYTEFILE "gen/song_ord.bin"
@@ -74,7 +76,6 @@ COYOTE = 6
 TILE_SOLID_MIN = 80
 TILE_LADDER = 96
 NUM_HEROES = 3
-CACHE_BASE = 14    ' first reserved glyph slot (14..38, 25 cells max)
 ORDER_LEN = 8      ' song_theme_ord entries; must match the generator output
 MUS_RATE = 5       ' frames per 16th step = 180 BPM at 60 fps
 PATROL_MIN = 40    ' auto-patrol bounds (feet stay on the platform, cols 10-21)
@@ -147,9 +148,6 @@ PROC StartGame
   ' landing and the auto-patrol walk
   MSET SCR + 18 * 40 + 10, 12, 80
 
-  ' Clean copy of the screen for glyph-cache cell restore
-  MOVE SCR, SHAD, 960
-
   ' Display list back to plain mode-4 rows (no DLIs)
   DPOKE ADR(dlist) + 30, ADR(dlist)
   POKE ADR(dlist) + 3, $44
@@ -166,14 +164,25 @@ PROC StartGame
   POKE 711, $36
   POKE 712, $00
 
-  ' Playfield DMA only: no PMG in M0 (hide the title figure overlay).
-  ' $22 = normal playfield + DMA, players/missiles DMA OFF (46 wrongly
-  ' enabled PMG DMA); also blank the PMG RAM and park the players so no
-  ' stale title overlay can render.
-  POKE SDMCTL, $22
-  POKE GRACTL, 0
+  ' Hero is a hardware PMG overlay: three double-width players (P0-P2)
+  ' overlapping at one HPOS, one per sprite color plane (suit/metal/
+  ' skin). Same PMG layout as the title figure: PMBASE $B8, double-line
+  ' players at $BA00/$BA80/$BB00 (128 B each, 1 byte = 2 scanlines).
+  ' Blank all PMG RAM and park the players first so no stale title
+  ' overlay can render (that was the vertical-stripes bug: SDMCTL with
+  ' PMG DMA on while the title figure data was still in PMG RAM).
+  POKE SDMCTL, 46
+  POKE PMBASE, $B8
+  POKE GRACTL, 3
+  POKE GPRIOR, 3
+  POKE SIZEP0, 1 : POKE SIZEP1, 1 : POKE SIZEP2, 1 : POKE SIZEP3, 0
   MSET $B800, 2048, 0
   POKE HPOSP0, 0 : POKE HPOSP1, 0 : POKE HPOSP2, 0 : POKE HPOSP3, 0
+  ' Player color shadows (OS VBI copies 704-707 to COLPM0-3)
+  POKE 704, suit_col(hero_id)
+  POKE 705, $0C
+  POKE 706, $36
+  POKE 707, 0
 
   ' Fresh hero state for a new run
   px = 56 : py = 112
@@ -358,8 +367,10 @@ PROC MoveAndCollide
   IF px < 0
     px = 0 : px_fp = 0
   ENDIF
-  IF px > 143
-    px = 143 : px_fp = 143 * 64
+  ' px <= 87 keeps the double-width player on screen: HPOS = 48+2*px
+  ' plus 32 clocks must stay inside the 8-bit HPOS range (<= 255)
+  IF px > 87
+    px = 87 : px_fp = 87 * 64
   ENDIF
 
   ' Vertical: 32px tall box, feet probe one pixel below the sprite
@@ -389,62 +400,20 @@ PROC MoveAndCollide
   ENDIF
 ENDPROC
 
-PROC HDRender
-  ' Skip entirely when nothing changed (static hero = zero render work).
+PROC PMGRender
+  ' Hardware sprite: skip entirely when nothing changed (static hero =
+  ' zero render work). P0-P2 are double-width (16 px) players overlapping
+  ' at one HPOS, one per color plane of gen/hd_pmg.bin.
   IF px = old_px AND py = old_py AND anim_f = old_f THEN EXIT
-
-  ocol = old_px / 4 : orow = old_py / 8
-  s = px & 3
-  c = px / 4 : r = py / 8 : v = py & 7
-  fbase = ADR(hd_bin) + (anim_f * 4 + s) * 160
-
-  ' Phase 1: restore only cells the previous frame borrowed that the new
-  ' block does not cover. A 1px move overlaps most of the 5x5 block, so the
-  ' old full-block erase (caught by the beam as redraw shimmer on every
-  ' moving frame) disappears.
-  FOR rr = 0 TO 4
-    FOR cc = 0 TO 4
-      i = (orow + rr) * 40 + ocol + cc
-      IF PEEK(SCR + i) >= 128
-        drr = orow + rr - r : dcc = ocol + cc - c
-        IF drr < 0 OR drr > 4 OR dcc < 0 OR dcc > 4 THEN POKE SCR + i, PEEK(SHAD + i)
-      ENDIF
-    NEXT cc
-  NEXT rr
-
-  ' Phase 2: recomposite the new block in place. Slots are FIXED per relative
-  ' cell (rr*5+cc), so a cell keeps its slot across sub-cell moves and only
-  ' glyph bytes change under the beam - never the erase of a visible cell.
-  FOR rr = 0 TO 4
-    FOR cc = 0 TO 4
-      i = (r + rr) * 40 + c + cc
-      has = 0
-      FOR sr = rr * 8 - v TO rr * 8 + 7 - v
-        IF sr >= 0 AND sr < 32
-          IF PEEK(fbase + sr * 5 + cc) <> 0 THEN has = 1
-        ENDIF
-      NEXT sr
-      IF has = 0
-        IF PEEK(SCR + i) >= 128 THEN POKE SCR + i, PEEK(SHAD + i)
-      ELSE
-        slot = CACHE_BASE + rr * 5 + cc
-        code = PEEK(SHAD + i)
-        FOR gr = 0 TO 7
-          sr = rr * 8 + gr - v
-          mrg = PEEK(CHSET + code * 8 + gr)
-          IF sr >= 0 AND sr < 32
-            sb = PEEK(fbase + sr * 5 + cc)
-            IF sb <> 0
-              m = ((sb ! (sb * 2)) & $AA) ! ((sb ! (sb / 2)) & $55)
-              mrg = (mrg & (255 - m)) ! sb
-            ENDIF
-          ENDIF
-          POKE CHSET + slot * 8 + gr, mrg
-        NEXT gr
-        POKE SCR + i, 128 + slot
-      ENDIF
-    NEXT cc
-  NEXT rr
+  ' mode-4 px = 2 color clocks; full-width playfield starts at HPOS 48
+  h = 48 + px * 2
+  POKE HPOSP0, h : POKE HPOSP1, h : POKE HPOSP2, h
+  ' 3 blank DL lines = 24 scanlines; double-line PMG = 2 scanlines/byte
+  ro = 12 + py / 2
+  FOR p = 0 TO 2
+    MSET $BA00 + p * $80, 128, 0
+    MOVE ADR(hd_pmg) + anim_f * 48 + p * 16, $BA00 + p * $80 + ro, 16
+  NEXT p
   old_px = px : old_py = py : old_f = anim_f
 ENDPROC
 
@@ -513,6 +482,7 @@ DO
     INC hero_id
     IF hero_id >= NUM_HEROES THEN hero_id = 0
     POKE 708, suit_col(hero_id)
+    POKE 704, suit_col(hero_id)
   ENDIF
   prev_sel = sel_down
 
@@ -529,6 +499,6 @@ DO
   ENDIF
   IF vy <> 0 THEN anim_f = 3
 
-  EXEC HDRender
+  EXEC PMGRender
   ENDIF
 LOOP

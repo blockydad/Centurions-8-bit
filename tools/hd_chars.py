@@ -110,6 +110,31 @@ def main():
         f.write(blob)
     print("[OK] gen/hd.bin (4 frames x 4 shifts x 160 bytes)")
 
+    # PMG overlay for gameplay: 4 frames x 3 color planes x 16 rows.
+    # Double-line PMG (SDMCTL $2E) packs 2 scanlines per byte and a
+    # double-width player (SIZEP=1) packs 2 mode-4 px per bit, so one
+    # byte covers 16 px x 2 lines of the 16x32 sprite. Color planes:
+    # plane 0 = '1' suit, 1 = '2' metal, 2 = '3' skin. Frame-major, then
+    # plane, then row: offset = fi*48 + plane*16 + row.
+    pmg = bytearray()
+    for fi in range(4):
+        for c in (1, 2, 3):
+            for r in range(16):
+                b = 0
+                for p in range(16):
+                    hit = False
+                    for dy in (0, 1):
+                        row = FRAMES[fi][2 * r + dy]
+                        if CHAR_VAL[row[p]] == c:
+                            hit = True
+                    if hit:
+                        b |= 0x80 >> (p >> 1)
+                pmg.append(b)
+    assert len(pmg) == 4 * 3 * 16
+    with open(os.path.join(root, "gen", "hd_pmg.bin"), "wb") as f:
+        f.write(pmg)
+    print("[OK] gen/hd_pmg.bin (4 frames x 3 planes x 16 rows = 192 bytes)")
+
     # Preview: 4 frames side by side (shift 0), gameplay colors.
     scale = 12
     gap = scale

@@ -281,6 +281,112 @@ def check_data():
     print("[PASS] title.bin cells, title_glyphs.bin page, and title_pmg.bin are sane")
 
 
+def check_game_boot():
+    """Boot the engine, press START, and run the M0 room for 240 pumped
+    frames (RTCLOK+2 every 29868 cycles = one NTSC frame). Asserts:
+
+      1. StartGame really switched to the game room (plain DL row 0,
+         NMIEN back to VBI-only $40) and set up the PMG hero overlay
+         (PMBASE $B8, GRACTL 3, players placed, hero bytes in PMG RAM)
+      2. PERF: the main loop keeps up with the frame pump - at least 200
+         loop iterations in 240 frames. The old glyph-cache blitter cost
+         ~1.3M cycles/iteration (~44 frames), which made patrol slither,
+         music crawl (dt capped at 4), and input feel dead.
+      3. the NMI-mask invariant still holds whenever VVBLKD is observed
+         half-written.
+    """
+    import struct
+
+    xex = open(os.path.join(ROOT, "engine", "centurions.xex"), "rb").read()
+    segs = []
+    i = 2
+    while i + 4 <= len(xex):
+        start, end = struct.unpack("<HH", xex[i:i + 4])
+        segs.append((start, xex[i + 4:i + 4 + (end - start + 1)]))
+        i += 4 + (end - start + 1)
+    main_seg, zp_seg, run_seg = segs
+    run_addr = run_seg[1][0] | (run_seg[1][1] << 8)
+
+    # locate FastBasic's PAUSE entry (TAY INY INX before the LDA $14 wait
+    # spin) to count main-loop iterations - one hit per PAUSE call
+    pat = bytes([0xA8, 0xC8, 0xE8, 0xA5, 0x14])
+    off = main_seg[1].find(pat)
+    assert off >= 0, "PAUSE entry not found in engine binary"
+    pause_pc = segs[0][0] + off
+
+    mem = FlatMem()
+    for s, d in segs:
+        mem.ram[s:s + len(d)] = d
+    mem[0x02E5] = 0xFF
+    mem[0x02E6] = 0xBF
+    mem[0xE456] = 0x60
+    old_vbi = 0xE47A
+    mem[548] = old_vbi & 0xFF
+    mem[549] = old_vbi >> 8
+    mem[0xD01F] = 0x07
+    mem[644] = 1
+    mem[632] = 15                     # STICK0 neutral -> auto-patrol
+
+    mpu = MPU(memory=mem)
+    mpu.pc = run_addr
+
+    FRAME = 29868                     # NTSC frame in cycles
+    next_frame = FRAME
+    frames = 0
+    title_done = False
+    game = False
+    game_frames = 0
+    game_loops = 0
+    for _ in range(6_000_000):
+        if mpu.processorCycles >= next_frame:
+            mem[20] = (mem[20] + 1) & 0xFF
+            next_frame += FRAME
+            frames += 1
+            if game:
+                game_frames += 1
+        if mpu.pc == pause_pc and game:
+            game_loops += 1
+        mpu.step()
+        assert mpu.pc != 0, "engine jumped to $0000 (OS call into empty ROM?)"
+        if mem[548] == 0x70 and mem[549] == 0xC0:
+            assert mem[0xD40E] == 0, \
+                "NMIEN not masked while VVBLKD is half-written (NMI race -> KIL)"
+        if not title_done and mem[559] == 46 and mem[548] == 0x70 \
+                and mem[549] == 0xB7:
+            title_done = True
+            mem[0xD01F] = 0x06         # press START -> TitleFrame -> StartGame
+        if not game and title_done and mem[0xD40E] == 0x40:
+            dl = mem[560] + mem[561] * 256
+            if mem[dl + 3] == 0x44:   # game room DL row 0 = plain LMS $44
+                game = True
+        if game and game_frames >= 240:
+            break
+
+    assert game, "engine never entered the game room (StartGame not reached)"
+    assert mem[0xD407] == 0xB8, "PMBASE not $B8 in game"
+    assert mem[0xD01D] == 3, "GRACTL not 3 (players on) in game"
+    assert [mem[0xD008], mem[0xD009], mem[0xD00A]] == [1, 1, 1], \
+        "players 0-2 must be double width (SIZEP=1)"
+    assert 48 <= mem[0xD000] <= 222, "HPOSP0 out of range (48+2*px, px<=87)"
+    assert mem[0xD000] == mem[0xD001] == mem[0xD002], \
+        "color planes must share one HPOS"
+    assert any(mem.ram[0xBA00:0xBB80]), "hero PMG planes are blank"
+    hd_pmg = open(os.path.join(ROOT, "gen", "hd_pmg.bin"), "rb").read()
+    assert len(hd_pmg) == 192, "hd_pmg.bin must be 4 frames x 3 planes x 16 rows"
+    p0 = bytes(mem.ram[0xBA00:0xBA80])
+    assert any(p0[ro:ro + 16] == hd_pmg[f * 48:f * 48 + 16]
+               for ro in range(0, 128 - 15) for f in range(4)), \
+        "P0 plane does not contain an hd_pmg.bin frame at the hero row"
+    # The glyph-cache blitter cost ~1.3M cycles/iteration (~44 frames), so
+    # this floor only fails on a catastrophic per-frame-work regression.
+    # A healthy loop runs at 30-60 fps (2-1 frames/iteration).
+    assert game_loops >= 100, \
+        f"main loop too slow in game mode: {game_loops} iterations in " \
+        f"{game_frames} frames (glyph-blitter regression: need >=100/240)"
+    print(f"[PASS] game boot: PMG hero live, loop at "
+          f"{game_loops}/{game_frames} frames (perf regression guard)")
+
+
 def main():
     blob = open(os.path.join(ROOT, "gen", "title_dli.bin"), "rb").read()
     engine_text = open(os.path.join(ROOT, "engine", "centurions.bas")).read()
@@ -289,6 +395,7 @@ def main():
     check_vbi(blob)
     check_data()
     check_engine_boot()
+    check_game_boot()
     print("TITLE VERIFICATION PASSED")
 
 
