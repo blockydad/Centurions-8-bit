@@ -220,6 +220,11 @@ PROC InitTitle
   POKE 704, $26 : POKE 705, $0A : POKE 706, $0A : POKE 707, $26
   POKE GRACTL, 3
 
+  ' Mask ALL NMIs while patching the vectors: InitHardware already turned
+  ' the VBI on (NMIEN=$40), so a VBI NMI landing between the two byte stores
+  ' of DPOKE 548 reads a half-updated VVBLKD ($70/$C0 = $C070, mid-instruction
+  ' inside the OS VBI) and JMPs there -> KIL crash.
+  POKE NMIEN, 0
   ' Chain the OS VBI behind ours (keeps RTCLOK + shadow register updates),
   ' then enable both NMI sources. The blob's VBI resets the DLI row count
   ' every frame; the row-0 DLI rolls CNT from $FF to 0.

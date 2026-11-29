@@ -86,6 +86,11 @@ def check_static(blob, engine_text):
     m = re.search(r"^DLBLOB = \$([0-9A-Fa-f]+)", engine_text, re.M)
     assert m, "engine has no DLBLOB constant"
     assert int(m.group(1), 16) == BLOB_ADDR, "engine DLBLOB != $B740"
+    i_mask = engine_text.index("POKE NMIEN, 0")
+    i_dpoke = engine_text.index("DPOKE 548,")
+    assert i_mask < i_dpoke, \
+        "NMIEN must be masked (POKE NMIEN, 0) before DPOKE 548 patches VVBLKD - " \
+        "a VBI NMI in between reads a half-written vector and JMPs to $C070 (KIL)"
     for name, val in (("TBLOB_VBI", OFF_VBI), ("TBLOB_OLD", OFF_OLD),
                       ("TBLOB_BLINK", OFF_T0 + 9)):
         m = re.search(rf"^{name} = (\d+)", engine_text, re.M)
@@ -201,6 +206,9 @@ def check_engine_boot():
         mpu.step()
         assert mpu.pc != 0, \
             f"engine jumped to $0000 at step {n} (OS call into empty ROM?)"
+        if mem[548] == 0x70 and mem[549] == 0xC0:
+            assert mem[0xD40E] == 0, \
+                "NMIEN not masked while VVBLKD is half-written (NMI race -> KIL)"
 
     title = open(os.path.join(ROOT, "gen", "title.bin"), "rb").read()
     chrblk = open(os.path.join(ROOT, "gen", "title_glyphs.bin"), "rb").read()
