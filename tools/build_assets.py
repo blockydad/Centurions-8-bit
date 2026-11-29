@@ -28,8 +28,8 @@ STEPS = [
     ("music", os.path.join(HERE, "music.py")),
 ]
 
-# The theme transcription needs Josh's FujiConvert cartridge; skip cleanly
-# when it is absent so the rest of the pipeline stays runnable.
+# Josh's FujiConvert cartridge is consumed by build_cart.py (theme audio
+# banks embedded in the game cart; title streaming wires them up later).
 THEME_CAR = os.path.join(
     ROOT, "Centurions_theme pdm16_14_0 mono 31200Hz thecart pal.car")
 
@@ -40,26 +40,18 @@ def expected_outputs():
         os.path.join(ROOT, "gen", "charset.bin"),
         os.path.join(ROOT, "gen", "music.bin"),
         os.path.join(ROOT, "gen", "sprites_data.bas"),
+        os.path.join(ROOT, "gen", "song_ord.bin"),
     ]
 
 
 def main():
-    steps = list(STEPS)
-    if os.path.isfile(THEME_CAR):
-        # The transcribed theme replaces the hand-arranged pass as the source
-        # of gen/music.bin / gen/song_ord.bin (one source of truth).
-        steps[3] = ("theme_pdm", os.path.join(HERE, "theme_from_pdm.py"))
-    else:
-        print("[theme_pdm] cartridge not present - using hand-arranged music.py")
-    for name, script in steps:
+    for name, script in STEPS:
         print(f"[{name}] running {os.path.basename(script)}")
         r = subprocess.run([sys.executable, script], cwd=ROOT)
         if r.returncode != 0:
             sys.exit(f"FAIL: {name} generator exited {r.returncode}")
 
     outs = expected_outputs()
-    if os.path.isfile(THEME_CAR):
-        outs.append(os.path.join(ROOT, "gen", "song_ord.bin"))
     missing = [p for p in outs if not os.path.isfile(p)]
     if missing:
         sys.exit("FAIL: generators did not produce: " + ", ".join(missing))

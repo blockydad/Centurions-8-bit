@@ -8,11 +8,14 @@
 ' frame-driven music sequencer (voices 1-3), jump SFX (voice 4).
 ' No bank switching, no DLIs, no attract mode.
 '
-' Music: automated transcription of the REAL theme, decoded from Josh's
-' FujiConvert PDM cartridge (tools/theme_from_pdm.py, provenance and decode
-' fingerprint in its docstring). The hand-arranged first pass remains in
-' tools/music.py; tools/midi_import.py converts a real SMF to the same
-' format. gen/song_ord.bin is the song's pattern order.
+' Music: hand-arranged E-minor action placeholder (tools/music.py ->
+' gen/music.bin + gen/song_ord.bin) driving the frame sequencer on voices
+' 1-3. The real theme plays at full decoded quality from The!Cart ROM banks
+' (tools/build_cart.py embeds Josh's FujiConvert sample banks); the
+' title-screen streamer that plays them is the next increment. A
+' suspenseful minor-key gameplay track replaces this placeholder later;
+' tools/theme_from_pdm.py (automated transcription) and tools/midi_import.py
+' are kept for provenance and future conversion work.
 '
 ' Ace auto-patrols the platform when the stick is neutral (demo walk); the
 ' joystick takes over instantly and patrol resumes on release.
@@ -62,8 +65,8 @@ TILE_SOLID_MIN = 80
 TILE_LADDER = 96
 NUM_HEROES = 3
 CACHE_BASE = 14    ' first reserved glyph slot (14..38, 25 cells max)
-ORDER_LEN = 84     ' song_theme_ord entries; must match the generator output
-MUS_RATE = 7       ' frames per 16th step = 128 BPM at 60 fps
+ORDER_LEN = 8      ' song_theme_ord entries; must match the generator output
+MUS_RATE = 5       ' frames per 16th step = 180 BPM at 60 fps
 PATROL_MIN = 40    ' auto-patrol bounds (feet stay on the platform, cols 10-21)
 PATROL_MAX = 72
 PATROL_VX = 80     ' patrol speed (~1.25 px/frame)
