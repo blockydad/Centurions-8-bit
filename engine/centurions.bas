@@ -166,9 +166,14 @@ PROC StartGame
   POKE 711, $36
   POKE 712, $00
 
-  ' Playfield DMA only: no PMG in M0 (hide the title figure overlay)
-  POKE SDMCTL, 46
+  ' Playfield DMA only: no PMG in M0 (hide the title figure overlay).
+  ' $22 = normal playfield + DMA, players/missiles DMA OFF (46 wrongly
+  ' enabled PMG DMA); also blank the PMG RAM and park the players so no
+  ' stale title overlay can render.
+  POKE SDMCTL, $22
   POKE GRACTL, 0
+  MSET $B800, 2048, 0
+  POKE HPOSP0, 0 : POKE HPOSP1, 0 : POKE HPOSP2, 0 : POKE HPOSP3, 0
 
   ' Fresh hero state for a new run
   px = 56 : py = 112
