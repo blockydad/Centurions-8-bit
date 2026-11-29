@@ -3,9 +3,10 @@
 
 Layout (matches docs/reference/title_reference.png):
   rows 0-1   starry sky (dark navy)
-  rows 2-7   CENTURIONS arched as a staircase cascade - 24px chunky
+  rows 1-7   CENTURIONS arched as a staircase cascade - 24px chunky
              letters, C-E-N and O-N-S each one row lower per letter,
-             T-U-R-I level at the top; per-letter horizontal
+             U-R one row above T-I for the true curve; per-letter
+             horizontal
              orange->gold gradient (body left half = pair 01 = PF0, right
              half = pair 10 = PF1), white outline (pair 11 = PF2, plain
              chars), navy backdrop
@@ -133,7 +134,7 @@ XPOSE = [
     "1221........1221",
 ]
 
-STARS = [(0, 5), (0, 18), (0, 24), (0, 31), (1, 10), (1, 26), (1, 36),
+STARS = [(0, 5), (0, 12), (0, 18), (0, 24), (0, 31), (0, 36),
          (6, 14), (6, 26), (7, 10), (7, 30), (9, 6), (9, 33),
          (21, 4), (21, 35), (22, 12), (22, 27)]
 
@@ -141,7 +142,6 @@ STARS = [(0, 5), (0, 18), (0, 24), (0, 31), (1, 10), (1, 26), (1, 36),
 # $80 rows 0-2, $82 through the logo/subtitle, $84 glow behind the
 # figure and globe, easing back to $80 at the bottom.
 SHADOW = (0x0E, 0, 0, 0, 0x80)
-SKY = (0x0E, 0, 0, 0, 0x80)
 LOGO = (0x2A, 0x1E, 0x0E, 0x0E, 0x82)
 SUBTITLE = (0x0E, 0, 0, 0, 0x82)
 PROMPT = (0x0E, 0, 0, 0, 0x82)
@@ -157,8 +157,6 @@ def row_palette(r):
     shadow palette (InitTitle must keep POKE 712, $80 in sync)."""
     if r == 0:
         return SHADOW
-    if r == 1:
-        return SKY
     if r <= 7:
         return LOGO
     if r == 8:
@@ -297,10 +295,10 @@ def main():
     screen = [[0] * 40 for _ in range(24)]
     multi = [[False] * 40 for _ in range(24)]
 
-    # Logo: 10 letters in a staircase arch over rows 2-7, letter i at
+    # Logo: 10 letters in a staircase arch over rows 1-7, letter i at
     # col i*4 (3 cells + 1 gap); C-E-N and O-N-S cascade one row per
-    # letter, T-U-R-I level at the top
-    ARCH = [3, 2, 1, 0, 0, 0, 0, 1, 2, 3]
+    # letter, U-R ride one row above T-I for a true curve
+    ARCH = [3, 2, 1, 0, -1, -1, 0, 1, 2, 3]
     for li, ch in enumerate("CENTURIONS"):
         g = compose_letter(ch)
         x0 = li * 4

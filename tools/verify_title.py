@@ -116,7 +116,7 @@ def check_dli(blob):
         assert mpu.x == 0xC3, "DLI did not restore X"
         assert mpu.sp == sp + 3, f"DLI stack unbalanced: {mpu.sp} != {sp + 3}"
         if cnt_in == 0xFF:
-            assert x == 0 and want[4] == 0x80, "row-0 DLI did not roll CNT to the navy sky band"
+            assert x == 0 and want[4] == 0x82, "row-0 DLI did not roll CNT to the logo navy band"
     print("[PASS] DLI pokes 5 color registers per row, restores A/X/SP, RTIs")
 
 
