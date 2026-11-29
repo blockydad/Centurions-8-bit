@@ -28,8 +28,8 @@
 ' codes 128+slot. Shared playfield palette (design_contract.md section 3):
 '   PF0 (708) = hero suit, PF1 (709) = metal, PF2 (710) = terrain,
 '   PF3 (711) = skin, BAK (712) = backdrop.
-' SELECT key cycles hero = a single POKE to 708. PMG is unused in M0
-' (SDMCTL bit 3 off); M1 adds a PMG underlay for 1px outlines.
+' SELECT key cycles hero = a single POKE to 708. M0 keeps GRACTL off
+' (no PMG); M1 turns on a four-player overlay over the title figure.
 ' Data files are loaded with DATA ... BYTEFILE (the cross-compiler has no
 ' INCLUDE statement). BYTEFILE resolves the path against this file's folder
 ' first, then the CWD; build.ps1 runs fb from the project root, so "gen/..."
@@ -46,9 +46,12 @@ DATA song_theme_ord() BYTEFILE "gen/song_ord.bin"
 DATA title_bin() BYTEFILE "gen/title.bin"
 DATA title_chr() BYTEFILE "gen/title_glyphs.bin"
 DATA title_dli() BYTEFILE "gen/title_dli.bin"
+DATA title_pmg() BYTEFILE "gen/title_pmg.bin"
 
 ' --- Hardware ---
 SDMCTL = 559 : SDLSTL = 560 : CHBAS = 756
+PMBASE = $D407 : GRACTL = $D01D
+HPOSP0 = $D000 : HPOSP1 = $D001 : HPOSP2 = $D002 : HPOSP3 = $D003
 CONSOL = $D01F
 AUDF1 = $D200 : AUDC1 = $D201 : AUDF2 = $D202 : AUDC2 = $D203
 AUDF3 = $D204 : AUDC3 = $D205 : AUDF4 = $D206 : AUDC4 = $D207
@@ -162,8 +165,9 @@ PROC StartGame
   POKE 711, $36
   POKE 712, $00
 
-  ' Playfield DMA only: no PMG in M0
+  ' Playfield DMA only: no PMG in M0 (hide the title figure overlay)
   POKE SDMCTL, 46
+  POKE GRACTL, 0
 
   ' Fresh hero state for a new run
   px = 56 : py = 112
@@ -191,6 +195,19 @@ PROC InitTitle
   DPOKE SDLSTL, ADR(dlist)
   POKE CHBAS, CHSET / 256
   POKE SDMCTL, 46
+
+  ' PMG overlay over the figure: four 8px players side by side (double
+  ' line, so players live at PMBASE $B8 + $200/$280/$300/$380 and one
+  ' byte covers 2 scanlines). Missiles stay blank. Colors go to the
+  ' shadow registers 704-707; the OS VBI copies them to $D012-$D015.
+  ' HPOS: playfield left edge = color clock 48 (De Re Atari) + figure
+  ' left edge (col 16 = mode-4 px 64).
+  MSET $B980, 128, 0
+  MOVE ADR(title_pmg), $BA00, 512
+  POKE PMBASE, $B8
+  POKE HPOSP0, 112 : POKE HPOSP1, 120 : POKE HPOSP2, 128 : POKE HPOSP3, 136
+  POKE 704, $26 : POKE 705, $0A : POKE 706, $0A : POKE 707, $26
+  POKE GRACTL, 3
 
   ' Chain the OS VBI behind ours (keeps RTCLOK + shadow register updates),
   ' then enable both NMI sources. The blob's VBI resets the DLI row count

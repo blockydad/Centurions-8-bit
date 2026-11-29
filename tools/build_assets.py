@@ -13,6 +13,7 @@ Outputs:
   gen/title.bin         title screen cells (960 bytes, BYTEFILE)
   gen/title_glyphs.bin  title charset page (1024 bytes, BYTEFILE)
   gen/title_dli.bin     title DLI/VBI blob (180 bytes, BYTEFILE)
+  gen/title_pmg.bin     title figure player overlay (512 bytes, BYTEFILE)
   gen/sprites_data.bas  PMG-layer sprite frames (M1 use)
   previews/*.png        review artifacts for sprite/tile art
 """
@@ -48,6 +49,7 @@ def expected_outputs():
         os.path.join(ROOT, "gen", "title.bin"),
         os.path.join(ROOT, "gen", "title_glyphs.bin"),
         os.path.join(ROOT, "gen", "title_dli.bin"),
+        os.path.join(ROOT, "gen", "title_pmg.bin"),
     ]
 
 

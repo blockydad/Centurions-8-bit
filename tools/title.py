@@ -16,7 +16,9 @@ Layout (matches docs/reference/title_reference.png):
              (band-table poke)
   rows 11-18 X-pose centurion figure (16x32 design scaled x2), suit PF0,
              white highlights PF1, skin PF3 (multicolor cells 128+),
-             navy glow backdrop
+             navy glow backdrop; four 8px players side by side overlay the
+             figure with 2 extra colors (dark gold fists/boots/leg shading
+             on the outer quarters, silver chest/belt detail inside)
   rows 19-20 blue globe with white grid under the figure (32x16 px);
              top-left/top-right/bottom-middle sections green land
   rows 21-23 starry sky fading back to dark navy
@@ -44,8 +46,20 @@ The engine points VDSLST (+0) and VVBLKI (+48) at the blob and pokes the
 blink byte T0[9] at +74 (T[9] renders on row 10 = PRESS START). Offsets
 are FIXED; the engine's constants must match (tools/verify_title.py).
 
+PMG overlay (gen/title_pmg.bin, 512 B): double-line resolution, so a
+player byte covers 2 scanlines and byte 16 = playfield top (scanline 32;
+De Re Atari: 16 bytes per player lie above the standard playfield). The
+figure occupies scanlines 120-183 -> bytes 60-91 of each 128 B block.
+Players are 8 color clocks wide = 8 scaled px = 4 design px, so P0-P3
+tile left to right over the 32px figure (P0 at HPOS 112: the playfield's
+left edge is HPOS 48 per De Re Atari, plus 64 px). Art discipline: '4'
+marks (dark gold) only in design px 0-3/12-15, '5' (silver) only in
+4-11 - the generator asserts this. Base glyphs map '4'->'1', '5'->'2'
+(the overlay covers those pixels; keeps the charset 2bpp-valid).
+
 Outputs: gen/title.bin (960), gen/title_glyphs.bin (1024),
-gen/title_dli.bin (180), previews/title.png (band-accurate render).
+gen/title_dli.bin (180), gen/title_pmg.bin (512),
+previews/title.png (band-accurate render with player overlay).
 """
 
 import os
@@ -63,6 +77,16 @@ OFF_T0 = 65
 BLINK_IDX = 9            # T0 index displayed on row 10 (PRESS START)
 BLOB_LEN = 180
 BANDS = 23
+
+# PMG overlay: P0..P3 blocks of 128 B in gen/title_pmg.bin. Double-line
+# byte j displays on scanlines 2j/2j+1 (byte 16 = playfield top); the
+# figure spans screen rows 11-18 = scanlines 120-183, i.e. bytes 60-91.
+# HPOS: playfield left edge = 48 (De Re
+# Atari) + figure left edge (mode-4 px 64). P0/P3 dark gold on the outer
+# quarters, P1/P2 silver inside.
+PMG_BYTE0 = 60
+PMG_HPOS = (112, 120, 128, 136)
+PMG_COLORS = (0x26, 0x0A, 0x0A, 0x26)
 
 # Chunky 6x12 design letters, scaled x2 -> 12x24 screen px.
 LETTERS = {
@@ -99,38 +123,40 @@ SMALL_FONT = {  # 5x7, one string per row
     "S": ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
 }
 
-# X-pose centurion, 16x32 design px: '1' suit, '2' highlight, '3' skin.
+# X-pose centurion, 16x32 design px: '1' suit, '2' highlight, '3' skin,
+# '4' player-overlay dark gold (design px 0-3/12-15 only), '5' silver
+# (design px 4-11 only).
 XPOSE = [
-    "11....2222....11",
-    "11...211112...11",
+    "14....2222....41",
+    "14...211112...41",
     "11...233332...11",
     ".11..233332..11.",
     ".11...2332...11.",
     "..1...2222...1..",
-    "..11.222222.11..",
+    "..14.222222.41..",
     "...1121111211...",
-    "....12111121....",
+    "....12155121....",
     "....12111121....",
     ".....211112.....",
     ".....211112.....",
-    ".....222222.....",
+    ".....225522.....",
     "....22111122....",
     "....11....11....",
-    "...11......11...",
-    "...11......11...",
-    "..11........11..",
-    "..11........11..",
-    "..11........11..",
-    ".11..........11.",
-    ".11..........11.",
-    ".11..........11.",
+    "...41......14...",
+    "...41......14...",
+    "..14........41..",
+    "..14........41..",
+    "..14........41..",
+    ".41..........14.",
+    ".41..........14.",
+    ".41..........14.",
     ".21..........12.",
     "11............11",
     "11............11",
     "11............11",
     "111..........111",
-    "1111........1111",
-    "1111........1111",
+    "1141........1411",
+    "1141........1411",
     "1221........1221",
     "1221........1221",
 ]
@@ -246,13 +272,43 @@ def star_glyph():
     return grid_to_glyph(rows, 4)
 
 
-def scaled_figure():
+def scaled_rows():
+    """64 scaled rows (32 px wide) with overlay marks '4'/'5' intact."""
     out = []
     for r in XPOSE:
         assert len(r) == 16, r
+        for x, ch in enumerate(r):
+            if ch == "4":
+                assert x <= 3 or x >= 12, ("overlay '4' outside P0/P3", x, r)
+            elif ch == "5":
+                assert 4 <= x <= 11, ("overlay '5' outside P1/P2", x, r)
         out.append("".join(c * 2 for c in r))
         out.append("".join(c * 2 for c in r))
-    return out  # 64 rows x 32 px
+    return out
+
+
+def scaled_figure():
+    """Base-glyph view: overlay marks fold back into suit/highlight so
+    the charset stays 2bpp-valid ('4'->'1', '5'->'2')."""
+    return ["".join({"4": "1", "5": "2"}.get(c, c) for c in row)
+            for row in scaled_rows()]
+
+
+def figure_pmg():
+    """512-byte player overlay: P0 block at offset 0, P1 at 128, P2 at
+    256, P3 at 384 (the engine MOVEs it to $BA00 = PMBASE $B8 + $200).
+    Quarter q covers scaled px 8q..8q+7; players are 1 bit per pixel, so
+    each marked px sets bit 7-bx (bit 7 = leftmost)."""
+    fig = scaled_rows()
+    pm = bytearray(512)
+    for dr in range(64):
+        j = PMG_BYTE0 + dr // 2
+        for dx in range(32):
+            if fig[dr][dx] in "45":
+                q, bx = divmod(dx, 8)
+                pm[q * 128 + j] |= 0x80 >> bx
+    assert sum(bin(b).count("1") for b in pm) == 60, "unexpected mark count"
+    return pm
 
 
 def globe_grid():
@@ -356,6 +412,11 @@ def main():
                 assert screen[19 + rr][16 + cc] == 0
                 screen[19 + rr][16 + cc] = code
 
+    # PMG overlay (players over the figure)
+    pmg = figure_pmg()
+    with open(os.path.join(gen, "title_pmg.bin"), "wb") as f:
+        f.write(bytes(pmg))
+
     # Stars (placed last; must land on empty sky cells)
     for r, c in STARS:
         assert screen[r][c] == 0, (r, c)
@@ -407,16 +468,17 @@ def main():
     with open(os.path.join(gen, "title_dli.bin"), "wb") as f:
         f.write(bytes(blob))
     print(f"[OK] gen/title.bin (960), gen/title_glyphs.bin (1024), "
-          f"gen/title_dli.bin ({BLOB_LEN})")
+          f"gen/title_dli.bin ({BLOB_LEN}), gen/title_pmg.bin (512)")
 
     # --- preview ----------------------------------------------------
     PAL_ORDER = [0x00, 0x80, 0x82, 0x84, 0x0E, 0x1E, 0x28, 0x2A, 0x8A,
-                 0xCA]
+                 0xCA, 0x26, 0x0A]
     PAL_RGB = {
         0x00: (0, 0, 0), 0x80: (16, 22, 96), 0x82: (30, 42, 126),
         0x84: (48, 68, 162), 0x0E: (232, 232, 232),
         0x1E: (240, 220, 60), 0x28: (236, 120, 88), 0x2A: (230, 140, 40),
         0x8A: (70, 110, 230), 0xCA: (64, 178, 90),
+        0x26: (191, 84, 34), 0x0A: (168, 168, 176),
     }
     pal = {c: i for i, c in enumerate(PAL_ORDER)}
     scale = 8
@@ -430,18 +492,28 @@ def main():
             base = code & 127
             for gy in range(8):
                 b = chrblk[base * 8 + gy]
+                scanline = 32 + r * 8 + gy
+                dr = scanline - 120
+                in_fig = 11 <= r <= 18 and 16 <= c <= 23 and 0 <= dr < 64
                 for k in range(4):
                     v = (b >> (6 - 2 * k)) & 3
-                    if v == 0:
-                        ci = pal[bak]
-                    elif v == 3 and code >= 128:
-                        ci = pal[pf[3]]
-                    elif v == 3:
-                        ci = pal[pf[2]]
-                    elif v == 2:
-                        ci = pal[pf[1]]
-                    else:
-                        ci = pal[pf[0]]
+                    ci = -1
+                    if in_fig:
+                        dx = (c - 16) * 4 + k
+                        q, bx = divmod(dx, 8)
+                        if pmg[q * 128 + scanline // 2] >> (7 - bx) & 1:
+                            ci = pal[PMG_COLORS[q]]
+                    if ci < 0:
+                        if v == 0:
+                            ci = pal[bak]
+                        elif v == 3 and code >= 128:
+                            ci = pal[pf[3]]
+                        elif v == 3:
+                            ci = pal[pf[2]]
+                        elif v == 2:
+                            ci = pal[pf[1]]
+                        else:
+                            ci = pal[pf[0]]
                     for dy in range(scale):
                         y = r * 8 * scale + gy * scale + dy
                         row = px[y]

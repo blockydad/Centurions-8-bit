@@ -201,6 +201,7 @@ def check_engine_boot():
     title = open(os.path.join(ROOT, "gen", "title.bin"), "rb").read()
     chrblk = open(os.path.join(ROOT, "gen", "title_glyphs.bin"), "rb").read()
     blob = open(os.path.join(ROOT, "gen", "title_dli.bin"), "rb").read()
+    pmg = open(os.path.join(ROOT, "gen", "title_pmg.bin"), "rb").read()
 
     assert mem.ram[0xA400:0xA400 + 960] == title, "SCR does not hold the title screen"
     assert mem.ram[0xA000:0xA000 + 1024] == chrblk, "CHSET does not hold the title page"
@@ -216,6 +217,14 @@ def check_engine_boot():
     assert mem[0xD40E] == 0xC0, "NMIEN not set to VBI+DLI"
     assert mem[559] == 46, "SDMCTL not re-enabled"
     assert mem[756] == 0xA0, "CHBAS not pointed at CHSET"
+    assert mem.ram[0xBA00:0xBC00] == pmg, "PMG players not moved to $BA00"
+    assert mem.ram[0xB980:0xBA00] == bytes(128), "missile block not cleared"
+    assert mem[0xD407] == 0xB8, "PMBASE not $B8"
+    assert mem[0xD01D] == 3, "GRACTL not 3 (players/missiles on)"
+    assert [mem[0xD000], mem[0xD001], mem[0xD002], mem[0xD003]] \
+        == [112, 120, 128, 136], "player HPOS wrong"
+    assert [mem[704], mem[705], mem[706], mem[707]] \
+        == [0x26, 0x0A, 0x0A, 0x26], "player color shadows wrong"
     dl = mem[560] + mem[561] * 256
     assert mem[dl + 3] == 0xC4, "DL row 0 lacks the DLI bit"
     assert all(mem[dl + i] == 0x84 for i in range(6, 28)), "DL rows 1-22 lack DLI bits"
@@ -235,7 +244,26 @@ def check_data():
     chrblk = open(os.path.join(ROOT, "gen", "title_glyphs.bin"), "rb").read()
     assert len(chrblk) == 1024, f"title_glyphs.bin is {len(chrblk)} bytes, want 1024"
     assert chrblk[0:80] == bytes(80), "codes 0-9 must stay blank"
-    print("[PASS] title.bin cells and title_glyphs.bin page are sane")
+
+    pmg = open(os.path.join(ROOT, "gen", "title_pmg.bin"), "rb").read()
+    assert len(pmg) == 512, f"title_pmg.bin is {len(pmg)} bytes, want 512"
+
+    def rev8(b):
+        r = 0
+        for _ in range(8):
+            r = (r << 1) | (b & 1)
+            b >>= 1
+        return r
+
+    for q in range(4):
+        blk = pmg[q * 128:(q + 1) * 128]
+        nz = [i for i, b in enumerate(blk) if b]
+        assert nz, f"player {q} block is empty"
+        assert 60 <= nz[0] and nz[-1] <= 91, \
+            f"player {q} marks outside bytes 60-91 (figure scanlines)"
+    for i in range(128):
+        assert pmg[i] == rev8(pmg[3 * 128 + i]), "players 0/3 not mirrored"
+    print("[PASS] title.bin cells, title_glyphs.bin page, and title_pmg.bin are sane")
 
 
 def main():
