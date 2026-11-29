@@ -108,7 +108,7 @@ PROC InitHardware
   ' Shared playfield palette (shadows 708-712; OS VBI copies them)
   POKE 708, suit_col(hero_id)
   POKE 709, $0C
-  POKE 710, $84
+  POKE 710, $26
   POKE 711, $36
   POKE 712, $00
 

@@ -25,6 +25,10 @@ if (-not $PythonExe) { throw "Python 3 not found in PATH." }
 $FbExe = Resolve-Tool $FastBasicPath @("fb.exe")
 if (-not $FbExe) { throw "FastBasic cross-compiler not found. Check -FastBasicPath." }
 
+# Integer target is REQUIRED: the fixed-point physics relies on integer
+# division; the default floating-point target makes every position fractional.
+$FbArgs = @("-t:atari-int")
+
 Write-Host "`n[1/3] Generating assets..." -ForegroundColor Cyan
 & $PythonExe tools\build_assets.py
 if ($LASTEXITCODE -ne 0) { throw "Asset generation failed." }
@@ -33,7 +37,7 @@ Write-Host "`n[2/3] Compiling engine\centurions.bas ..." -ForegroundColor Cyan
 $xex = Join-Path $PWD "engine\centurions.xex"
 if (Test-Path $xex) { Remove-Item $xex -Force }
 
-& $FbExe "engine\centurions.bas"
+& $FbExe $FbArgs "engine\centurions.bas"
 if ($LASTEXITCODE -ne 0) { throw "FastBasic compile failed. Fix the reported line - do not patch around it." }
 
 if (-not (Test-Path $xex)) {

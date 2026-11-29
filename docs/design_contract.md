@@ -9,6 +9,11 @@ first attempt at this game.
 
 - **Development target:** disk executable (`.xex`), 64KB 800XL, no DOS resident
   at runtime (Altirra boots the xex directly).
+- **Integer target REQUIRED:** compile with `-t:atari-int` (build.ps1 does).
+  The fixed-point physics assumes integer division; on the default
+  floating-point target every position becomes fractional, which corrupts
+  cell addresses, the glyph-cache restore window, and the sequencer pointers
+  (first live run proved exactly that failure mode).
 - **Distribution target (deferred):** 64KB XEGS bank-switched cartridge. The
   cartridge packaging step is added only after gameplay is stable, and its
   memory consequences are re-verified at that time (see section 6).
@@ -63,7 +68,8 @@ highest-definition Atari 8-bit games (e.g. Great Axe) draw their casts.
   in FastBasic - verified in the compiler grammar, v4.8.1).
 - **Shared playfield palette** (tiles and char-sprites share registers):
   708 = PF0 hero suit (Ace `$8A` / Jake `$2A` / Max `$CA`), 709 = PF1 metal
-  `$0C`, 710 = PF2 terrain `$84`, 711 = PF3 skin `$36`, 712 = BAK dark.
+  `$0C`, 710 = PF2 terrain `$26` (brown; `$84` renders blue on NTSC),
+  711 = PF3 skin `$36`, 712 = BAK dark.
   Changing hero is a single POKE to 708. Tiles never use pair '1' except
   the cell tile, so terrain never flashes in the suit color.
 - **No outline in gameplay sprites:** a mode-4 cell offers only 3 sprite
