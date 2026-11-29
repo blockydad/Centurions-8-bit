@@ -1,71 +1,73 @@
 ' =============================================================
-' CENTURIONS - M0 vertical slice skeleton
+' CENTURIONS - M0 vertical slice (HD-everywhere)
 ' STATUS: UNTESTED - first compile happens on the dev machine.
 ' Anything that fails here gets fixed as a whole-file edit, never a patch.
 '
 ' One test room. Walk, jump, gravity, coyote time, 4-frame walk cycle,
 ' frame-driven music sequencer (voices 1-3), jump SFX (voice 4).
 ' No bank switching, no DLIs, no attract mode.
-' Sprites: v2 format, 16px wide x 24 rows, split across two players
-' (left half -> P0, right half -> P1 at HPOS+8), 2 colors per character.
-' SELECT key cycles hero: Ace -> Jake -> Max (colors + sprite data swap).
+'
+' Characters are 16x32 ANTIC mode-4 char-sprites drawn with a glyph-cache
+' blitter (HDRender): sprite pixels are composited over tile glyphs in
+' reserved charset slots 14-38, then screen cells are POKE'd to multicolor
+' codes 128+slot. Shared playfield palette (design_contract.md section 3):
+'   PF0 (708) = hero suit, PF1 (709) = metal, PF2 (710) = terrain,
+'   PF3 (711) = skin, BAK (712) = backdrop.
+' SELECT key cycles hero = a single POKE to 708. PMG is unused in M0
+' (SDMCTL bit 3 off); M1 adds a PMG underlay for 1px outlines.
 ' NOTE: INCLUDE paths resolve relative to this file; if fb.exe resolves them
 ' against the CWD instead on first compile, run fb from the project root
 ' (build.ps1 already does).
 ' =============================================================
 
-INCLUDE "gen/sprites_data.bas"
+INCLUDE "gen/hd_data.bas"
 INCLUDE "gen/charset_data.bas"
 INCLUDE "gen/music_data.bas"
 
 ' --- Hardware ---
-SDMCTL = 559 : SDLSTL = 560 : CHBAS = 756 : GPRIOR = 623
-PMBASE = $D407 : GRACTL = $D01D
-HPOSP0 = $D000 : HPOSP1 = $D001 : SIZEP0 = $D008 : SIZEP1 = $D009
+SDMCTL = 559 : SDLSTL = 560 : CHBAS = 756
 CONSOL = $D01F
 AUDF1 = $D200 : AUDC1 = $D201 : AUDF2 = $D202 : AUDC2 = $D203
 AUDF3 = $D204 : AUDC3 = $D205 : AUDF4 = $D206 : AUDC4 = $D207
 AUDCTL = $D208 : SKCTL = $D20F
+NMIEN = $D40E
 
 ' --- Memory (design_contract.md section 2; verified by M0 self-check) ---
 CHSET = $A000
 SCR   = $A400
+SHAD  = $A800
 DL    = $B700
-PMG   = $B800
-PMG_P0 = PMG + $400
-PMG_P1 = PMG + $500
 
 ' --- Game constants ---
 GRAV = 20          ' downward accel (fixed point, 1/64 px per frame^2)
-JUMP_V = -380      ' initial jump velocity
+JUMP_V = -380      ' initial jump velocity (~56px apex)
 MAX_FALL = 400
 COYOTE = 6
 TILE_SOLID_MIN = 80
 TILE_LADDER = 96
 NUM_HEROES = 3
+CACHE_BASE = 14    ' first reserved glyph slot (14..38, 25 cells max)
 
-' Hero colors: primary (P0) and accent (P1) per hero.
-' 0=Ace blue/silver, 1=Jake gold/dark-grey, 2=Max green/dark-grey
-DATA hero_c0() BYTE = $88, $28, $C8
-DATA hero_c1() BYTE = $0C, $06, $06
+' Hero suit colors (PF0, register 708): 0=Ace blue, 1=Jake gold, 2=Max green
+DATA suit_col() BYTE = $8A, $2A, $CA
 
 ' Display list: 3 blank, mode-4 LMS row 0, 23 more mode-4 rows, JVB (32 bytes)
-DATA dlist() BYTE = $70, $70, $70, $44, $00, $A4, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $41, $00, $B7
+DATA dlist() BYTE = $70, $70, $70, $44, $00, $A4, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $04, $41, $00, $A0
 
 ' --- State ---
 py = 100 : py_fp = py * 64
 px = 80 : px_fp = px * 64
 vx = 0 : vy = 0
 on_ground = 0 : coyote_t = 0 : anim_t = 0 : anim_f = 0 : facing = 1
-old_py = py
+old_px = px : old_py = py
 hero_id = 0 : prev_sel = 0
 sfx_t = 0
 last_rt = 0 : mus_accum = 0 : mus_step = 0 : mus_idx = 0
 song_id = 1 : mus_rate = 10
 
 ' =============================================================
-PROC Fail msg
-  PRINT "SELF-CHECK FAILED: "; : PRINT msg
+PROC Fail code
+  PRINT "SELF-CHECK FAILED: " : PRINT code
   DO : LOOP
 ENDPROC
 
@@ -75,13 +77,13 @@ PROC InitHardware
   POKE AUDCTL, 0
   POKE SKCTL, 3
 
-  ' Memory self-check: poke/read back every buffer region head+tail.
+  ' Memory self-check: poke/read back every buffer region head.
   POKE CHSET, $55
-  IF PEEK(CHSET) <> $55 THEN EXEC Fail "CHSET"
-  POKE PMG_P0, $AA
-  IF PEEK(PMG_P0) <> $AA THEN EXEC Fail "PMG_P0"
+  IF PEEK(CHSET) <> $55 THEN EXEC Fail 1
+  POKE SHAD, $AA
+  IF PEEK(SHAD) <> $AA THEN EXEC Fail 2
   POKE DL, $BB
-  IF PEEK(DL) <> $BB THEN EXEC Fail "DL"
+  IF PEEK(DL) <> $BB THEN EXEC Fail 3
 
   ' Charset
   MOVE ADR(charset_0), CHSET + 0, 128
@@ -97,32 +99,26 @@ PROC InitHardware
   MSET SCR, 960, 0
   MSET SCR + 22 * 40, 40, 84
   MSET SCR + 23 * 40, 40, 84
-  ' One platform ledge (tile 80) to test jump-through-free landing
+  ' One platform ledge (tile 80) to test jump-through landing
   MSET SCR + 18 * 40 + 12, 8, 80
+
+  ' Clean copy of the screen for glyph-cache cell restore
+  MOVE SCR, SHAD, 960
 
   ' Display list
   DPOKE ADR(dlist) + 30, ADR(dlist)
   DPOKE SDLSTL, ADR(dlist)
   POKE CHBAS, CHSET / 256
 
-  ' Playfield palette (shadows 708-712; OS VBI copies them)
-  POKE 708, $16
-  POKE 709, $96
-  POKE 710, $C8
+  ' Shared playfield palette (shadows 708-712; OS VBI copies them)
+  POKE 708, suit_col(hero_id)
+  POKE 709, $0C
+  POKE 710, $84
+  POKE 711, $36
   POKE 712, $00
 
-  ' PMG: single-line resolution, DMA on, normal width, players in front
-  MSET PMG, 2048, 0
-  POKE PMBASE, PMG / 256
-  POKE GRACTL, 3
-  POKE SDMCTL, 62
-  POKE SIZEP0, 0
-  POKE SIZEP1, 0
-  POKE $D00A, 0
-  POKE $D00B, 0
-  POKE GPRIOR, 1
-  POKE 704, hero_c0(hero_id)
-  POKE 705, hero_c1(hero_id)
+  ' Playfield DMA only: no PMG in M0
+  POKE SDMCTL, 46
 ENDPROC
 
 PROC UpdateSong
@@ -183,12 +179,16 @@ PROC Solid t
 ENDPROC
 
 PROC MoveAndCollide
-  ' Horizontal
+  ' Horizontal: 16px wide box, cols (px+1)..(px+14), side rows +2/+28
   px_fp = px_fp + vx
   px = px_fp / 64
-  c = (px + 3) / 4
+  IF vx > 0
+    c = (px + 14) / 4
+  ELSE
+    c = (px + 1) / 4
+  ENDIF
   r1 = (py + 2) / 8
-  r2 = (py + 18) / 8
+  r2 = (py + 28) / 8
   EXEC TileAt c r1
   EXEC Solid TILE
   IF SOLID
@@ -196,17 +196,23 @@ PROC MoveAndCollide
     vx = 0
     px = px_fp / 64
   ENDIF
+  IF px < 0
+    px = 0 : px_fp = 0
+  ENDIF
+  IF px > 143
+    px = 143 : px_fp = 143 * 64
+  ENDIF
 
-  ' Vertical
+  ' Vertical: 32px tall box, feet probe one pixel below the sprite
   py_fp = py_fp + vy
   IF vy < MAX_FALL THEN vy = vy + GRAV
   py = py_fp / 64
 
   on_ground = 0
   IF vy >= 0
-    r = (py + 19) / 8
+    r = (py + 32) / 8
     c1 = (px + 1) / 4
-    c2 = (px + 6) / 4
+    c2 = (px + 14) / 4
     EXEC TileAt c1 r
     EXEC Solid TILE
     IF SOLID THEN on_ground = 1
@@ -214,29 +220,99 @@ PROC MoveAndCollide
     EXEC Solid TILE
     IF SOLID THEN on_ground = 1
     IF on_ground
-      py = r * 8 - 19
+      py = r * 8 - 32
       py_fp = py * 64
       vy = 0
     ENDIF
   ENDIF
+  IF py > 152
+    py = 152 : py_fp = py * 64
+  ENDIF
 ENDPROC
 
-PROC RenderSprite
-  MSET PMG_P0 + old_py, 24, 0
-  MSET PMG_P1 + old_py, 24, 0
-  IF hero_id = 0
-    MOVE ADR(ace_p0) + anim_f * 24, PMG_P0 + py, 24
-    MOVE ADR(ace_p1) + anim_f * 24, PMG_P1 + py, 24
-  ELIF hero_id = 1
-    MOVE ADR(jake_p0) + anim_f * 24, PMG_P0 + py, 24
-    MOVE ADR(jake_p1) + anim_f * 24, PMG_P1 + py, 24
+PROC HDRender
+  ' Restore every cell the previous frame borrowed (codes >= 128).
+  ocol = old_px / 4 : orow = old_py / 8
+  FOR rr = 0 TO 4
+    FOR cc = 0 TO 4
+      i = (orow + rr) * 40 + ocol + cc
+      b = PEEK(SCR + i)
+      IF b >= 128 THEN POKE SCR + i, PEEK(SHAD + i)
+    NEXT cc
+  NEXT rr
+
+  ' Pick the pre-shifted frame base (16 branches; arrays are not contiguous).
+  s = px & 3
+  IF anim_f = 0
+    IF s = 0
+      fbase = ADR(ace_f0_s0)
+    ELIF s = 1
+      fbase = ADR(ace_f0_s1)
+    ELIF s = 2
+      fbase = ADR(ace_f0_s2)
+    ELSE
+      fbase = ADR(ace_f0_s3)
+    ENDIF
+  ELIF anim_f = 1
+    IF s = 0
+      fbase = ADR(ace_f1_s0)
+    ELIF s = 1
+      fbase = ADR(ace_f1_s1)
+    ELIF s = 2
+      fbase = ADR(ace_f1_s2)
+    ELSE
+      fbase = ADR(ace_f1_s3)
+    ENDIF
+  ELIF anim_f = 2
+    IF s = 0
+      fbase = ADR(ace_f2_s0)
+    ELIF s = 1
+      fbase = ADR(ace_f2_s1)
+    ELIF s = 2
+      fbase = ADR(ace_f2_s2)
+    ELSE
+      fbase = ADR(ace_f2_s3)
+    ENDIF
   ELSE
-    MOVE ADR(max_p0) + anim_f * 24, PMG_P0 + py, 24
-    MOVE ADR(max_p1) + anim_f * 24, PMG_P1 + py, 24
+    IF s = 0
+      fbase = ADR(ace_f3_s0)
+    ELIF s = 1
+      fbase = ADR(ace_f3_s1)
+    ELIF s = 2
+      fbase = ADR(ace_f3_s2)
+    ELSE
+      fbase = ADR(ace_f3_s3)
+    ENDIF
   ENDIF
-  POKE HPOSP0, px
-  POKE HPOSP1, px + 8
-  old_py = py
+
+  ' Blit: composite sprite pixels over tile glyphs into cache slots.
+  c = px / 4 : r = py / 8 : v = py & 7
+  ci = 0
+  FOR rr = 0 TO 4
+    FOR cc = 0 TO 4
+      i = (r + rr) * 40 + c + cc
+      code = PEEK(SHAD + i)
+      empty = 1
+      FOR gr = 0 TO 7
+        sr = rr * 8 + gr - v
+        mrg = PEEK(CHSET + code * 8 + gr)
+        IF sr >= 0 AND sr < 32
+          sb = PEEK(fbase + sr * 5 + cc)
+          IF sb <> 0
+            empty = 0
+            m = ((sb OR sb * 2) AND $AA) OR ((sb OR sb / 2) AND $55)
+            mrg = (mrg AND (255 - m)) OR sb
+          ENDIF
+        ENDIF
+        POKE CHSET + (CACHE_BASE + ci) * 8 + gr, mrg
+      NEXT gr
+      IF empty = 0
+        POKE SCR + i, 128 + CACHE_BASE + ci
+        INC ci
+      ENDIF
+    NEXT cc
+  NEXT rr
+  old_px = px : old_py = py
 ENDPROC
 
 ' =============================================================
@@ -262,7 +338,11 @@ DO
   IF vx > 140 THEN vx = 140
 
   ' Jump with fire, coyote time
-  IF on_ground THEN coyote_t = COYOTE ELSE DEC coyote_t
+  IF on_ground
+    coyote_t = COYOTE
+  ELSE
+    DEC coyote_t
+  ENDIF
   IF trg = 0 AND coyote_t > 0 AND vy = 0
     vy = JUMP_V
     coyote_t = 0
@@ -278,8 +358,7 @@ DO
   IF sel_down = 1 AND prev_sel = 0
     INC hero_id
     IF hero_id >= NUM_HEROES THEN hero_id = 0
-    POKE 704, hero_c0(hero_id)
-    POKE 705, hero_c1(hero_id)
+    POKE 708, suit_col(hero_id)
   ENDIF
   prev_sel = sel_down
 
@@ -296,7 +375,7 @@ DO
   ENDIF
   IF vy <> 0 THEN anim_f = 3
 
-  EXEC RenderSprite
+  EXEC HDRender
   EXEC UpdateSong
   EXEC UpdateSfx
   PAUSE 1

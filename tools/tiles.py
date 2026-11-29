@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
-"""ANTIC Mode 4 character-set tiles for gameplay - first-draft candidates.
+"""ANTIC Mode 4 character-set tiles for gameplay - v3 shared palette.
 
 Each tile is 8 rows of 4 chars; each char is a 2-bit color pair:
   '0' = background, '1' = PF0, '2' = PF1, '3' = PF2 (and PF3 in MC chars).
+
+Gameplay tiles are always non-multicolor (screen codes < 128), so the
+pairs render through the shared playfield palette that character sprites
+also use: PF0 = hero suit / cell energy, PF1 = metal, PF2 = terrain.
+Terrain ('3') never uses '1' so terrain never flashes in the suit color;
+the cell tile deliberately uses '1' so energy cells glow in hero color.
 
 Tile indices follow the original project's legend so the engine constants
 stay stable: '-' floor=13, '*' cell=10, '=' platform=80..83, '#' rock=84,
@@ -21,15 +27,15 @@ from atarilib import write_png  # noqa: E402
 # name -> (index, 8 rows of 4 color-pair chars)
 TILES = {
     "empty": (0, ["0000"] * 8),
-    "cell": (10, ["0000", "0330", "0330", "0220", "0220", "0330", "0330", "0000"]),
-    "floor": (13, ["1111", "1111", "1111", "1111", "2222", "2222", "1111", "1111"]),
-    "plat": (80, ["3333", "3131", "3333", "1111", "1010", "1010", "0000", "0000"]),
-    "plat2": (81, ["3333", "3223", "3223", "3333", "3223", "3223", "3333", "0000"]),
-    "plat3": (82, ["3333", "3131", "3333", "3131", "3333", "3131", "3333", "0000"]),
-    "plat4": (83, ["3222", "3222", "3222", "3222", "3222", "3222", "3333", "0000"]),
-    "rock": (84, ["2222", "2112", "2112", "2222", "1221", "1221", "2222", "1111"]),
-    "gate": (88, ["3030", "3030", "3030", "3030", "3030", "3030", "3030", "3030"]),
-    "wall": (92, ["3333", "3113", "3113", "3113", "3113", "3113", "3113", "3333"]),
+    "cell": (10, ["0000", "0110", "0110", "0010", "0010", "0110", "0110", "0000"]),
+    "floor": (13, ["3333", "3303", "3333", "0333", "3333", "3303", "3333", "3333"]),
+    "plat": (80, ["2222", "2222", "2222", "2202", "2222", "2222", "0000", "0000"]),
+    "plat2": (81, ["2222", "2022", "2222", "2222", "2202", "2222", "2222", "0000"]),
+    "plat3": (82, ["2222", "2222", "2022", "2222", "2222", "2022", "2222", "0000"]),
+    "plat4": (83, ["2222", "2222", "2222", "2222", "2002", "2222", "2222", "0000"]),
+    "rock": (84, ["3033", "3330", "0333", "3303", "3333", "0330", "3333", "3033"]),
+    "gate": (88, ["2020", "2020", "2022", "2020", "2020", "2022", "2020", "2020"]),
+    "wall": (92, ["2222", "2222", "2202", "2222", "2222", "2022", "2222", "2222"]),
     "ladder": (96, ["2020", "2323", "2020", "2020", "2323", "2020", "2020", "2323"]),
     "beacon": (102, ["0220", "2332", "2112", "2112", "2112", "2332", "0220", "0000"]),
 }
@@ -120,8 +126,8 @@ def main():
     width = len(names) * col_w + scale
     lbl_h = 5 * 2
     height = scale + lbl_h + 2 + 8 * scale + 4 + lbl_h + scale
-    # 0 black, 1 dark, 2 mid, 3 light, 4 label white, 5 label grey
-    pal = [(0, 0, 0), (64, 64, 96), (144, 144, 160), (224, 224, 208),
+    # 0 dark bg, 1 PF0 suit blue, 2 PF1 metal, 3 PF2 terrain, 4/5 labels
+    pal = [(16, 18, 28), (72, 128, 240), (200, 204, 216), (110, 84, 60),
            (255, 255, 255), (120, 120, 140)]
     px = [[0] * width for _ in range(height)]
     for ti, name in enumerate(names):

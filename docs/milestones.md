@@ -15,8 +15,9 @@ a placeholder music loop playing through the sequencer. Colors set explicitly.
       and one platform tile; no fall-through at any position tested.
 - [ ] Music tempo identical during idle, walking, and jumping (the sequencer
       is frame-driven; it cannot drift with load - verify it doesn't).
-- [ ] Sprite renders with 3 colors (P0/P1/overlap), no garbage rows above or
-      below the character at any y position.
+- [ ] Character renders with 3 colors (suit/metal/skin) through the
+      glyph-cache blitter; no stray cache codes (screen bytes >= 128) outside
+      the sprite window, no garbled tiles, at any position tested.
 - [ ] Memory self-check passes (buffers read back where they were written).
 
 ## M1 - Title screen + demo hooks
@@ -24,6 +25,14 @@ a placeholder music loop playing through the sequencer. Colors set explicitly.
 Custom charset title screen, "PRESS START", idle timer hands off to an
 attract-mode *stub* that simply resets to title (the real demo comes after
 gameplay exists - this time in the right order).
+
+Title art direction (user-approved reference): pre-title/boot-style screen
+with a large "CENTURIONS" logo (red-to-yellow gradient 3D lettering baked
+into mode-4 tiles or a DLI-banded logo), "POWER XTREME" subtitle beneath,
+and the three posed heroes below the logo - matching the poster layout the
+user supplied (title ~upper third of lower half, subtitle, then posed
+cast). Character poses reuse the HD char-sprite pipeline at larger baked
+cell counts where needed.
 
 **Acceptance:**
 - [ ] Title charset/tile art approved via `previews/` PNGs before build.
