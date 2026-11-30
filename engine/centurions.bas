@@ -68,8 +68,9 @@ DL    = $B700
 DLBLOB = $B740      ' title DLI/VBI blob (180 B; $B800+ is PMG space)
 
 ' --- Game constants ---
-GRAV = 40          ' downward accel (fixed point, 1/64 px per frame^2)
-JUMP_V = -360      ' initial jump velocity (~26px apex, snappy)
+GRAV = 64          ' downward accel (fixed point, 1/64 px per frame^2)
+JUMP_V = -360      ' initial jump velocity (~16px apex, snappy - MR-style
+                   ' crisp jump is a fixed velocity profile, high gravity)
 MAX_FALL = 400
 COYOTE = 6
 TILE_SOLID_MIN = 80
@@ -369,12 +370,11 @@ PROC MoveAndCollide
   IF px < 0
     px = 0 : px_fp = 0
   ENDIF
-  ' px <= 80 keeps the double-width player on screen (HPOS = 48+2*px =
-  ' 208 max, plus 32 clocks = 240 <= 255) AND stays past the platform's
-  ' right fall-off point (px 74), so the ledge can be walked off both
-  ' edges instead of feeling invisibly extended.
-  IF px > 80
-    px = 80 : px_fp = 80 * 64
+  ' px <= 76 keeps the double-width player fully visible (HPOS = 48+2*px
+  ' = 200 max, plus 32 clocks = 232) AND stays past the platform's right
+  ' fall-off point (px 74), so the ledge can be walked off both edges.
+  IF px > 76
+    px = 76 : px_fp = 76 * 64
   ENDIF
 
   ' Vertical: 32px tall box, feet probe one pixel below the sprite
@@ -385,9 +385,16 @@ PROC MoveAndCollide
   on_ground = 0
   IF vy >= 0
     r = (py + 32) / 8
-    ' center-foot support: the hero drops off a ledge when his CENTER
-    ' passes the edge (standard platformer), not when his outer foot does
-    c1 = (px + 8) / 4
+    ' Leading-foot support: the hero drops off a ledge exactly when his
+    ' leading edge passes the visual edge (walk right: px+14, walk left:
+    ' px+1); standing still falls back to the center foot.
+    IF vx > 0
+      c1 = (px + 14) / 4
+    ELIF vx < 0
+      c1 = (px + 1) / 4
+    ELSE
+      c1 = (px + 8) / 4
+    ENDIF
     EXEC TileAt c1, r
     EXEC Solid TILE
     IF SOLID THEN on_ground = 1
@@ -411,9 +418,9 @@ PROC PMGRender
   h = 48 + px * 2
   POKE HPOSP0, h : POKE HPOSP1, h : POKE HPOSP2, h
   ' 3 blank DL lines = 24 scanlines; double-line PMG = 2 scanlines/byte.
-  ' +1 byte sinks the sprite 2 scanlines into the floor/platform so the
+  ' +2 bytes sink the sprite 4 scanlines into the floor/platform so the
   ' feet read as planted instead of hovering (collision still uses py).
-  ro = 13 + py / 2
+  ro = 14 + py / 2
   FOR p = 0 TO 2
     MSET $BA00 + p * $80, 128, 0
     MOVE ADR(hd_pmg) + anim_f * 48 + p * 16, $BA00 + p * $80 + ro, 16
