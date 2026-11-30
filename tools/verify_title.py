@@ -399,6 +399,8 @@ def check_game_boot():
     assert game, "engine never entered the game room (StartGame not reached)"
     assert mem[0xD407] == 0xB8, "PMBASE not $B8 in game"
     assert mem[0xD01D] == 3, "GRACTL not 3 (players on) in game"
+    assert mem[0xD01B] == 0, \
+        "GPRIOR must be 0 in game (players over playfield, no PF over visor)"
     assert [mem[0xD008], mem[0xD009], mem[0xD00A]] == [1, 1, 1], \
         "players 0-2 must be double width (SIZEP=1)"
     assert 48 <= mem[0xD000] <= 222, "HPOSP0 out of range (48+2*px, px<=87)"
