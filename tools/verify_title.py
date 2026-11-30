@@ -345,7 +345,7 @@ def check_game_boot():
     # 10=up-left, 6=up-right, 9=down-left, 5=down-right; the engine must
     # map 6 to RIGHT and 9 to LEFT. VAR_VX is the fb_var_VX address from
     # the `fb -g` label dump of this exact source.
-    VAR_VX = 0x4266
+    VAR_VX = 0x4262
     script = [(240, 300, 14), (300, 330, 7), (330, 360, 11), (360, 390, 6), (390, 420, 9)]
     # track min/max of vx within each phase (robust to the 2-frame loop lag)
     vx_extremes = {}

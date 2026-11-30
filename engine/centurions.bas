@@ -19,8 +19,7 @@
 ' tools/theme_from_pdm.py (automated transcription) and tools/midi_import.py
 ' are kept for provenance and future conversion work.
 '
-' Ace auto-patrols the platform when the stick is neutral (demo walk); the
-' joystick takes over instantly and patrol resumes on release.
+' The stick fully controls the hero; neutral stick = idle (friction).
 '
 ' Characters are 16x32 sprites drawn as three overlapping double-width
 ' PMG players P0-P2 (suit/metal/skin color planes, gen/hd_pmg.bin), so
@@ -69,18 +68,16 @@ DL    = $B700
 DLBLOB = $B740      ' title DLI/VBI blob (180 B; $B800+ is PMG space)
 
 ' --- Game constants ---
-GRAV = 20          ' downward accel (fixed point, 1/64 px per frame^2)
-JUMP_V = -380      ' initial jump velocity (~56px apex)
+GRAV = 40          ' downward accel (fixed point, 1/64 px per frame^2)
+JUMP_V = -360      ' initial jump velocity (~26px apex, snappy)
 MAX_FALL = 400
 COYOTE = 6
 TILE_SOLID_MIN = 80
+TILE_PLAT = 80     ' jump-through platform ledge: solid only when landing
 TILE_LADDER = 96
 NUM_HEROES = 3
 ORDER_LEN = 8      ' song_theme_ord entries; must match the generator output
 MUS_RATE = 5       ' frames per 16th step = 180 BPM at 60 fps
-PATROL_MIN = 40    ' auto-patrol bounds (feet stay on the platform, cols 10-21)
-PATROL_MAX = 72
-PATROL_VX = 160  ' patrol walk speed (~2.5 px/frame at 60 fps)
 TBLOB_VBI = 48     ' blob offsets - MUST match tools/title.py
 TBLOB_OLD = 56
 TBLOB_CNT = 64
@@ -103,7 +100,6 @@ py = 112 : py_fp = py * 64
 px = 56 : px_fp = px * 64
 vx = 0 : vy = 0
 on_ground = 0 : coyote_t = 0 : anim_t = 0 : anim_f = 0 : facing = 1
-walk_dir = 1
 old_px = px : old_py = py : old_f = -1
 hero_id = 0 : prev_sel = 0
 sfx_t = 0
@@ -189,7 +185,7 @@ PROC StartGame
   px_fp = px * 64 : py_fp = py * 64
   vx = 0 : vy = 0
   on_ground = 0 : coyote_t = 0 : anim_t = 0 : anim_f = 0
-  facing = 1 : walk_dir = 1
+  facing = 1
   old_px = px : old_py = py : old_f = -1
   sfx_t = 0
 ENDPROC
@@ -346,6 +342,12 @@ PROC Solid t
   SOLID = (t >= TILE_SOLID_MIN AND t < 96) OR t = 13
 ENDPROC
 
+' Side collision: the jump-through platform (TILE_PLAT) must NOT block
+' horizontal movement - only landing (vertical) treats it as solid.
+PROC SolidSide t
+  SOLID = (t >= TILE_SOLID_MIN AND t < 96 AND t <> TILE_PLAT) OR t = 13
+ENDPROC
+
 PROC MoveAndCollide
   ' Horizontal: 16px wide box, cols (px+1)..(px+14), side rows +2/+28
   px_fp = px_fp + vx
@@ -358,7 +360,7 @@ PROC MoveAndCollide
   r1 = (py + 2) / 8
   r2 = (py + 28) / 8
   EXEC TileAt c, r1
-  EXEC Solid TILE
+  EXEC SolidSide TILE
   IF SOLID
     px_fp = px_fp - vx
     vx = 0
@@ -367,10 +369,10 @@ PROC MoveAndCollide
   IF px < 0
     px = 0 : px_fp = 0
   ENDIF
-  ' px <= 87 keeps the double-width player on screen: HPOS = 48+2*px
-  ' plus 32 clocks must stay inside the 8-bit HPOS range (<= 255)
-  IF px > 87
-    px = 87 : px_fp = 87 * 64
+  ' px <= 80 keeps the double-width player comfortably on screen:
+  ' HPOS = 48+2*px = 208 max, plus 32 clocks = 240 <= 255 (8-bit HPOS)
+  IF px > 80
+    px = 80 : px_fp = 80 * 64
   ENDIF
 
   ' Vertical: 32px tall box, feet probe one pixel below the sprite
@@ -440,28 +442,24 @@ DO
 
   ' Horizontal input -> acceleration. STICK0: 15=center, 14=up, 13=down,
   ' 11=left, 7=right, 10=up-left, 6=up-right, 9=down-left, 5=down-right.
+  ' Ground: snappy accel + high top speed. Air: weaker accel + lower cap,
+  ' so jumps don't carry the hero clear across the screen.
+  IF on_ground = 1
+    accel = 16 : vmax = 180
+  ELSE
+    accel = 8 : vmax = 100
+  ENDIF
   IF st = 11 OR st = 10 OR st = 9
-    vx = vx - 12
+    vx = vx - accel
     facing = -1
   ELIF st = 7 OR st = 6 OR st = 5
-    vx = vx + 12
+    vx = vx + accel
     facing = 1
   ELSE
     vx = vx - (vx / 4)
   ENDIF
-  IF vx < -140 THEN vx = -140
-  IF vx > 140 THEN vx = 140
-
-  ' Auto-patrol when the stick is neutral AND the hero is on the ground:
-  ' walk the platform, turn at the bounds. Any stick input hands control
-  ' back instantly; in the air a neutral stick just bleeds velocity off
-  ' (no mid-jump drift).
-  IF st = 15 AND on_ground = 1
-    IF px <= PATROL_MIN THEN walk_dir = 1
-    IF px >= PATROL_MAX THEN walk_dir = -1
-    vx = PATROL_VX * walk_dir
-    facing = walk_dir
-  ENDIF
+  IF vx < -vmax THEN vx = -vmax
+  IF vx > vmax THEN vx = vmax
 
   ' Jump with fire, coyote time
   IF on_ground
