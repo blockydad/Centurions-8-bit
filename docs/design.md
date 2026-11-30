@@ -1,0 +1,116 @@
+# Centurions: Power Xtreme — Game Design
+
+A 64 KB game for the Atari 8-bit family. **Minimum machine: stock Atari 800XL**
+(64 KB RAM, NTSC primary, PAL should still run). Distributed as a 64 KB
+bank-switched cartridge (XEGS-style, 8 × 8 KB banks). 128 KB cartridge is the
+fallback if the budget below doesn't hold — decided only if we actually run out.
+
+Status of each item: **Decided**, **TBD** (open design question), or
+**Proposed** (Claude's suggestion awaiting Josh's sign-off).
+
+## Flow
+
+1. **Title screen** (Decided) — closely evokes `docs/reference/title_reference.png`:
+   gradient "CENTURIONS" logo, "POWER XTREME" subtitle, Ace / Max / Jake in
+   their X-pose. Theme music plays until the player presses fire on a CX40
+   joystick. No demo/attract mode (dropped to save space).
+2. **Start screen** (Decided) — simple text: game size, author, year, and a
+   prompt to choose the starting mission (by hero).
+3. **Briefing** (Decided) — every mission opens with Crystal Kane: context,
+   objectives, stakes. Each briefing is a self-contained mini-story so the
+   three hero missions can be played in any order.
+4. **Missions 1–3** in the player's chosen order (Decided), each ending in a
+   mini-boss fight against **Hacker**.
+5. **Terror Citadel** unlocks only after all three hero missions are complete
+   (Decided). Final boss: **Doc Terror** (appears nowhere else).
+6. **Victory screen.**
+
+Storyline: TBD. Mission order may later depend on the story (TBD).
+
+## Missions
+
+| Operation | Hero | Style (reference) | Setting | Structure |
+|---|---|---|---|---|
+| Tidal Siege | Max Ray (sea) | Side-scrolling shooter (R-Type); bi-directional like Defender if feasible | Aquatic | One continuous level → Hacker |
+| Stratosphere Strike | Ace McCloud (air) | Vertical scrolling shooter (1942) | Sky, not explicitly over water | One continuous level → Hacker |
+| Desert Intercept | Jake Rockwell (land) + Shadow | Overhead run-and-gun (Commando / Front Line) | Desert: terrain, textures, colors | One continuous level → Hacker |
+| Terror Citadel | All three | Multi-room platformer (Montezuma's Revenge) | Interior fortress | ~12–16 flip-screen rooms → Doc Terror |
+
+- **Desert Intercept:** Shadow accompanies Jake and can be sent to complete
+  on-screen tasks; control may switch from Jake to Shadow mid-mission when an
+  objective calls for it (Proposed shape; details TBD).
+- **Terror Citadel:** interchangeable control of all three heroes (details TBD).
+  This is the only mission with jumping physics.
+- The old "36 rooms" structure from the Gemini attempt is retired.
+
+## Feel
+
+**Platforming physics (Terror Citadel)** — Decided target: *Super Mario Bros.,
+not Moon Patrol.* Mid-air steering allowed; nothing floaty. Concrete rules,
+each one an automated test:
+- fast, snappy rise; gravity on the way down stronger than on the way up
+- releasing jump early cuts the jump short (variable height)
+- air control weaker than ground control
+- a few frames of "coyote time" after walking off a ledge
+- a jump pressed a few frames before landing still fires (jump buffer)
+- collision and the drawn sprite use one shared coordinate system (the bug
+  class that sank the Mistral attempt)
+
+**Sprite sizes** — Decided: smaller than the Mistral attempt's 16×32.
+On-foot heroes ~8 px wide × 16–20 px tall (Panama Joe scale), three colors
+via two overlapped hardware players. Ships ~8–12 px.
+
+## Audio
+
+- Title: the show's theme as a 3–4 voice POKEY arrangement transcribed from
+  `Centurions_theme.mid`. Real sampled audio of the full theme does not fit
+  (≈60 KB for 30 s). Optional: a 1–2 s sampled "Power Xtreme!" sting (~3 KB) — Proposed.
+- Missions 1–3: minimal music; emphasis on a varied set of sound effects and
+  audible texture.
+- Terror Citadel: music can be more forward to convey gravity.
+
+## Memory budget (64 KB cartridge, first estimate)
+
+| Bank use | Estimate |
+|---|---|
+| Fixed bank: core (input, sound/SFX driver, bank switching, text) | 8 KB |
+| Title screen (bitmap + logo color tables + theme music) | ~10 KB |
+| Start screen + four Crystal Kane briefings (portrait + text) | ~6 KB |
+| Each of the 4 missions (code + graphics + level data) | ~9–10 KB each |
+| **Total** | **~62 KB** |
+
+The 800XL's 64 KB RAM (including RAM under the OS ROM, with the OS switched
+out) is available at runtime for decompressed assets and buffers.
+
+## Technical approach
+
+- 6502 assembly (ca65/ld65). No FastBasic.
+- Behavior is verified by automated tests running the real 6502 code in an
+  emulator *before* Josh tests in Altirra. Josh judges look and feel.
+- Small deliverables, one at a time. See `CLAUDE.md` for working rules.
+
+## Title screen method (Proposed, preview v2 in `previews/`)
+
+- ANTIC mode E bitmap, 160×192, 4 colors per scanline; colors rewritten every
+  scanline for the logo gradient.
+- The logo's underside and the rays between the subtitle and the heroes'
+  heads are cropped to plain background (Josh's v1 feedback).
+- "POWER XTREME" is hand-drawn pixel text (auto-conversion garbled it).
+- Each hero column gets its own palette via mid-scanline color-register
+  rewrites, plus hardware players for extra detail colors.
+- Final art will be hand-cleaned; `tools/title/title_preview.py` only
+  produces the starting point.
+
+## Characters
+
+Heroes: Ace McCloud (air, blue/white), Jake Rockwell (land, gold), Max Ray
+(sea, green); Shadow (Jake's dog, rocket pack). Briefings: Crystal Kane.
+Villains: Hacker (mini-boss, missions 1–3), Doc Terror (final boss),
+Doom Drones (common enemies).
+
+## Build order (Proposed)
+
+1. Toolchain + test harness. ✅ toolchain; harness next.
+2. Title screen preview → approval. (v2 delivered)
+3. One Terror Citadel room: Jake walks, jumps, handles ledges; physics tests pass.
+4. Then the missions, one at a time.

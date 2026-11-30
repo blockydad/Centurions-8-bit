@@ -1,0 +1,24 @@
+# Working rules for this repo
+
+Josh (repo owner) does not code. Claude writes all code and gives Josh clear,
+numbered, linear instructions whenever something is needed from him.
+
+- **Design source of truth:** `docs/design.md`. Read it first. Update it in the
+  same commit as any decision change.
+- **Active branch:** `fresh-start` (6502 assembly). The branch
+  `vibe/skeleton-92b331` is the abandoned Mistral/FastBasic attempt; read it only
+  for lessons (`docs/postmortem.md` there), never build on it.
+- **Toolchain:** `tools/setup_toolchain.sh` builds ca65/ld65 and a headless
+  atari800 (with AltirraOS built in) into `tools/bin/`.
+- **Target:** stock 800XL; 64 KB cartridge.
+- **Test before Josh:** every gameplay behavior (movement, collision, timing)
+  gets an automated test that runs the real 6502 code in the emulator. A change
+  reaches Josh only after its tests pass. Josh judges look and feel in Altirra.
+- **One coordinate system:** sprites and collision derive from the same
+  position values; ANTIC mode 4/E pixel = 1 color clock; normal playfield
+  starts at HPOS 48.
+- **Small steps:** one change per deliverable; each deliverable states exactly
+  what Josh should look for.
+- **No in-place regex patching of source.** Edit files whole, commit to git.
+- Verify hardware facts against documentation or the emulator; don't assert
+  from memory.

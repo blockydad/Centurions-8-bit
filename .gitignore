@@ -1,0 +1,5 @@
+.toolsrc/
+tools/bin/
+build/
+__pycache__/
+*.o
