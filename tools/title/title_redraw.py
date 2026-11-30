@@ -257,12 +257,21 @@ if POSTER:
                 cnt[H_DARK] *= 1.4                             # keep holes and seams visible
                 cnt[SKIN] *= 1.25                              # small faces and fists survive
                 A[HERO_TOP + ay, x0 + ax] = cnt.argmax()
-    # crisp silhouette: 1-pixel dark outline against the background
+    # Thin outline (Josh v6 feedback): exactly one dark pixel at every edge.
     isH = np.isin(A, (H_DARK, H_MID, H_LIGHT, SKIN, HAIRC)); isH[:HERO_TOP] = False
+    # 1-pixel outline everywhere, but only where the figure's edge pixel isn't
+    # already dark: the edge is never more than one dark pixel thick.
+    lit = isH & (A != H_DARK)
     ring = np.zeros_like(isH)
     for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-        ring |= np.roll(np.roll(isH, dy, 0), dx, 1)
+        ring |= np.roll(np.roll(lit, dy, 0), dx, 1)
     A[ring & ~isH & (np.arange(192)[:, None] >= HERO_TOP)] = H_DARK
+    # Hand-placed face marks (Josh v6 feedback): black slits on the traced faces.
+    FACE_MARKS = [(99, 30), (102, 30), (102, 31),      # Jake: left eye, mouth
+                  (91, 80), (91, 81),                  # Max: mouth under the mustache
+                  (96, 133), (96, 134)]                # Ace: mouth
+    for (fy, fx) in FACE_MARKS:
+        A[fy, fx] = H_DARK
 
 # ---- colors per class (face gradient follows the letter height) ---------
 face_top, face_bot = (4, 64) if POSTER else (9, 98)          # Atari rows spanned by letter faces
