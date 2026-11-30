@@ -11,6 +11,13 @@ numbered, linear instructions whenever something is needed from him.
 - **Toolchain:** `tools/setup_toolchain.sh` builds ca65/ld65 and a headless
   atari800 (with AltirraOS built in) into `tools/bin/`.
 - **Target:** stock 800XL; 64 KB cartridge.
+- **Build:** `tools/build.sh` → `build/citadel.car`. **Test:**
+  `python3 -m unittest discover -s tests -v`. Tests drive the real cartridge
+  on a headless 800XL through `tools/bin/a8run` (atari800 as a library,
+  built by `tools/setup_toolchain.sh`; see `tools/harness/a8.py`).
+- **Verified hardware facts:** with a display list starting with 3 × $70,
+  single-line player memory row = 32 + y; HPOS = 48 + x (x in mode-4 pixels).
+  Checked by screenshot in `tests/test_citadel_physics.py`.
 - **Test before Josh:** every gameplay behavior (movement, collision, timing)
   gets an automated test that runs the real 6502 code in the emulator. A change
   reaches Josh only after its tests pass. Josh judges look and feel in Altirra.

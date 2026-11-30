@@ -56,6 +56,12 @@ each one an automated test:
 - collision and the drawn sprite use one shared coordinate system (the bug
   class that sank the Mistral attempt)
 
+Current tuning (`src/citadel.s`, all covered by `tests/test_citadel_physics.py`):
+walk top speed 1.25 px/frame reached in 8 frames, stop within 5 frames; full
+jump ~29 px (launch 3.0 px/frame), 20 frames up / 14 down; tap = short hop
+(< 12 px); air steering about 60% of ground; 5 frames coyote time; jump
+press remembered 6 frames before landing; terminal fall 4 px/frame.
+
 **Sprite sizes** — Decided: smaller than the Mistral attempt's 16×32.
 On-foot heroes ~8 px wide × 16–20 px tall (Panama Joe scale), three colors
 via two overlapped hardware players. Ships ~8–12 px.
@@ -135,4 +141,6 @@ Doom Drones (common enemies).
 1. Toolchain + test harness. ✅ toolchain; harness next.
 2. Title screen preview → approval. ✅ poster direction approved; final art later.
 3. One Terror Citadel room: Jake walks, jumps, handles ledges; physics tests pass.
+   ✅ first build (`build/citadel.car`, 19 automated tests passing) — awaiting
+   Josh's feel check in Altirra. Placeholder room and Jake art.
 4. Then the missions, one at a time.

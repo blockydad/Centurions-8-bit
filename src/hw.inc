@@ -1,0 +1,38 @@
+; Atari 800XL hardware and OS locations used by the engine.
+
+; --- OS shadow registers (copied to hardware by the OS vertical blank) ---
+RTCLOK2  = $14      ; frame counter, low byte
+SDMCTL   = $022F    ; DMA control shadow
+SDLSTL   = $0230    ; display list pointer shadow (2 bytes)
+GPRIOR   = $026F    ; priority shadow
+STICK0   = $0278    ; joystick 0 directions (active low: 1=up 2=down 4=left 8=right)
+STRIG0   = $0284    ; joystick 0 trigger (0 = pressed)
+PCOLR0   = $02C0    ; player colors 0-3
+PCOLR1   = $02C1
+PCOLR2   = $02C2
+PCOLR3   = $02C3
+COLOR0   = $02C4    ; playfield 0-3, background
+COLOR1   = $02C5
+COLOR2   = $02C6
+COLOR3   = $02C7
+COLOR4   = $02C8
+CHBAS    = $02F4    ; character set page shadow
+
+; --- GTIA ---
+HPOSP0   = $D000
+HPOSP1   = $D001
+HPOSP2   = $D002
+HPOSP3   = $D003
+SIZEP0   = $D008
+SIZEP1   = $D009
+SIZEP2   = $D00A
+SIZEP3   = $D00B
+SIZEM    = $D00C
+GRACTL   = $D01D
+
+; --- ANTIC ---
+PMBASE   = $D407
+
+; --- OS vectors ---
+SETVBV   = $E45C    ; A=7 deferred VBI, X=hi, Y=lo
+XITVBV   = $E462    ; end of deferred VBI

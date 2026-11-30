@@ -11,4 +11,13 @@ if [ ! -x "$ROOT/tools/bin/atari800" ]; then
   (cd "$SRC/atari800" && ./autogen.sh >/dev/null && ./configure --target=default --with-video=no --with-sound=no >/dev/null && make -j"$(nproc)" >/dev/null)
   cp "$SRC/atari800/src/atari800" "$ROOT/tools/bin/"
 fi
+if [ ! -x "$ROOT/tools/bin/a8run" ]; then
+  # atari800 as a library, for the frame-by-frame test driver
+  [ -d "$SRC/lib800" ] || cp -r "$SRC/atari800" "$SRC/lib800"
+  (cd "$SRC/lib800" && make distclean >/dev/null 2>&1 || true
+   ./configure --target=libatari800 --disable-netsio >/dev/null
+   sed -i 's/-Werror//g' src/Makefile && make -j"$(nproc)" >/dev/null)
+  gcc -O2 -o "$ROOT/tools/bin/a8run" "$ROOT/tools/harness/a8run.c" \
+      -I"$SRC/lib800/src/libatari800" "$SRC/lib800/src/libatari800.a" -lm
+fi
 echo "toolchain ready in tools/bin"
