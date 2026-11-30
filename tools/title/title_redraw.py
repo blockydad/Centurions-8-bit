@@ -257,6 +257,9 @@ if POSTER:
                 cnt[H_DARK] *= 1.4                             # keep holes and seams visible
                 cnt[SKIN] *= 1.25                              # small faces and fists survive
                 A[HERO_TOP + ay, x0 + ax] = cnt.argmax()
+    # Max: remove the thin green strip dangling below his right elbow
+    # (screen left); the outline pass below re-closes the elbow's edge.
+    A[118:125, 65:68] = BG
     # Thin outline (Josh v6 feedback): exactly one dark pixel at every edge.
     isH = np.isin(A, (H_DARK, H_MID, H_LIGHT, SKIN, HAIRC)); isH[:HERO_TOP] = False
     # 1-pixel outline everywhere, but only where the figure's edge pixel isn't
@@ -267,9 +270,13 @@ if POSTER:
         ring |= np.roll(np.roll(lit, dy, 0), dx, 1)
     A[ring & ~isH & (np.arange(192)[:, None] >= HERO_TOP)] = H_DARK
     # Hand-placed face marks (Josh v6 feedback): black slits on the traced faces.
-    FACE_MARKS = [(99, 30), (102, 30), (102, 31),      # Jake: left eye, mouth
-                  (91, 80), (91, 81),                  # Max: mouth under the mustache
-                  (96, 133), (96, 134)]                # Ace: mouth
+    # Jake's face is only 4 pixels wide: widen the eye row by one so both
+    # eyes fit, level, with skin between them.
+    A[99, 33] = SKIN
+    A[99, 34] = H_DARK
+    FACE_MARKS = [(99, 30), (99, 32),                  # Jake: his right eye, his left eye
+                  (103, 31),                           # Jake: mouth (1 px, low)
+                  (98, 133)]                           # Ace: mouth (1 px, low)
     for (fy, fx) in FACE_MARKS:
         A[fy, fx] = H_DARK
 
