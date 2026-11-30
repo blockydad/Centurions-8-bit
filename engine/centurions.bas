@@ -369,10 +369,12 @@ PROC MoveAndCollide
   IF px < 0
     px = 0 : px_fp = 0
   ENDIF
-  ' px <= 72 keeps the double-width player clearly on screen:
-  ' HPOS = 48+2*px = 192 max, plus 32 clocks = 224 <= 255 (8-bit HPOS)
-  IF px > 72
-    px = 72 : px_fp = 72 * 64
+  ' px <= 80 keeps the double-width player on screen (HPOS = 48+2*px =
+  ' 208 max, plus 32 clocks = 240 <= 255) AND stays past the platform's
+  ' right fall-off point (px 74), so the ledge can be walked off both
+  ' edges instead of feeling invisibly extended.
+  IF px > 80
+    px = 80 : px_fp = 80 * 64
   ENDIF
 
   ' Vertical: 32px tall box, feet probe one pixel below the sprite
@@ -383,12 +385,10 @@ PROC MoveAndCollide
   on_ground = 0
   IF vy >= 0
     r = (py + 32) / 8
-    c1 = (px + 1) / 4
-    c2 = (px + 14) / 4
+    ' center-foot support: the hero drops off a ledge when his CENTER
+    ' passes the edge (standard platformer), not when his outer foot does
+    c1 = (px + 8) / 4
     EXEC TileAt c1, r
-    EXEC Solid TILE
-    IF SOLID THEN on_ground = 1
-    EXEC TileAt c2, r
     EXEC Solid TILE
     IF SOLID THEN on_ground = 1
     IF on_ground
@@ -410,8 +410,10 @@ PROC PMGRender
   ' mode-4 px = 2 color clocks; full-width playfield starts at HPOS 48
   h = 48 + px * 2
   POKE HPOSP0, h : POKE HPOSP1, h : POKE HPOSP2, h
-  ' 3 blank DL lines = 24 scanlines; double-line PMG = 2 scanlines/byte
-  ro = 12 + py / 2
+  ' 3 blank DL lines = 24 scanlines; double-line PMG = 2 scanlines/byte.
+  ' +1 byte sinks the sprite 2 scanlines into the floor/platform so the
+  ' feet read as planted instead of hovering (collision still uses py).
+  ro = 13 + py / 2
   FOR p = 0 TO 2
     MSET $BA00 + p * $80, 128, 0
     MOVE ADR(hd_pmg) + anim_f * 48 + p * 16, $BA00 + p * $80 + ro, 16
