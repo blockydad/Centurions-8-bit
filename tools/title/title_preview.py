@@ -70,27 +70,28 @@ for y in range(HERO,192):
             if p[0]>180 and 120<p[1]<200 and p[2]<160 and y<118: out[y,x]=skin; continue
             out[y,x]=pal3[((np.array(pal3)-p)**2).sum(1).argmin()]
 
-F={'P':["1110","1001","1001","1110","1000","1000","1000"],'O':["0110","1001","1001","1001","1001","1001","0110"],
- 'W':["10001","10001","10001","10101","10101","11011","10001"],'E':["1111","1000","1000","1110","1000","1000","1111"],
- 'R':["1110","1001","1001","1110","1010","1001","1001"],'X':["100001","100001","010010","001100","010010","100001","100001"],
- 'T':["11111","00100","00100","00100","00100","00100","00100"],'M':["10001","11011","10101","10101","10001","10001","10001"]}
-for y in range(78,99):
-    for x in range(36,128):
-        if not ((x<32 or x>136)): out[y,x]=bak
-word="POWERXTREME"; widths=[len(F[c][0]) for c in word]
-total=sum(widths)+len(word)-1; x=82-total//2
-mask=np.zeros((192,160),bool)
-for c,w in zip(word,widths):
-    cx=x+w/2; top=int(round(81+((cx-82)/42)**2*10))-(2 if c=='X' else 0)
-    rows=F[c] if c!='X' else F[c][:1]+F[c]+F[c][-1:]+[]
-    for j,row in enumerate(rows):
-        for i,bit in enumerate(row):
-            if bit=='1': mask[top+j,x+i]=True
-    x+=w+1
-outline=np.zeros_like(mask)
-for dy in (-1,0,1):
-    for dx in (-1,0,1): outline|=np.roll(np.roll(mask,dy,0),dx,1)
-out[outline&~mask]=sub_k; out[mask]=sub_y
+# Subtitle: keep the ORIGINAL "POWER XTREME" lettering. Masks are computed on
+# the full-resolution reference, then reduced to 160x192 by area coverage, so
+# the letter shapes survive; everything else in the band becomes background.
+_src=Image.open(sys.argv[1]).convert('RGB'); _W,_H=_src.size
+_A=np.asarray(_src).astype(float); _r,_g,_b=_A[...,0],_A[...,1],_A[...,2]
+_box=np.zeros((_H,_W),bool); _box[int(_H*0.36):int(_H*0.64),int(_W*0.27):int(_W*0.89)]=True
+_yel=(_r>170)&(_g>140)&(_b<175)&((_r-_b)>55)&_box
+_lum=_A.mean(2); _near=np.zeros_like(_yel)
+for dy in range(-3,4):
+    for dx in range(-3,4): _near|=np.roll(np.roll(_yel,dy,0),dx,1)
+_ink=_near&(_lum<95)&~_yel
+def _cov(m): return np.asarray(Image.fromarray((m*255).astype(np.uint8)).resize((160,192),Image.BOX)).astype(float)/255
+cy,ck=_cov(_yel),_cov(_ink)
+band=np.zeros((192,160),bool); band[CUT:HERO,:]=True
+keep_logo=np.zeros((192,160),bool); keep_logo[CUT:90,:32]=True; keep_logo[CUT:90,137:]=True
+for y in range(66,HERO):
+    for x in range(160):
+        if keep_logo[y,x]: continue
+        if y<CUT and not (cy[y,x]>0.15 or ck[y,x]>0.30): continue
+        if cy[y,x]>0.38: out[y,x]=sub_y if a[y,x][1]>165 else sub_o
+        elif ck[y,x]>0.30 or cy[y,x]>0.15: out[y,x]=sub_k
+        else: out[y,x]=bak
 img=Image.fromarray(out.astype(np.uint8)).resize((640,384),Image.NEAREST)
 orig=Image.open(sys.argv[1]).convert('RGB').resize((640,384),Image.LANCZOS)
 sheet=Image.new('RGB',(640,800),(30,30,30)); sheet.paste(orig,(0,0)); sheet.paste(img,(0,416)); sheet.save(sys.argv[2])
