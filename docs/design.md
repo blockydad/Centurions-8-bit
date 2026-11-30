@@ -100,6 +100,10 @@ out) is available at runtime for decompressed assets and buffers.
   (`tools/title/title_redraw.py`): each element (letter face, 3D side, ray,
   subtitle, globe, figure) is drawn at Atari resolution and given a
   deliberately chosen color.
+- Two native redraws exist: `previews/title_redraw_v1.png` (globe) and
+  `previews/title_redraw_poster_v1.png` (three heroes; heroes traced from the
+  poster and re-colored with a 3-tone palette per hero, color registers
+  reloaded per hero column). Choice between them: TBD (Josh).
 - Hardware model: ANTIC mode 4 characters, 160×192, background + 4 colors
   per scanline (each 4-pixel cell uses PF2 or PF3), colors rewritten every
   scanline so the letter faces get a yellow→orange→red gradient.
