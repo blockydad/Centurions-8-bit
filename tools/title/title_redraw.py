@@ -190,6 +190,19 @@ if POSTER and REF:
             if y < 124 and (((rays - p) ** 2).sum(1) < (34 if y < 112 else 24) ** 2).any():
                 continue
             hero[y, x] = True
+    # Max's raised arms cross the poster's rays: there, only keep his green
+    # suit and the dark outline directly touching it.
+    r_, g_, b_ = src[..., 0], src[..., 1], src[..., 2]
+    green = (g_ > r_ + 15) & (g_ > b_ + 5)
+    near_g = np.zeros_like(green)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            near_g |= np.roll(np.roll(green, dy, 0), dx, 1)
+    lum0 = src @ np.array([0.299, 0.587, 0.114])
+    zone = np.zeros_like(hero); zone[HERO_TOP:126, 56:106] = True
+    skin0 = (r_ > 175) & (g_ > 110) & (b_ < 160)
+    head = np.zeros_like(hero); head[HERO_TOP:118, 76:88] = True   # his head and face stay as traced
+    hero &= ~zone | head | green | (near_g & (lum0 < 80)) | skin0
     # clean-up: drop specks with fewer than 3 hero neighbours
     for _ in range(2):
         nb = sum(np.roll(np.roll(hero, dy, 0), dx, 1) for dy in (-1, 0, 1) for dx in (-1, 0, 1)) - hero

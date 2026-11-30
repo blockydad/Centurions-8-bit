@@ -91,7 +91,7 @@ out) is available at runtime for decompressed assets and buffers.
 
 ## Title screen method (Proposed, preview `previews/title_redraw_v1.png`)
 
-- Art direction now under consideration: the globe logo
+- Art directions tried: the globe logo
   (`docs/reference/title_reference_globe.png`) — gradient "CENTURIONS",
   3D sides, rays, "POWER XTREME", glowing figure in a globe. The three-hero
   poster (`title_reference.png`) is the alternative.
@@ -100,10 +100,12 @@ out) is available at runtime for decompressed assets and buffers.
   (`tools/title/title_redraw.py`): each element (letter face, 3D side, ray,
   subtitle, globe, figure) is drawn at Atari resolution and given a
   deliberately chosen color.
-- Two native redraws exist: `previews/title_redraw_v1.png` (globe) and
-  `previews/title_redraw_poster_v1.png` (three heroes; heroes traced from the
-  poster and re-colored with a 3-tone palette per hero, color registers
-  reloaded per hero column). Choice between them: TBD (Josh).
+- **Decided (Josh): the three-hero poster.** Current preview:
+  `previews/title_redraw_poster_v2.png` (heroes traced from the poster and
+  re-colored with a 3-tone palette per hero, color registers reloaded per
+  hero column; v2 removes the ray haze around Max's arms). The globe redraw
+  (`title_redraw_v1.png`) is kept for reference.
+- Final-art pass still to do: hand-clean each hero's inner detail and faces.
 - Hardware model: ANTIC mode 4 characters, 160×192, background + 4 colors
   per scanline (each 4-pixel cell uses PF2 or PF3), colors rewritten every
   scanline so the letter faces get a yellow→orange→red gradient.
@@ -118,6 +120,6 @@ Doom Drones (common enemies).
 ## Build order (Proposed)
 
 1. Toolchain + test harness. ✅ toolchain; harness next.
-2. Title screen preview → approval. (v2 delivered)
+2. Title screen preview → approval. ✅ poster direction approved; final art later.
 3. One Terror Citadel room: Jake walks, jumps, handles ledges; physics tests pass.
 4. Then the missions, one at a time.
