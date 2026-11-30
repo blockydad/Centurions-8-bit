@@ -270,12 +270,10 @@ if POSTER:
         ring |= np.roll(np.roll(lit, dy, 0), dx, 1)
     A[ring & ~isH & (np.arange(192)[:, None] >= HERO_TOP)] = H_DARK
     # Hand-placed face marks (Josh v6 feedback): black slits on the traced faces.
-    # Jake's face is only 4 pixels wide: widen the eye row by one so both
-    # eyes fit, level, with skin between them.
-    A[99, 33] = SKIN
-    A[99, 34] = H_DARK
-    FACE_MARKS = [(99, 30), (99, 32),                  # Jake: his right eye, his left eye
-                  (103, 31),                           # Jake: mouth (1 px, low)
+    # Jake's right eye is already in the trace (row 100, col 29, touching
+    # the screen-left edge of his face); his left eye mirrors it.
+    FACE_MARKS = [(100, 32),                           # Jake: his left eye, level with his right
+                  (104, 30),                           # Jake: mouth (1 px, low, toward his right)
                   (98, 133)]                           # Ace: mouth (1 px, low)
     for (fy, fx) in FACE_MARKS:
         A[fy, fx] = H_DARK
