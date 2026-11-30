@@ -440,29 +440,28 @@ DO
   st = PEEK(632)
   trg = PEEK(644)
 
-  ' Horizontal input -> acceleration. STICK0: 15=center, 14=up, 13=down,
-  ' 11=left, 7=right, 10=up-left, 6=up-right, 9=down-left, 5=down-right.
-  ' Ground: snappy accel + high top speed. Air: weaker accel + lower cap,
-  ' so jumps don't carry the hero clear across the screen.
+  ' Horizontal input -> velocity, Montezuma's-Revenge style (extracted
+  ' from the MR xex on main): while a direction is held the hero moves at
+  ' a CONSTANT speed - no accel ramp, no friction drift; on release he
+  ' stops dead (vx = 0) and the walk anim halts immediately.
+  ' STICK0: 15=center, 14=up, 13=down, 11=left, 7=right, 10=up-left,
+  ' 6=up-right, 9=down-left, 5=down-right.
+  ' Ground top speed is higher than air control, so jumps don't carry
+  ' the hero clear across the screen.
   IF on_ground = 1
-    accel = 16 : vmax = 180
+    vmax = 180
   ELSE
-    accel = 8 : vmax = 100
+    vmax = 100
   ENDIF
   IF st = 11 OR st = 10 OR st = 9
-    vx = vx - accel
+    vx = -vmax
     facing = -1
   ELIF st = 7 OR st = 6 OR st = 5
-    vx = vx + accel
+    vx = vmax
     facing = 1
   ELSE
-    vx = vx - (vx / 4)
-    ' friction never reaches 0 for |vx| < 4 (vx/4 == 0), which left the
-    ' walk anim running and a permanent slight drift; snap to full stop
-    IF vx > -8 AND vx < 8 THEN vx = 0
+    vx = 0
   ENDIF
-  IF vx < -vmax THEN vx = -vmax
-  IF vx > vmax THEN vx = vmax
 
   ' Jump with fire, coyote time
   IF on_ground
