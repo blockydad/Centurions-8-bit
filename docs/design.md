@@ -101,11 +101,13 @@ out) is available at runtime for decompressed assets and buffers.
   subtitle, globe, figure) is drawn at Atari resolution and given a
   deliberately chosen color.
 - **Decided (Josh): the three-hero poster.** Current preview:
-  `previews/title_redraw_poster_v3.png`: "CENTURIONS" in simple 3D (short
+  `previews/title_redraw_poster_v4.png`: "CENTURIONS" in simple 3D (short
   straight extrusion, no zoom toward a vanishing point), no rays,
   "POWER XTREME" on plain blue (Josh, v3). Heroes traced from the poster and
   re-colored with a 3-tone palette per hero, color registers reloaded per
-  hero column; Max's arm haze removed in v2). The globe redraw
+  hero column; Max's arm haze removed in v2). v4 (Josh): "POWER XTREME" flat and
+  raised clear of the heads; hand-placed pixel faces (hair, skin, eyes) and
+  skin-colored hands; floating suit-color splotches removed. The globe redraw
   (`title_redraw_v1.png`) is kept for reference.
 - Final-art pass still to do: hand-clean each hero's inner detail and faces.
 - Hardware model: ANTIC mode 4 characters, 160×192, background + 4 colors

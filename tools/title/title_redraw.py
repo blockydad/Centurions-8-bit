@@ -129,16 +129,16 @@ cls[side] = SIDE
 cls[logo] = FACE
 
 # Subtitle: POWER XTREME, gently arched, yellow with a dark outline
-sub = arch_place(text_mask("POWER", 80, track=6), W / 2 - 92,
-                 top_mid=170, top_end=182, bot_mid=200, bot_end=212, width=150)
+sub = arch_place(text_mask("POWER", 80, track=8), W / 2 - 100,
+                 top_mid=148, top_end=150, bot_mid=180, bot_end=182, width=168)
 _x = Image.new("L", (W, H), 0)
 _d = ImageDraw.Draw(_x)
 _xc = W / 2 + 6
-_d.line([(_xc - 20, 162), (_xc + 20, 208)], fill=255, width=14)   # big X, drawn as two strokes
-_d.line([(_xc + 20, 162), (_xc - 20, 208)], fill=255, width=14)
+_d.line([(_xc - 20, 140), (_xc + 20, 188)], fill=255, width=14)   # big X, drawn as two strokes
+_d.line([(_xc + 20, 140), (_xc - 20, 188)], fill=255, width=14)
 sub |= np.asarray(_x) > 127
-sub |= arch_place(text_mask("TREME", 80, track=6), W / 2 + 102,
-                 top_mid=170, top_end=182, bot_mid=200, bot_end=212, width=150)
+sub |= arch_place(text_mask("TREME", 80, track=8), W / 2 + 112,
+                 top_mid=148, top_end=150, bot_mid=180, bot_end=182, width=168)
 ink = np.zeros_like(sub)
 for dy in range(-2, 3):
     for dx in range(-4, 5):
@@ -225,6 +225,64 @@ if POSTER and REF:
             & (np.arange(192)[:, None] < 122)
         A[m] = np.where(lum[m] < q1, H_DARK, np.where(lum[m] < q2, H_MID, H_LIGHT))
         A[sk] = SKIN
+    herocls = (H_DARK, H_MID, H_LIGHT, SKIN)
+    isH = np.isin(A, herocls)
+    # remove floating splotches: keep only hero pixel groups of 6+ pixels
+    lab = np.zeros(A.shape, int); n = 0
+    for y0 in range(HERO_TOP, 192):
+        for x0 in range(160):
+            if isH[y0, x0] and not lab[y0, x0]:
+                n += 1; stack = [(y0, x0)]; lab[y0, x0] = n; members = []
+                while stack:
+                    y1, x1 = stack.pop(); members.append((y1, x1))
+                    for dy in (-1, 0, 1):
+                        for dx in (-1, 0, 1):
+                            y2, x2 = y1 + dy, x1 + dx
+                            if 0 <= y2 < 192 and 0 <= x2 < 160 and isH[y2, x2] and not lab[y2, x2]:
+                                lab[y2, x2] = n; stack.append((y2, x2))
+                if len(members) < 6:
+                    for y1, x1 in members: A[y1, x1] = BG
+    # Hand-placed heads (hair, skin face, eyes) and skin-colored hands.
+    # Hair uses each hero's own dark/light register, so no extra colors.
+    HEAD = [".hhh.",
+            "hhhhh",
+            "hsssh",
+            "sesess"[:5],
+            "sssss",
+            ".sss.",
+            ".ses.",
+            ".sss.",
+            "..s.."]
+    #        head top-left (x, y)  hair class
+    FACES = [((36, 101), H_LIGHT),     # Ace: blond
+             ((78, 101), H_DARK),      # Max: dark hair
+             ((121, 101), H_DARK)]     # Jake: dark hair
+    for ((hx, hy), hair), ((zx0, zx1), _) in zip(FACES, HEROES):
+        # hands: the outermost hero pixel of each raised arm (rows above the chest)
+        arm = np.isin(A[HERO_TOP:116, zx0:zx1], herocls)
+        cols = np.nonzero(arm.any(0))[0]
+        hands = []
+        if len(cols):
+            for cx_ in (cols.min(), cols.max()):
+                cy_ = HERO_TOP + np.nonzero(arm[:, cx_])[0].min()
+                hands.append((zx0 + cx_ - (0 if cx_ == cols.min() else 1), cy_))
+        # clear suit-colored splotches directly above and around the head
+        for y in range(HERO_TOP, hy + 9):
+            for x in range(hx - 2, hx + 7):
+                if A[y, x] in herocls:
+                    A[y, x] = BG
+        # and the wider area above the shoulders (arms start lower down)
+        for y in range(HERO_TOP, hy + 4):
+            for x in range(hx - 7, hx + 12):
+                if A[y, x] in herocls and (x, y) not in [(h[0] + i, h[1] + j) for h in hands for i in (0, 1) for j in (0, 1)]:
+                    A[y, x] = BG
+        for j, row in enumerate(HEAD):
+            for i, ch in enumerate(row):
+                if ch == "h": A[hy + j, hx + i] = hair
+                elif ch == "s": A[hy + j, hx + i] = SKIN
+                elif ch == "e": A[hy + j, hx + i] = H_DARK
+        for (ax, ay) in hands:
+            A[ay:ay + 2, ax:ax + 2] = SKIN
 
 # ---- colors per class (face gradient follows the letter height) ---------
 face_top, face_bot = (6, 84) if POSTER else (9, 98)          # Atari rows spanned by letter faces
