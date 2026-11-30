@@ -142,7 +142,7 @@ PROC StartGame
   MSET SCR + 22 * 40, 40, 84
   MSET SCR + 23 * 40, 40, 84
   ' Platform ledge (tile 80, 9 cells at cols 10-18 = px 40-75). Kept
-  ' inside the PMG-safe zone (px clamp 80, sprite ends clock 223) so the
+  ' inside the PMG-safe zone (px clamp 76, sprite ends clock 215) so the
   ' ledge's visual right edge is reachable and walk-off-able.
   MSET SCR + 18 * 40 + 10, 9, 80
 
@@ -353,11 +353,12 @@ PROC SolidSide t
 ENDPROC
 
 PROC MoveAndCollide
-  ' Horizontal: 16px wide box, cols (px+1)..(px+14), side rows +2/+28
+  ' Horizontal: probe the LEADING edge of the visible 8px sprite
+  ' (px..px+7): (px+7)/4 walking right, (px+1)/4 walking left or idle.
   px_fp = px_fp + vx
   px = px_fp / 64
   IF vx > 0
-    c = (px + 14) / 4
+    c = (px + 7) / 4
   ELSE
     c = (px + 1) / 4
   ENDIF
@@ -373,13 +374,14 @@ PROC MoveAndCollide
   IF px < 0
     px = 0 : px_fp = 0
   ENDIF
-  ' px <= 80 keeps the double-width player fully on screen (the sprite
-  ' covers px..px+7, HPOS = 48+2*px = 208 max, sprite ends clock 223,
-  ' playfield ends at clock 368) AND stays past the platform's right
-  ' fall-off point (px 75 for the cols 10-18 ledge), so the ledge can be
-  ' walked off both edges without spilling off the screen.
-  IF px > 80
-    px = 80 : px_fp = 80 * 64
+  ' px <= 76 keeps the double-width player fully on screen with margin
+  ' (the sprite covers px..px+7, HPOS = 48+2*px = 200 max, sprite ends
+  ' clock 215; the playfield ends at clock 368) AND stays past the
+  ' platform's right fall-off point (px 69 for the cols 10-18 ledge),
+  ' so the ledge can be walked off both edges without spilling off the
+  ' screen.
+  IF px > 76
+    px = 76 : px_fp = 76 * 64
   ENDIF
 
   ' Vertical: 32px tall box, feet probe one pixel below the sprite
@@ -390,19 +392,33 @@ PROC MoveAndCollide
   on_ground = 0
   IF vy >= 0
     r = (py + 32) / 8
-    ' Both-feet support: the visible PMG sprite is 8 mode-4 px wide
-    ' (px..px+7), so probe the two feet the player actually sees. The
-    ' hero drops off a ledge exactly when a visible foot crosses the
-    ' platform's visual edge (right fall at px 75, left fall at px 32
-    ' for the cols 10-18 = px 40-75 ledge).
-    c1 = (px + 1) / 4
-    EXEC TileAt c1, r
-    EXEC Solid TILE
-    IF SOLID THEN on_ground = 1
-    c1 = (px + 7) / 4
-    EXEC TileAt c1, r
-    EXEC Solid TILE
-    IF SOLID THEN on_ground = 1
+    ' Leading-foot support on the VISIBLE sprite (8 mode-4 px wide,
+    ' px..px+7): walking right the right foot (px+7) must stay on solid
+    ' ground, walking left the left foot (px+1); idle = either foot.
+    ' The hero drops off a ledge exactly when the visible foot crosses
+    ' the platform's visual edge (right fall at px 69, left fall at
+    ' px 38 for the cols 10-18 = px 40-75 ledge), so he never stands
+    ' with the sprite overhanging past the visual edge.
+    IF vx > 0
+      c1 = (px + 7) / 4
+      EXEC TileAt c1, r
+      EXEC Solid TILE
+      IF SOLID THEN on_ground = 1
+    ELIF vx < 0
+      c1 = (px + 1) / 4
+      EXEC TileAt c1, r
+      EXEC Solid TILE
+      IF SOLID THEN on_ground = 1
+    ELSE
+      c1 = (px + 1) / 4
+      EXEC TileAt c1, r
+      EXEC Solid TILE
+      IF SOLID THEN on_ground = 1
+      c1 = (px + 7) / 4
+      EXEC TileAt c1, r
+      EXEC Solid TILE
+      IF SOLID THEN on_ground = 1
+    ENDIF
     IF on_ground
       py = r * 8 - 32
       py_fp = py * 64
