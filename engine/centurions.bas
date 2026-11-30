@@ -68,9 +68,9 @@ DL    = $B700
 DLBLOB = $B740      ' title DLI/VBI blob (180 B; $B800+ is PMG space)
 
 ' --- Game constants ---
-GRAV = 64          ' downward accel (fixed point, 1/64 px per frame^2)
-JUMP_V = -360      ' initial jump velocity (~16px apex, snappy - MR-style
-                   ' crisp jump is a fixed velocity profile, high gravity)
+GRAV = 80          ' downward accel (fixed point, 1/64 px per frame^2)
+JUMP_V = -640      ' initial jump velocity (~40px apex: clears the 32px
+                   ' ledge from the floor; snappy MR-style fixed profile)
 MAX_FALL = 400
 COYOTE = 6
 TILE_SOLID_MIN = 80
@@ -141,9 +141,10 @@ PROC StartGame
   MSET SCR, 960, 0
   MSET SCR + 22 * 40, 40, 84
   MSET SCR + 23 * 40, 40, 84
-  ' Platform ledge (tile 80, 12 cells at cols 10-21) for jump-through
-  ' landing and the auto-patrol walk
-  MSET SCR + 18 * 40 + 10, 12, 80
+  ' Platform ledge (tile 80, 9 cells at cols 10-18 = px 40-75). Kept
+  ' inside the PMG-safe zone (px clamp 72, HPOS edge clock 224) so the
+  ' ledge's visual right edge is reachable and walk-off-able.
+  MSET SCR + 18 * 40 + 10, 9, 80
 
   ' Display list back to plain mode-4 rows (no DLIs)
   DPOKE ADR(dlist) + 30, ADR(dlist)
@@ -171,7 +172,9 @@ PROC StartGame
   POKE SDMCTL, 46
   POKE PMBASE, $B8
   POKE GRACTL, 3
-  POKE GPRIOR, 3
+  ' GPRIOR bit0 = 0: players over playfield. (3 = PF over P0/P1, which let
+  ' platform dots paint over the hero's visor plane P0.)
+  POKE GPRIOR, 0
   POKE SIZEP0, 1 : POKE SIZEP1, 1 : POKE SIZEP2, 1 : POKE SIZEP3, 0
   MSET $B800, 2048, 0
   POKE HPOSP0, 0 : POKE HPOSP1, 0 : POKE HPOSP2, 0 : POKE HPOSP3, 0
@@ -370,11 +373,12 @@ PROC MoveAndCollide
   IF px < 0
     px = 0 : px_fp = 0
   ENDIF
-  ' px <= 76 keeps the double-width player fully visible (HPOS = 48+2*px
-  ' = 200 max, plus 32 clocks = 232) AND stays past the platform's right
-  ' fall-off point (px 74), so the ledge can be walked off both edges.
-  IF px > 76
-    px = 76 : px_fp = 76 * 64
+  ' px <= 72 keeps the double-width player fully visible (HPOS = 48+2*px
+  ' = 192 max, plus 32 clocks = 224) AND stays past the platform's right
+  ' fall-off point (px 62 for the cols 10-18 ledge), so the ledge can be
+  ' walked off both edges without spilling off the screen.
+  IF px > 72
+    px = 72 : px_fp = 72 * 64
   ENDIF
 
   ' Vertical: 32px tall box, feet probe one pixel below the sprite
@@ -421,9 +425,20 @@ PROC PMGRender
   ' +2 bytes sink the sprite 4 scanlines into the floor/platform so the
   ' feet read as planted instead of hovering (collision still uses py).
   ro = 14 + py / 2
+  oro = 14 + old_py / 2
+  ' Flicker fix: never clear the whole plane (a 128-byte wipe caught by
+  ' the beam showed as flicker). Write the new 16-row window first, then
+  ' clear only the part of the old window the new one does not cover.
   FOR p = 0 TO 2
-    MSET $BA00 + p * $80, 128, 0
-    MOVE ADR(hd_pmg) + anim_f * 48 + p * 16, $BA00 + p * $80 + ro, 16
+    b = $BA00 + p * $80
+    MOVE ADR(hd_pmg) + anim_f * 48 + p * 16, b + ro, 16
+    IF oro <> ro
+      IF oro < ro
+        MSET b + oro, ro - oro, 0
+      ELSE
+        MSET b + ro + 16, oro - ro, 0
+      ENDIF
+    ENDIF
   NEXT p
   old_px = px : old_py = py : old_f = anim_f
 ENDPROC
