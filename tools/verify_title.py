@@ -346,9 +346,13 @@ def check_game_boot():
     # map 6 to RIGHT and 9 to LEFT. VAR_VX is the fb_var_VX address from
     # the `fb -g` label dump of this exact source.
     VAR_VX = 0x4262
-    script = [(240, 300, 14), (300, 330, 7), (330, 360, 11), (360, 390, 6), (390, 420, 9)]
+    VAR_VY = 0x4264
+    script = [(240, 300, 14, 1), (300, 330, 7, 1), (330, 360, 11, 1),
+              (360, 390, 6, 1), (390, 420, 9, 1), (420, 520, 15, 0)]
     # track min/max of vx within each phase (robust to the 2-frame loop lag)
     vx_extremes = {}
+    jump_edges = 0
+    prev_vy_neg = False
     for _ in range(14_000_000):
         if mpu.processorCycles >= next_frame:
             mem[20] = (mem[20] + 1) & 0xFF
@@ -356,15 +360,24 @@ def check_game_boot():
             frames += 1
             if game:
                 game_frames += 1
-                for lo, hi, st in script:
+                for lo, hi, st, trg in script:
                     if lo <= game_frames < hi:
                         mem[632] = st
+                        mem[644] = trg
                         lo16 = mem.ram[VAR_VX] | (mem.ram[VAR_VX + 1] << 8)
                         if lo16 >= 32768:
                             lo16 -= 65536
                         cur = vx_extremes.setdefault((lo, hi), [lo16, lo16])
                         cur[0] = min(cur[0], lo16)
                         cur[1] = max(cur[1], lo16)
+                if 420 <= game_frames < 520:
+                    vy16 = mem.ram[VAR_VY] | (mem.ram[VAR_VY + 1] << 8)
+                    if vy16 >= 32768:
+                        vy16 -= 65536
+                    vy_neg = vy16 < 0
+                    if vy_neg and not prev_vy_neg:
+                        jump_edges += 1
+                    prev_vy_neg = vy_neg
         if mpu.pc == pause_pc and game:
             game_loops += 1
         mpu.step()
@@ -380,7 +393,7 @@ def check_game_boot():
             dl = mem[560] + mem[561] * 256
             if mem[dl + 3] == 0x44:   # game room DL row 0 = plain LMS $44
                 game = True
-        if game and game_frames >= 420:
+        if game and game_frames >= 520:
             break
 
     assert game, "engine never entered the game room (StartGame not reached)"
@@ -408,13 +421,17 @@ def check_game_boot():
     # reach vx > 0; 11=left, 9=down-left must reach vx < 0
     phases = {(300, 330): (7, 1), (330, 360): (11, -1),
               (360, 390): (6, 1), (390, 420): (9, -1)}
-    assert set(vx_extremes) == {(lo, hi) for lo, hi, _ in script}, \
+    assert set(vx_extremes) == {(lo, hi) for lo, hi, _, _ in script}, \
         f"stick script did not reach all phases: {sorted(vx_extremes)}"
     for rng, (st, want_sign) in phases.items():
         lo_v, hi_v = vx_extremes[rng]
         got = hi_v if want_sign > 0 else lo_v
         assert got * want_sign > 0, \
             f"st={st} phase vx range [{lo_v},{hi_v}], want sign {want_sign:+d}"
+    # holding fire for 100 frames must produce exactly ONE jump
+    # (edge-triggered, no bunny-hop)
+    assert jump_edges == 1, \
+        f"hold-fire produced {jump_edges} jumps, want exactly 1"
     print(f"[PASS] game boot: PMG hero live, loop at "
           f"{game_loops}/{game_frames} frames, stick mapping OK "
           f"(vx ranges { {k: tuple(v) for k, v in vx_extremes.items()} })")

@@ -101,7 +101,7 @@ px = 56 : px_fp = px * 64
 vx = 0 : vy = 0
 on_ground = 0 : coyote_t = 0 : anim_t = 0 : anim_f = 0 : facing = 1
 old_px = px : old_py = py : old_f = -1
-hero_id = 0 : prev_sel = 0
+hero_id = 0 : prev_sel = 0 : prev_trg = 1
 sfx_t = 0
 last_rt = 0 : mus_accum = 0 : mus_step = 0 : mus_idx = 0
 song_id = 1 : mus_rate = MUS_RATE
@@ -185,7 +185,7 @@ PROC StartGame
   px_fp = px * 64 : py_fp = py * 64
   vx = 0 : vy = 0
   on_ground = 0 : coyote_t = 0 : anim_t = 0 : anim_f = 0
-  facing = 1
+  facing = 1 : prev_trg = 1
   old_px = px : old_py = py : old_f = -1
   sfx_t = 0
 ENDPROC
@@ -369,10 +369,10 @@ PROC MoveAndCollide
   IF px < 0
     px = 0 : px_fp = 0
   ENDIF
-  ' px <= 80 keeps the double-width player comfortably on screen:
-  ' HPOS = 48+2*px = 208 max, plus 32 clocks = 240 <= 255 (8-bit HPOS)
-  IF px > 80
-    px = 80 : px_fp = 80 * 64
+  ' px <= 72 keeps the double-width player clearly on screen:
+  ' HPOS = 48+2*px = 192 max, plus 32 clocks = 224 <= 255 (8-bit HPOS)
+  IF px > 72
+    px = 72 : px_fp = 72 * 64
   ENDIF
 
   ' Vertical: 32px tall box, feet probe one pixel below the sprite
@@ -457,6 +457,9 @@ DO
     facing = 1
   ELSE
     vx = vx - (vx / 4)
+    ' friction never reaches 0 for |vx| < 4 (vx/4 == 0), which left the
+    ' walk anim running and a permanent slight drift; snap to full stop
+    IF vx > -8 AND vx < 8 THEN vx = 0
   ENDIF
   IF vx < -vmax THEN vx = -vmax
   IF vx > vmax THEN vx = vmax
@@ -467,11 +470,13 @@ DO
   ELSE
     DEC coyote_t
   ENDIF
-  IF trg = 0 AND coyote_t > 0 AND vy = 0
+  ' edge-triggered: holding fire must not bunny-hop on landing
+  IF trg = 0 AND prev_trg = 1 AND coyote_t > 0 AND vy = 0
     vy = JUMP_V
     coyote_t = 0
     EXEC SfxJump
   ENDIF
+  prev_trg = trg
 
   EXEC MoveAndCollide
 
