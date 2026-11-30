@@ -50,8 +50,8 @@ W, H = 160 * SX, 192 * SY       # 640 x 384 working canvas, square units
 VP = (W // 2, 250) if POSTER else (W // 2, 290)              # vanishing point = globe center
 
 (BG, FACE, SIDE, RAY_R, RAY_B, SUB, SUB_INK, RIM, GLOBE_D, GLOBE_L, FIG, GLINT,
- H_DARK, H_MID, H_LIGHT, SKIN) = range(16)
-NCLS = 16
+ H_DARK, H_MID, H_LIGHT, SKIN, HAIRC) = range(17)
+NCLS = 17
 cls = np.zeros((H, W), np.uint8)
 
 
@@ -92,7 +92,7 @@ def arch_place(mask, cx, top_mid, top_end, bot_mid, bot_end, width):
 # Main logo
 if POSTER:   # flatter arch, as in the poster
     logo = arch_place(text_mask("CENTURIONS", 200, track=6), W / 2,
-                      top_mid=12, top_end=30, bot_mid=112, bot_end=168, width=600)
+                      top_mid=8, top_end=22, bot_mid=86, bot_end=128, width=600)   # compact: room for the heroes
 else:
     logo = arch_place(text_mask("CENTURIONS", 200, track=6), W / 2,
                       top_mid=18, top_end=34, bot_mid=118, bot_end=196, width=600)
@@ -128,17 +128,18 @@ cls[rayzone & (sector % 2 == 1)] = RAY_B
 cls[side] = SIDE
 cls[logo] = FACE
 
+SUB_DY = -36 if POSTER else 0     # poster: compact banner, subtitle higher
 # Subtitle: POWER XTREME, gently arched, yellow with a dark outline
 sub = arch_place(text_mask("POWER", 80, track=8), W / 2 - 100,
-                 top_mid=148, top_end=150, bot_mid=180, bot_end=182, width=168)
+                 top_mid=148 + SUB_DY, top_end=150 + SUB_DY, bot_mid=180 + SUB_DY, bot_end=182 + SUB_DY, width=168)
 _x = Image.new("L", (W, H), 0)
 _d = ImageDraw.Draw(_x)
 _xc = W / 2 + 6
-_d.line([(_xc - 20, 140), (_xc + 20, 188)], fill=255, width=14)   # big X, drawn as two strokes
-_d.line([(_xc + 20, 140), (_xc - 20, 188)], fill=255, width=14)
+_d.line([(_xc - 20, 140 + SUB_DY), (_xc + 20, 188 + SUB_DY)], fill=255, width=14)   # big X, drawn as two strokes
+_d.line([(_xc + 20, 140 + SUB_DY), (_xc - 20, 188 + SUB_DY)], fill=255, width=14)
 sub |= np.asarray(_x) > 127
 sub |= arch_place(text_mask("TREME", 80, track=8), W / 2 + 112,
-                 top_mid=148, top_end=150, bot_mid=180, bot_end=182, width=168)
+                 top_mid=148 + SUB_DY, top_end=150 + SUB_DY, bot_mid=180 + SUB_DY, bot_end=182 + SUB_DY, width=168)
 ink = np.zeros_like(sub)
 for dy in range(-2, 3):
     for dx in range(-4, 5):
@@ -168,54 +169,19 @@ if not POSTER:
         cls[cy + gy - 2:cy + gy + 2, cx + gx - 4:cx + gx + 4] = GLINT
 
 
-# ---- heroes (poster scene): drawn natively, one symmetric figure ---------
-# Each hero is the same mirrored figure (so arms, hands and legs are
-# symmetric by construction) recolored with his own 3-tone palette.
-# Hero column zones: color registers are reloaded as the beam crosses them.
-HEROES = [((0, 55), [(6, 10, 44), (70, 120, 235), (235, 240, 255)]),      # Ace: navy / blue / white
-          ((55, 105), [(16, 40, 16), (70, 170, 40), (190, 250, 80)]),    # Max: dark / green / lime
-          ((105, 160), [(40, 36, 30), (150, 120, 60), (250, 200, 60)])]  # Jake: dark / bronze / gold
-HAIR = {0: H_LIGHT, 1: H_DARK, 2: H_DARK}     # Ace blond (light), Max/Jake dark
-HERO_TOP = 99
-if POSTER:
-    for hi, cxa in enumerate((30, 80, 130)):            # hero centers (Atari px)
-        cx, top = cxa * SX, HERO_TOP * SY + 4
-        im = Image.new("L", (W, H), 0)                  # one class per gray level
-        d = ImageDraw.Draw(im)
-        MID, LIGHT, SKN, DRK, HR = 1, 2, 3, 4, 5
-
-        def sym(fn):                                    # draw a part and its mirror
-            fn(1); fn(-1)
-        # legs (spread), boots
-        sym(lambda m: d.line([(cx + m * 10, top + 104), (cx + m * 30, top + 142), (cx + m * 42, top + 168)], fill=MID, width=24, joint="curve"))
-        sym(lambda m: d.polygon([(cx + m * 32, top + 160), (cx + m * 52, top + 164), (cx + m * 54, top + 178), (cx + m * 30, top + 178)], fill=DRK))
-        sym(lambda m: d.ellipse([cx + m * 30 - 9, top + 132, cx + m * 30 + 9, top + 148], fill=LIGHT))   # knee pads
-        sym(lambda m: d.line([(cx + m * 14, top + 108), (cx + m * 28, top + 132)], fill=LIGHT, width=6))  # thigh stripe
-        # arms raised in a V, gloved fists
-        sym(lambda m: d.line([(cx + m * 26, top + 46), (cx + m * 56, top + 26), (cx + m * 76, top + 6)], fill=MID, width=18, joint="curve"))
-        sym(lambda m: d.ellipse([cx + m * 78 - 8, top - 4, cx + m * 78 + 8, top + 12], fill=SKN))
-        # torso, chest plate, belt, shoulder pads
-        d.polygon([(cx - 32, top + 40), (cx + 32, top + 40), (cx + 20, top + 104), (cx - 20, top + 104)], fill=MID)
-        d.polygon([(cx - 16, top + 46), (cx + 16, top + 46), (cx + 10, top + 82), (cx - 10, top + 82)], fill=LIGHT)
-        d.rectangle([cx - 20, top + 94, cx + 20, top + 102], fill=DRK)
-        d.rectangle([cx - 5, top + 94, cx + 5, top + 102], fill=LIGHT)                                  # buckle
-        sym(lambda m: d.line([(cx + m * 60, top + 22), (cx + m * 72, top + 10)], fill=LIGHT, width=6))    # forearm band
-        sym(lambda m: d.ellipse([cx + m * 28 - 11, top + 36, cx + m * 28 + 11, top + 54], fill=LIGHT))
-        # neck, head, hair, eyes
-        d.rectangle([cx - 5, top + 30, cx + 5, top + 40], fill=SKN)
-        d.ellipse([cx - 12, top + 2, cx + 12, top + 34], fill=SKN)
-        d.chord([cx - 12, top + 1, cx + 12, top + 22], 180, 360, fill=HR)
-        sym(lambda m: d.rectangle([cx + m * 11 - 2, top + 8, cx + m * 11 + 2, top + 14], fill=HR))
-        sym(lambda m: d.rectangle([cx + m * 6 - 2, top + 18, cx + m * 6 + 2, top + 21], fill=DRK))
-        part = np.asarray(im)
-        body = part > 0
-        ring = np.zeros_like(body)                      # 1-pixel dark outline
-        for dy in (-2, 0, 2):
-            for dx in (-4, 0, 4):
-                ring |= np.roll(np.roll(body, dy, 0), dx, 1)
-        cls[ring & ~body] = H_DARK
-        for v, c in ((MID, H_MID), (LIGHT, H_LIGHT), (SKN, SKIN), (DRK, H_DARK), (HR, HAIR[hi])):
-            cls[part == v] = c
+# ---- heroes (poster scene): traced from the hero cel art -----------------
+# docs/reference/heroes_reference.png (clean outlines, flat colors). The
+# heroes are cut out from the brown background, shrunk to Atari pixels, and
+# each re-colored with his own palette: dark (outlines, holes, dark hair),
+# main suit color, second suit color, and skin. Order as in the art:
+# Jake (left), Max (center), Ace (right). Color registers are reloaded as
+# the beam crosses each hero's column.
+HEROES = [((0, 58), [(8, 8, 8), (240, 128, 5), (5, 60, 70)]),       # Jake: black / orange / teal
+          ((58, 102), [(8, 8, 8), (90, 160, 5), (60, 80, 95)]),     # Max: black / green / slate
+          ((102, 160), [(8, 8, 8), (30, 80, 190), (190, 185, 215)])]  # Ace: black / blue / lavender
+HERO_TOP = 80
+HAIRCOL = [(80, 50, 25), (14, 10, 10), (235, 200, 90)]   # Jake brown, Max black, Ace blond
+HEROREF = sys.argv[5] if len(sys.argv) > 5 else "docs/reference/heroes_reference.png"
 
 # ---- reduce to Atari pixels: majority class per 4x2 block ----------------
 A = np.zeros((192, 160), np.uint8)
@@ -232,8 +198,74 @@ for y in range(192):
                 counts[BG] = 0          # crisp figure edges
             A[y, x] = counts.argmax()
 
+if POSTER:
+    from scipy import ndimage as nd
+    src = np.asarray(Image.open(HEROREF).convert('RGB')).astype(int)[:742, 14:1065]
+    r_, g_, b_ = src[..., 0], src[..., 1], src[..., 2]
+    mx = src.max(2)
+    # background: dull olive/brown, never bright, never blue- or green-dominant
+    bgl = (b_ < 0.5 * np.maximum(r_, g_)) & (g_ < 1.25 * r_) & (mx > 28) & (mx < 115)
+    # seal small gaps in the black outlines so the background can't leak
+    # into dark-brown hair (Jake's hair is nearly the background's brown)
+    bgl &= ~nd.binary_dilation(mx < 22, iterations=2)
+    lab, n = nd.label(bgl)
+    border = set(np.unique(np.r_[lab[0], lab[-1], lab[:, 0], lab[:, -1]])) - {0}
+    sizes = nd.sum(np.ones_like(lab), lab, range(1, n + 1))
+    meanmx = nd.mean(mx, lab, range(1, n + 1))
+    keep = np.zeros(n + 1, bool)
+    for i in range(1, n + 1):
+        # enclosed pockets count as background only if olive-bright (not hair)
+        keep[i] = (i in border) or (sizes[i - 1] > 400 and meanmx[i - 1] > 55)
+    hero = nd.binary_opening(~keep[lab], iterations=2)
+    lab2, n2 = nd.label(hero)
+    s2 = nd.sum(hero, lab2, range(1, n2 + 1))
+    hero = nd.binary_fill_holes(np.isin(lab2, np.nonzero(s2 > 1500)[0] + 1))
+    # per-pixel class at full resolution
+    skin = (r_ > 170) & (g_ > 110) & (g_ < 210) & (b_ > 70) & (b_ < 190) & (r_ - b_ > 45)
+    blond = (r_ > 150) & (g_ > 95) & (b_ < 70) & (r_ - g_ < 80) & (np.arange(src.shape[0])[:, None] < 150)
+    dark = mx < 48
+    refcols = {0: [(240, 128, 5), (5, 55, 64)], 1: [(90, 158, 5), (55, 76, 90)], 2: [(20, 70, 160), (180, 175, 200)]}
+    CUTS = [(0, 324), (324, 666), (666, src.shape[1])]       # source columns per hero
+    ys, xs = np.nonzero(hero)
+    top, bot = ys.min(), ys.max()
+    rows = 192 - HERO_TOP
+    sc = rows / (bot - top + 1)                               # Atari rows per source pixel
+    CENTERS = (30, 80, 130)
+    for hi, ((c0, c1), cxa) in enumerate(zip(CUTS, CENTERS)):
+        m = hero.copy(); m[:, :c0] = False; m[:, c1:] = False
+        hx = np.nonzero(m.any(0))[0]
+        main_c, sec_c = (np.array(v) for v in refcols[hi])
+        dm = ((src - main_c) ** 2).sum(2); ds = ((src - sec_c) ** 2).sum(2)
+        k = np.where(dark, H_DARK, np.where(skin, SKIN, np.where(dm <= ds, H_MID, H_LIGHT)))
+        # hair: the head's top, not skin; brown (Jake), black (Max), blond (Ace)
+        hy = np.nonzero(m.any(1))[0]
+        headzone = np.zeros_like(m); headzone[hy.min():hy.min() + int(0.075 * (hy.max() - hy.min())), :] = True
+        hairpix = m & headzone & ~skin & (((r_ > g_) & (g_ >= b_) & (mx < 140)) | blond | dark)
+        k[hairpix] = HAIRC
+        k[~m] = BG
+        wpx = int(round((hx.max() - hx.min() + 1) * sc / 2))   # mode-4 pixels are 2x wide
+        x0 = cxa - wpx // 2
+        for ay in range(rows):
+            sy0 = int(top + ay / sc); sy1 = max(sy0 + 1, int(top + (ay + 1) / sc))
+            for ax in range(wpx):
+                sx0 = int(hx.min() + ax * 2 / sc); sx1 = max(sx0 + 1, int(hx.min() + (ax + 1) * 2 / sc))
+                blk = k[sy0:sy1, sx0:sx1].ravel()
+                cnt = np.bincount(blk, minlength=NCLS).astype(float)
+                if cnt[BG] > 0.5 * len(blk):
+                    continue
+                cnt[BG] = 0
+                cnt[H_DARK] *= 1.4                             # keep holes and seams visible
+                cnt[SKIN] *= 1.25                              # small faces and fists survive
+                A[HERO_TOP + ay, x0 + ax] = cnt.argmax()
+    # crisp silhouette: 1-pixel dark outline against the background
+    isH = np.isin(A, (H_DARK, H_MID, H_LIGHT, SKIN, HAIRC)); isH[:HERO_TOP] = False
+    ring = np.zeros_like(isH)
+    for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        ring |= np.roll(np.roll(isH, dy, 0), dx, 1)
+    A[ring & ~isH & (np.arange(192)[:, None] >= HERO_TOP)] = H_DARK
+
 # ---- colors per class (face gradient follows the letter height) ---------
-face_top, face_bot = (6, 84) if POSTER else (9, 98)          # Atari rows spanned by letter faces
+face_top, face_bot = (4, 64) if POSTER else (9, 98)          # Atari rows spanned by letter faces
 grad = [(255, 236, 80), (255, 196, 40), (250, 140, 24), (240, 84, 20), (214, 40, 24)]
 
 
@@ -261,6 +293,10 @@ for y in range(192):
     if POSTER and y >= HERO_TOP:
         for cx in range(0, 160, 4):
             cell = row[cx:cx + 4].copy()
+            cell[cell == HAIRC] = HAIRC
+            lightlike = (cell == H_LIGHT) | (cell == HAIRC)
+            if lightlike.any() and (cell == SKIN).any() and False:
+                pass
             if (cell == H_LIGHT).any() and (cell == SKIN).any():
                 keep = H_LIGHT if (cell == H_LIGHT).sum() > (cell == SKIN).sum() else SKIN
                 drop = SKIN if keep == H_LIGHT else H_LIGHT
@@ -269,10 +305,10 @@ for y in range(192):
             for k in range(4):
                 x, c = cx + k, cell[k]
                 col = colors.get(c, colors[BG])
-                if c in (H_DARK, H_MID, H_LIGHT):
-                    for (x0, x1), p3 in HEROES:
+                if c in (H_DARK, H_MID, H_LIGHT, HAIRC):
+                    for zi, ((x0, x1), p3) in enumerate(HEROES):
                         if x0 <= x < x1:
-                            col = snap(p3[c - H_DARK])
+                            col = snap(HAIRCOL[zi]) if c == HAIRC else snap(p3[c - H_DARK])
                 img[y, x] = col
         continue
     used = [c for c in np.unique(row) if c != BG]
@@ -303,7 +339,7 @@ for y in range(192):
 print(f"cells/pixels forced to a fallback color: {violations}")
 pre = Image.fromarray(img.astype(np.uint8)).resize((640, 384), Image.NEAREST)
 if REF:
-    ref = Image.open(REF).convert("RGBA")
+    ref = Image.open(HEROREF if POSTER else REF).convert("RGBA")
     bgc = tuple(int(v) for v in base[BG]) + (255,)
     o = Image.new("RGBA", ref.size, bgc)
     o.alpha_composite(ref)

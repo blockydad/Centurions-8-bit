@@ -101,16 +101,19 @@ out) is available at runtime for decompressed assets and buffers.
   subtitle, globe, figure) is drawn at Atari resolution and given a
   deliberately chosen color.
 - **Decided (Josh): the three-hero poster.** Current preview:
-  `previews/title_redraw_poster_v5.png`: "CENTURIONS" in simple 3D (short
+  `previews/title_redraw_poster_v6.png`: "CENTURIONS" in simple 3D (short
   straight extrusion, no zoom toward a vanishing point), no rays,
   "POWER XTREME" on plain blue (Josh, v3). Heroes traced from the poster and
   re-colored with a 3-tone palette per hero, color registers reloaded per
   hero column; Max's arm haze removed in v2). v4: "POWER XTREME" flat and
-  raised clear of the heads. v5: tracing the heroes from the poster is
-  abandoned (too blurry for faces/hands); the heroes are drawn natively as
-  one mirrored figure (symmetric arms, fists, legs), each in his own palette. The globe redraw
+  raised clear of the heads. v6 (current): heroes traced from
+  the hero cel art Josh supplied (`docs/reference/heroes_reference.png`:
+  Jake left, Max center, Ace right, running), brown background removed,
+  each in his own palette (black / main / second suit color / skin) plus
+  per-hero hair color (Jake brown, Max black, Ace blond) on the hair rows.
+  The banner is slightly more compact to give the heroes ~110 rows. The globe redraw
   (`title_redraw_v1.png`) is kept for reference.
-- Final-art pass still to do: per-hero costume detail (the show's armor), poses.
+- Final-art pass still to do: faces (eyes/brows), small cleanup of suit noise.
 - Hardware model: ANTIC mode 4 characters, 160×192, background + 4 colors
   per scanline (each 4-pixel cell uses PF2 or PF3), colors rewritten every
   scanline so the letter faces get a yellow→orange→red gradient.
