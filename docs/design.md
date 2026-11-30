@@ -89,17 +89,20 @@ out) is available at runtime for decompressed assets and buffers.
   emulator *before* Josh tests in Altirra. Josh judges look and feel.
 - Small deliverables, one at a time. See `CLAUDE.md` for working rules.
 
-## Title screen method (Proposed, preview v2 in `previews/`)
+## Title screen method (Proposed, preview `previews/title_redraw_v1.png`)
 
-- ANTIC mode E bitmap, 160×192, 4 colors per scanline; colors rewritten every
-  scanline for the logo gradient.
-- The logo's underside and the rays between the subtitle and the heroes'
-  heads are cropped to plain background (Josh's v1 feedback).
-- "POWER XTREME" is hand-drawn pixel text (auto-conversion garbled it).
-- Each hero column gets its own palette via mid-scanline color-register
-  rewrites, plus hardware players for extra detail colors.
-- Final art will be hand-cleaned; `tools/title/title_preview.py` only
-  produces the starting point.
+- Art direction now under consideration: the globe logo
+  (`docs/reference/title_reference_globe.png`) — gradient "CENTURIONS",
+  3D sides, rays, "POWER XTREME", glowing figure in a globe. The three-hero
+  poster (`title_reference.png`) is the alternative.
+- Automatic conversion of either picture garbles at 160 px wide (previews
+  v1–v3, `title_globe_v1.png`). So the title is **redrawn natively**
+  (`tools/title/title_redraw.py`): each element (letter face, 3D side, ray,
+  subtitle, globe, figure) is drawn at Atari resolution and given a
+  deliberately chosen color.
+- Hardware model: ANTIC mode 4 characters, 160×192, background + 4 colors
+  per scanline (each 4-pixel cell uses PF2 or PF3), colors rewritten every
+  scanline so the letter faces get a yellow→orange→red gradient.
 
 ## Characters
 
