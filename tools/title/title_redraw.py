@@ -104,6 +104,12 @@ for t in np.linspace(0.02, 0.16, 14):
     sy = (ys + (VP[1] - ys) * t).astype(int)
     sx = (xs + (VP[0] - xs) * t).astype(int)
     side[sy, sx] = True
+if POSTER:
+    # Simple 3D (Josh): no zoom toward a vanishing point; a short, straight
+    # block extrusion down and to the right.
+    side = np.zeros_like(logo)
+    for k in range(1, 9):
+        side |= np.roll(np.roll(logo, k, 0), k, 1)
 side &= ~logo
 
 # Rays: alternating red/blue wedges fanning up from the globe, behind the logo
@@ -114,6 +120,8 @@ rayzone = (ang > 18) & (ang < 162) & (rad < 215) & (rad > 70)
 if POSTER:
     rayzone = (ang > 14) & (ang < 166) & (rad < 196) & (rad > 40) & (yy < 204)
 sector = ((ang - 18) / 9.0).astype(int)                   # 16 wedges
+if POSTER:
+    rayzone[:] = False          # no rays: subtitle sits in plain blue space
 cls[rayzone & (sector % 2 == 0)] = RAY_R
 cls[rayzone & (sector % 2 == 1)] = RAY_B
 
