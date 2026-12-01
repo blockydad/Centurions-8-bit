@@ -619,4 +619,6 @@ third time, escalating per encounter) is retired.
    (Decided, Josh)**, still measured from the peak: a full jump from
    room 1's middle walkway to the floor (93) now kills; stepping off its
    lift at the top onto the low walkway (88) just survives.
+   **Josh signed off v14–v16: doors and room transfer, grace squat, fall
+   damage at 90.**
 6. Then the missions, one at a time.
