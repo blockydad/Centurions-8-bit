@@ -621,4 +621,32 @@ third time, escalating per encounter) is retired.
    lift at the top onto the low walkway (88) just survives.
    **Josh signed off v14–v16: doors and room transfer, grace squat, fall
    damage at 90.**
-6. Then the missions, one at a time.
+6. Three heroes and switching. v17 (`dist/citadel_room_test_v17.car`,
+   70 tests):
+   - **Space bar switches** Jake -> Ace -> Max -> Jake. The next hero takes
+     over where he waits; the one in control waits where he stands. Only
+     standing on solid ground (not on a lift, not squatting, not with his
+     drawing over a lift's shaft). Play pauses 2 frames while the waiting
+     two are redrawn.
+   - **The hero in control is a full-color sprite** (Jake orange/grey,
+     Ace blue-lavender/white, Max green/black; Ace and Max reuse Jake's
+     body for now, their own art later). **The two waiting heroes are
+     drawn into the room** in its own cool tones (steel blue and ice), each
+     hero's tones arranged differently so they can be told apart: the
+     hardware has only Jake's 3 sprites plus the lift's. They are not
+     obstacles (the one in control walks through them).
+   - **All three travel together (Josh):** when the hero in control goes
+     through a door, the other two follow him, single file; they arrive
+     lined up by the door (leader first). Josh's two versions of the
+     trigger: the hero in control "summons" them on reaching the door, or
+     they "come running" once the room's challenge is solved. v17 does the
+     simple form (they always follow through the door); once rooms have
+     challenges, a door opens only when the room is solved.
+   - **Open (Josh, for later): are waiting heroes safe?** (1) safe while
+     waiting, with challenges built so that doesn't feel convenient, or
+     (2) not safe, with switching in time part of the challenge. In v17
+     nothing can reach them yet: the only hazard is the lift, and a hero
+     can't be left waiting under one.
+   - Test room: the tunnel moved 3 cells left so three heroes fit by the
+     door.
+7. Then the missions, one at a time.

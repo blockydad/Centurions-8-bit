@@ -48,8 +48,8 @@ ROOMS = [
              "#......................................#",  # 15
              "#...............=========..............#",  # 16  slab B (top y = 128), walk under
              "#......................................#",  # 17
-             "#..............................xxxxxx..#",  # 18  low tunnel roof (y 144..159):
-             "#....=========.................xxxxxx...",  # 19  16 px clearance - duck through;
+             "#...........................xxxxxx.....#",  # 18  low tunnel roof (x 112..135, y 144..159):
+             "#....=========..............xxxxxx......",  # 19  16 px clearance - duck through;
              "#....#########..........................",  # 20  door to room 1 (rows 19-21)
              "#....#########..........................",  # 21  step A (top y = 152)
              "#======================================#",  # 22  floor (top y = 176)
@@ -94,6 +94,32 @@ ROOMS = [
 START_ROOM = 0
 START_SPAWN = (100, 156)      # sprite left edge x, top y: on the floor, clear air above
 
+# The three heroes (Dominion Descent): Jake starts in control at START_SPAWN;
+# the other two wait on the floor of the first room. Order = switching order
+# (space bar: Jake -> Ace -> Max -> Jake).
+HEROES = [("Jake", START_SPAWN), ("Ace", (60, 156)), ("Max", (84, 156))]
+
+# All three always travel together (Josh): the hero in control goes through
+# a door and the other two follow him, single file. Arriving in the next
+# room, the leader stands first in line, the other two behind him by the door
+# (px of: leader, next hero, last hero), all on the floor.
+ARRIVE = {"left": (18, 9, 0), "right": (135, 144, 153)}
+ARRIVE_Y = 176 - 20
+
+
+def standing_spot_ok(room, x, y=ARRIVE_Y):
+    """A hero can wait at (x, y): clear air for his box, solid floor under
+    his feet, and his drawn cells (3 columns) clear of the lift's shaft."""
+    m = room["map"]
+    cols = {(x + 1) >> 2, (x + 6) >> 2}
+    rows = range(y >> 3, (y + 19) // 8 + 1)
+    clear = all(m[r][c] == "." for r in rows for c in cols)
+    floor = all(m[(y + 20) >> 3][c] in SOLID_CELLS for c in cols)
+    ev = room["elevator"]
+    cl = x & 0xFC
+    away = cl > ev["x"] + EV_W - 1 or cl + 11 < ev["x"]
+    return clear and floor and away and 0 <= x <= 153
+
 SOLID_CELLS = "#=x"
 CEILING_ONLY = "x"
 EV_W = 16
@@ -131,6 +157,13 @@ for _i, _room in enumerate(ROOMS):
             assert _other["exits"].get(_back) == _i, (_room["name"], _side)
             assert door_rows(_other, _back) == _open, ("doors don't line up", _room["name"])
             assert max(_open) == FLOOR_ROW - 1 and len(_open) >= 3, _room["name"]
+
+for _name, (_x, _y) in HEROES:
+    assert standing_spot_ok(ROOMS[START_ROOM], _x, _y), _name
+for _i, _room in enumerate(ROOMS):
+    for _side in _room["exits"]:
+        for _x in ARRIVE[_side]:
+            assert standing_spot_ok(_room, _x), (_room["name"], _side, _x)
 
 # the first room, under its old names (tests and tools written for one room)
 TEST_ROOM = ROOMS[0]["map"]

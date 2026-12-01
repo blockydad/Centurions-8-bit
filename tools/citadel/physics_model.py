@@ -31,6 +31,9 @@ DEAD_FRAMES = 90
 FALL_MAX = 90            # a fall longer than this kills (Josh, after v15)
 
 UP, DOWN, LEFT, RIGHT = 1, 2, 4, 8      # stick bits as pushed (active high)
+KEY = 16                                # the space bar (switch heroes)
+ARRIVE = {"left": (18, 9, 0), "right": (135, 144, 153)}   # = rooms.ARRIVE
+ARRIVE_Y = 156
 
 
 @dataclass
@@ -61,11 +64,23 @@ class S:
     ent_x: int = 0       # where Jake came into the room: he respawns here
     ent_y: int = 0
     ftop: int = 0        # highest point (smallest py) since last on the ground
+    act: int = 0         # hero in control: 0 Jake, 1 Ace, 2 Max
+    swreq: int = 0       # space bar pressed this frame
+    hx0: int = 0         # where each hero waits
+    hx1: int = 0
+    hx2: int = 0
+    hy0: int = 0
+    hy1: int = 0
+    hy2: int = 0
+    hface0: int = 0
+    hface1: int = 0
+    hface2: int = 0
 
 
 DOOR_RIGHT = 154         # px at or past this (and below 240) = through the right door
 DOOR_LEFT = 240          # px wrapped to here or past = through the left door
-XFER_FRAMES = 4
+XFER_FRAMES = 6          # 4 frames drawing the room, 2 drawing the waiting heroes
+SWITCH_FRAMES = 2        # switching heroes: 2 frames redrawing the waiting two
 
 
 class Room:
@@ -87,12 +102,25 @@ class Room:
         i = row * 40 + col
         return self.flat[i] if i < len(self.flat) else 1
 
-    def start(self, x, y):
-        """State right after boot: Jake at (x, y) in this room, its lift
-        waiting at the bottom."""
+    def start(self, x, y, heroes=None):
+        """State right after boot: the hero in control at (x, y) in this
+        room, its lift waiting at the bottom; heroes = [(x, y)] * 3 where
+        the three start (default: all at (x, y))."""
         s = S(px=x, py=y, room=self.index, ftop=y)
+        for k, (hx, hy) in enumerate(heroes or [(x, y)] * 3):
+            _set_hero(s, k, hx, hy, 0)
         _set_room(self, s)
         return s
+
+
+def _hero(s, k):
+    return getattr(s, f"hx{k}"), getattr(s, f"hy{k}"), getattr(s, f"hface{k}")
+
+
+def _set_hero(s, k, x, y, face):
+    setattr(s, f"hx{k}", x)
+    setattr(s, f"hy{k}", y)
+    setattr(s, f"hface{k}", face)
 
 
 class World:
@@ -275,6 +303,7 @@ def step(where, s, stick):
     room = world.rooms[s.room]
     s = replace(s)
     _read_input(s, stick)
+    s.swreq = 1 if stick & KEY else 0
     if s.xfer:
         s.xfer -= 1
         return s
@@ -282,9 +311,29 @@ def step(where, s, stick):
     if s.dead:
         _death_step(room, s)
         return s
+    _switch(room, s)
+    if s.xfer:
+        return s                                 # switched: paused while redrawing
     s = _physics(room, s, ev_dy)
     _squash(world.rooms[s.room], s, ev_dy)
     return s
+
+
+def _switch(room, s):
+    """Switch: space -> the next hero takes over where he waits."""
+    if not s.swreq or not s.grounded or s.on_ev or s.ducking:
+        return
+    ev = room.ev
+    cl = s.px & 0xFC
+    if not (ev["x"] + EV_W - 1 < cl or ((cl + 11) & 0xFF) < ev["x"]):
+        return                                   # his drawing would meet the shaft
+    _set_hero(s, s.act, s.px, s.py, s.facing)
+    s.act = (s.act + 1) % 3
+    s.px, s.py, s.facing = _hero(s, s.act)
+    s.ent_x, s.ent_y, s.ftop = s.px, s.py, s.py
+    s.px_f = s.py_f = s.vx = s.vy = s.jbuf = 0
+    s.coyote = COYOTE_FR
+    s.xfer = SWITCH_FRAMES
 
 
 def _read_input(s, stick):
@@ -377,7 +426,11 @@ def _physics(room, s, ev_dy):
         side = "left" if s.px >= DOOR_LEFT else "right"
         if side in room.exits:
             s.room = room.exits[side]
-            s.px = (s.px + DOOR_RIGHT) & 0xFF if side == "left" else (s.px - DOOR_RIGHT) & 0xFF
+            # all three come through, single file (Josh)
+            spots = ARRIVE["right" if side == "left" else "left"]
+            s.px, s.px_f = spots[0], 0
+            _set_hero(s, (s.act + 1) % 3, spots[1], ARRIVE_Y, s.facing)
+            _set_hero(s, (s.act + 2) % 3, spots[2], ARRIVE_Y, s.facing)
             _set_room(room.world.rooms[s.room], s)
             s.xfer = XFER_FRAMES
             return s

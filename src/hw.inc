@@ -20,6 +20,7 @@ COLOR2   = $02C6
 COLOR3   = $02C7
 COLOR4   = $02C8
 CHBAS    = $02F4    ; character set page shadow
+CH       = $02FC    ; last key pressed (keyboard code; $FF = none)
 
 ; --- GTIA ---
 HPOSP0   = $D000

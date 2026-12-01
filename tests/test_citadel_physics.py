@@ -4,10 +4,12 @@ Run:  python3 -m unittest discover -s tests -v      (after tools/build.sh)
 
 Room landmarks (tools/citadel/rooms.py):
   spawn x=100 on the floor, clear air above
-  floor top y=176 -> standing py=156; walls: x 0..3 and 156..159
+  floor top y=176 -> standing py=156; walls: x 0..3 and 156..159 (door
+  in the right wall at rows 19-21, to room 1)
+  Ace waits at x=60, Max at x=84 (space bar switches)
   step A: x 20..55, top y=152 (standing py=132), rises from the floor
   slab B: x 64..99, top y=128, bottom y=135; slab C: x 108..147, top y=104
-  low tunnel: roof x 124..147, y 144..159 (16 px over the floor: duck)
+  low tunnel: roof x 112..135, y 144..159 (16 px over the floor: duck)
   ledge D: x 20..55, top y=72 (standing py=52): only by the lift
   lift: x 4..19, top line between y=176 and y=72, 1 px/frame, waits 60
 Jake's box: x = px+1 .. px+6, y = py .. py+19 (py+8 .. py+19 ducked).
@@ -62,6 +64,17 @@ class RoomBase(unittest.TestCase):
         self.a.run(20)
         self.assertEqual(self.s()["y"], STEP_Y)
 
+    def to_room_1(self):
+        """Duck through the tunnel and out of the right door into room 1."""
+        while self.s()["x"] < 134 and self.a.peek("room") == 0:
+            self.a.run(1, right=True, down=True)
+        for _ in range(80):
+            if self.a.peek("room") == 1 and self.a.peek("xfer") == 0:
+                self.a.run(20)
+                return
+            self.a.run(1, right=True)
+        self.fail("never reached room 1")
+
     def jump_track(self, hold, frames=70, **dirs):
         """Push the stick up (jump), hold it 'hold' frames, record y per frame."""
         ys = []
@@ -101,6 +114,8 @@ class Citadel(RoomBase):
         self.assertEqual(self.s()["vx"], 0)
 
     def test_left_and_right_are_mirror_images(self):
+        self.walk_to(64)                          # room to run both ways
+        self.a.run(20)
         r = []
         for _ in range(12):
             self.a.run(1, right=True)
@@ -113,7 +128,7 @@ class Citadel(RoomBase):
         self.assertEqual(r, l_)
 
     def test_right_wall_above_the_door_stops_flush(self):
-        while self.s()["x"] < 146:               # shuffle through the tunnel
+        while self.s()["x"] < 138:               # shuffle through the tunnel
             self.a.run(1, right=True, down=True)
         self.a.run(10)
         self.a.run(6, up=True)                    # jump straight up, then push right
@@ -154,6 +169,7 @@ class Citadel(RoomBase):
             self.assertEqual(self.s()["y"], FLOOR_Y)
 
     def test_up_left_and_up_right_jump_in_that_direction(self):
+        self.to_room_1()                          # open floor, nothing overhead
         x0 = self.s()["x"]
         ys = []
         for _ in range(20):
@@ -300,7 +316,7 @@ class SpriteMatchesPhysics(unittest.TestCase):
             a.close()
 
 
-TUNNEL_X0, TUNNEL_X1 = 124, 147
+TUNNEL_X0, TUNNEL_X1 = 112, 135
 LIFT_X0, LIFT_X1 = 4, 19
 LIFT_TOP, LIFT_BOT, LIFT_WAIT = 72, 176, 60
 LEDGE_D_Y = 52
@@ -635,7 +651,7 @@ class Doors(RoomBase):
     """Flip-screen rooms: room 0's right door leads to room 1 and back."""
 
     def through_right_door(self):
-        while self.s()["x"] < 146:               # shuffle through the tunnel
+        while self.s()["x"] < 134:               # shuffle through the tunnel
             self.a.run(1, right=True, down=True)
         frames = []
         for _ in range(60):
@@ -650,11 +666,11 @@ class Doors(RoomBase):
     def test_right_door_leads_to_room_1(self):
         frames = self.through_right_door()
         moving = [f for f in frames if f[0] == 1]
-        self.assertEqual([f[1] for f in moving], [4, 3, 2, 1, 0])   # 4 frames drawing it
+        self.assertEqual([f[1] for f in moving], [6, 5, 4, 3, 2, 1, 0])   # 6 frames drawing it
         self.assertEqual({f[2] for f in moving[:-1]}, {moving[0][2]})  # Jake waits meanwhile
         self.assertTrue(all(f[3] == 0 for f in moving[:-1]))         # picture off
         self.assertEqual(moving[-1][3], 0x3E)                       # and back on
-        self.assertIn(moving[0][2], (0, 1))                         # at room 1's left edge
+        self.assertEqual(moving[0][2], 18)                          # first in line at room 1's door
         st = self.s()
         self.assertEqual((st["y"], self.a.peek("ent_x"), self.a.peek("ent_y")),
                          (FLOOR_Y, moving[0][2], FLOOR_Y))          # respawn point = door
@@ -676,7 +692,7 @@ class Doors(RoomBase):
             if self.a.peek("room") == 0 and self.a.peek("xfer") == 0:
                 break
         self.assertEqual(self.a.peek("room"), 0)
-        self.assertGreaterEqual(int(self.s()["x"]), 148)             # at room 0's right edge
+        self.assertEqual(int(self.s()["x"]), 135)                    # first in line at room 0's door
         self.assertEqual(self.a.peek("ev_x"), LIFT_X0)
 
     def test_death_in_room_1_respawns_at_its_door(self):
@@ -697,12 +713,82 @@ class Doors(RoomBase):
         self.assertEqual((self.a.peek("room"), int(st["x"]), st["y"]), (1, x0, FLOOR_Y))
 
     def until_room1_lift_rising(self):
-        for _ in range(400):
+        for _ in range(400):                      # wait for it at the top
+            if self.a.peek("ev_s") == 2:
+                break
+            self.a.run(1)
+        for _ in range(400):                      # walk in under it
             st = self.s()
-            if st["x"] >= ROOM1_LIFT_X + 4 and self.a.peek("ev_s") == 1:
+            if st["x"] >= ROOM1_LIFT_X + 4:
                 return st
-            self.a.run(1, right=st["x"] < ROOM1_LIFT_X + 4)
-        self.fail("lift never rose while Jake was under it")
+            self.a.run(1, right=True)
+        self.fail("never got under the lift")
+
+
+HERO_COLORS = [(0x2A, 0x04, 0x3C), (0x88, 0x0E, 0x3C), (0xC6, 0x02, 0x3C)]   # Jake, Ace, Max
+HERO_X = [100, 60, 84]
+
+
+class Heroes(RoomBase):
+    """Three heroes: space switches; the two waiting are drawn into the room."""
+
+    def drawn_cells(self, x):
+        """Screen codes of the 3 x 4 cells a hero standing at x covers."""
+        return [self.a.mem(0x2000 + r * 40 + c)[0] & 0x7F
+                for r in range(FLOOR_Y // 8, FLOOR_Y // 8 + 3) for c in range(x // 4, x // 4 + 3)]
+
+    def test_the_two_waiting_heroes_are_drawn_in_the_room(self):
+        for x in HERO_X[1:]:                      # Ace and Max: hero glyphs
+            self.assertTrue(all(96 <= g < 120 for g in self.drawn_cells(x)), x)
+        self.assertFalse(any(96 <= g < 120 for g in self.drawn_cells(100)))   # Jake: a sprite
+
+    def test_space_switches_jake_ace_max_and_back(self):
+        for k in (1, 2, 0):
+            self.a.run(1, key=" ")
+            self.a.run(10)
+            self.assertEqual(self.a.peek("act"), k)
+            self.assertEqual(int(self.s()["x"]), HERO_X[k])
+            self.assertEqual(tuple(self.a.mem(0x02C0, 3)), HERO_COLORS[k])   # his colors
+            waiting = [HERO_X[j] for j in range(3) if j != k]
+            for x in waiting:
+                self.assertTrue(all(96 <= g < 120 for g in self.drawn_cells(x)), (k, x))
+            self.assertFalse(any(96 <= g < 120 for g in self.drawn_cells(HERO_X[k])), k)
+
+    def test_switching_pauses_play_two_frames(self):
+        self.a.run(1, key=" ")
+        self.assertEqual(self.a.peek("xfer"), 2)
+        self.a.run(1)
+        self.assertEqual(self.a.peek("xfer"), 1)
+        self.a.run(1)
+        self.assertEqual(self.a.peek("xfer"), 0)
+
+    def test_waiting_heroes_are_not_obstacles(self):
+        # Jake walks left straight through Max (84) and into Ace (60), up
+        # to step A's side (x 55)
+        self.walk_to(56)
+        self.assertLessEqual(self.s()["x"], 58)
+        self.assertEqual(self.s()["y"], FLOOR_Y)
+
+    def test_waiting_heroes_look_like_the_room_not_like_sprites(self):
+        im = self.a.screen().astype(int)[24:216, 32:352]
+        ace = im[FLOOR_Y:FLOOR_Y + 20, 2 * 60:2 * 68].reshape(-1, 3)
+        colors = {tuple(c) for c in ace if sum(c) > 40}
+        self.assertTrue(colors)
+        for c in colors:                          # the room's cool tones only
+            self.assertGreaterEqual(c[2], c[0], c)
+
+    def test_switch_refused_under_the_lift_shaft(self):
+        self.onto_step()
+        for _ in range(400):                      # wait for the lift to be up...
+            if self.a.peek("ev_s") == 1 and self.a.peek("ev_y") < 130:
+                break
+            self.a.run(1)
+        while self.s()["x"] > 8 or not self.s()["grounded"]:
+            self.a.run(1, left=True)              # ...into the corner under it
+        self.a.run(5)
+        self.a.run(1, key=" ")
+        self.a.run(5)
+        self.assertEqual(self.a.peek("act"), 0)
 
 
 class JakeColors(unittest.TestCase):

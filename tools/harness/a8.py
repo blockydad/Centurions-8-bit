@@ -46,9 +46,10 @@ class Atari:
             if line.startswith("ok") or (line and all(ch in "0123456789abcdef" for ch in line)):
                 return line
 
-    def run(self, n=1, left=False, right=False, up=False, down=False, fire=False):
+    def run(self, n=1, left=False, right=False, up=False, down=False, fire=False, key=None):
+        """key: a character held down for these frames, e.g. key=" " (space)."""
         joy = (LEFT if left else 0) | (RIGHT if right else 0) | (UP if up else 0) | (DOWN if down else 0)
-        r = self._cmd(f"run {n} {joy} {1 if fire else 0}")
+        r = self._cmd(f"run {n} {joy} {1 if fire else 0} {ord(key) if key else 0}")
         self.frame = int(r.split()[1])
 
     def mem(self, addr, n=1):

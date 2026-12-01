@@ -13,13 +13,14 @@ sys.path.insert(0, os.path.join(HERE, "..", "tools", "harness"))
 sys.path.insert(0, os.path.join(HERE, "..", "tools", "citadel"))
 from a8 import Atari  # noqa: E402
 import physics_model as pm  # noqa: E402
-from rooms import ROOMS, START_ROOM, START_SPAWN  # noqa: E402
+from rooms import ROOMS, START_ROOM, START_SPAWN, HEROES  # noqa: E402
 
 FIELDS = ["px_f", "px", "py_f", "py", "vx_l", "vx_h", "vy_l", "vy_h",
           "grounded", "coyote", "jbuf", "held", "prev_up", "dir", "facing",
           "down_held", "ducking", "ev_y", "ev_t", "ev_s", "on_ev", "dead", "dead_t",
-          "room", "xfer", "ent_x", "ent_y", "ftop"]
-L, R, U, D = pm.LEFT, pm.RIGHT, pm.UP, pm.DOWN
+          "room", "xfer", "ent_x", "ent_y", "ftop", "act", "swreq",
+          "hx0", "hx1", "hx2", "hy0", "hy1", "hy2", "hface0", "hface1", "hface2"]
+L, R, U, D, K = pm.LEFT, pm.RIGHT, pm.UP, pm.DOWN, pm.KEY
 LEDGE_D_TOP = 72
 
 
@@ -33,16 +34,25 @@ def read(a):
                 down_held=d["down_held"], ducking=d["ducking"], ev_y=d["ev_y"],
                 ev_t=d["ev_t"], ev_s=d["ev_s"], on_ev=d["on_ev"],
                 dead=d["dead"], dead_t=d["dead_t"], room=d["room"], xfer=d["xfer"],
-                ent_x=d["ent_x"], ent_y=d["ent_y"], ftop=d["ftop"])
+                ent_x=d["ent_x"], ent_y=d["ent_y"], ftop=d["ftop"],
+                **{k: d[k] for k in FIELDS[FIELDS.index("act"):]})
 
 
 def random_inputs(seed, n):
     """Bursts of human-like stick input: hold a direction/jump/duck a while."""
     rng = random.Random(seed)
     out = []
+    last_key = -99
     while len(out) < n:
-        stick = rng.choice([0, L, R, U, U | L, U | R, R, L, D, D | L, D | R])
-        out += [stick] * rng.randint(1, 30)
+        stick = rng.choice([0, L, R, U, U | L, U | R, R, L, D, D | L, D | R, K])
+        if stick == K:
+            # the space bar: a single press, never within 8 frames of the last
+            # one (the OS ignores a key pressed again too soon)
+            if len(out) - last_key >= 8:
+                last_key = len(out)
+                out += [K]
+        else:
+            out += [stick] * rng.randint(1, 30)
     return out[:n]
 
 
@@ -53,7 +63,7 @@ class Planner:
 
     def __init__(self):
         self.room = pm.World.from_rooms(ROOMS)
-        self.s = self.room.rooms[START_ROOM].start(*START_SPAWN)
+        self.s = self.room.rooms[START_ROOM].start(*START_SPAWN, heroes=[p for _, p in HEROES])
         for _ in range(30):
             self.s = pm.step(self.room, self.s, 0)
         self.seq = []
@@ -182,22 +192,23 @@ def door_inputs():
     """Duck through the tunnel and out of the right door into room 1, get
     crushed under its lift (respawn at the door), then back to room 0."""
     p = Planner()
-    p.until(lambda s: s.px >= 112, R)
-    p.until(lambda s: s.px >= 146 or s.room == 1, D | R)
+    p.until(lambda s: s.px >= 100, R)                    # up to the tunnel (x 112..135)
+    p.until(lambda s: s.px >= 134 or s.room == 1, D | R)
     p.until(lambda s: s.room == 1 and s.xfer == 0, R)
-    assert (p.s.px, p.s.ent_x, p.s.ent_y) == (0, 0, 156)
-    p.until(lambda s: s.px >= 80 and s.ev_s == 1, R)    # under the lift as it rises
+    assert (p.s.px, p.s.ent_x, p.s.ent_y) == (18, 18, 156)       # first of three in line
+    p.until(lambda s: s.ev_s == 2)                       # lift up at the top...
+    p.until(lambda s: s.px >= 80, R)                     # ...walk in under it
     p.until(lambda s: s.dead, 0)                         # ...and stay there
     p.until(lambda s: not s.dead, 0)
-    assert (p.s.room, p.s.px, p.s.py) == (1, 0, 156), "respawn at the door"
+    assert (p.s.room, p.s.px, p.s.py) == (1, 18, 156), "respawn where he came in"
     p.until(lambda s: s.room == 0 and s.xfer == 0, L)
     p.press(0, 10)
     return p.seq
 
 
 def to_room_1(p):
-    p.until(lambda s: s.px >= 112, R)
-    p.until(lambda s: s.px >= 146 or s.room == 1, D | R)
+    p.until(lambda s: s.px >= 100, R)                    # up to the tunnel (x 112..135)
+    p.until(lambda s: s.px >= 134 or s.room == 1, D | R)
     p.until(lambda s: s.room == 1 and s.xfer == 0, R)
 
 
@@ -236,6 +247,44 @@ def fall_inputs():
     return p.seq, died, landed_y, p.s
 
 
+def switching_inputs():
+    """Space bar: Jake -> Ace -> Max -> Jake, each moving a little; a switch
+    refused in the corner under the lift; then all three through the door."""
+    p = Planner()
+    log = []
+    p.press(K)
+    p.press(0, 9)
+    log.append((p.s.act, p.s.px))                       # Ace, where he waited
+    p.press(L, 20)                                       # Ace walks left
+    p.press(0, 8)
+    ace_x = p.s.px
+    p.press(K)
+    p.press(0, 9)
+    log.append((p.s.act, p.s.px, p.s.hx1))               # Max; Ace waits where he stopped
+    p.press(K)
+    p.press(0, 9)
+    log.append((p.s.act, p.s.px))                        # Jake again
+    # under the lift's shaft a switch is refused
+    p.onto_step()
+    p.until(lambda s: s.ev_s == 1 and s.ev_y < 130)
+    p.until(lambda s: s.px <= 8 and s.grounded, L)
+    p.press(0, 5)
+    p.press(K)
+    p.press(0, 9)
+    log.append(p.s.act)
+    # walk back right and through the door: the others follow
+    p.until(lambda s: s.px >= 60, R)
+    p.until(lambda s: s.px >= 100, R)
+    p.until(lambda s: s.px >= 134 or s.room == 1, D | R)
+    p.until(lambda s: s.room == 1 and s.xfer == 0, R)
+    log.append((p.s.px, p.s.hx1, p.s.hx2, p.s.hy1, p.s.hy2))
+    p.press(0, 3)
+    p.press(K)                                           # Ace takes over in room 1
+    p.press(0, 9)
+    log.append((p.s.act, p.s.px, p.s.room))
+    return p.seq, log, ace_x
+
+
 class ModelMatchesCartridge(unittest.TestCase):
     def check(self, inputs, label):
         a = Atari()
@@ -245,11 +294,11 @@ class ModelMatchesCartridge(unittest.TestCase):
             room = pm.World.from_rooms(ROOMS)
             a.run(30)
             model = read(a)
-            prev = 0                 # the game acts on input one frame late
-            for i, stick in enumerate(inputs):
+            prev = 0                 # the game acts on the stick one frame late,
+            for i, stick in enumerate(inputs):   # on the space bar at once
                 a.run(1, left=bool(stick & L), right=bool(stick & R),
-                      up=bool(stick & U), down=bool(stick & D))
-                model = pm.step(room, model, prev)
+                      up=bool(stick & U), down=bool(stick & D), key=" " if stick & K else None)
+                model = pm.step(room, model, (prev & ~K) | (stick & K))
                 prev = stick
                 real = read(a)
                 self.assertEqual(model, real, f"{label}, frame {i}")
@@ -288,7 +337,7 @@ class ModelMatchesCartridge(unittest.TestCase):
     def test_long_fall_kills(self):
         seq, died, landed_y, end = fall_inputs()
         self.assertEqual((died, landed_y), (1, 156))      # 112 px from ledge E (py 44)
-        self.assertEqual((end.room, end.px, end.py), (1, 0, 156))   # back at the door
+        self.assertEqual((end.room, end.px, end.py), (1, 18, 156))  # back where he came in
         self.check(seq, "fall from ledge E")
 
     def test_fall_limit_is_90_lines_from_the_peak(self):
@@ -307,6 +356,16 @@ class ModelMatchesCartridge(unittest.TestCase):
         self.assertEqual(jump_off(106, 92, L), (93, 1))
         # stepping off room 1's lift at the top (64) onto step G (152): 88
         self.assertEqual(jump_off(86, 44, R, on_ev=1, ev=(64, 2, 80), up=False, push=6), (88, 0))
+
+    def test_switching_heroes_and_travelling_together(self):
+        seq, log, ace_x = switching_inputs()
+        self.assertEqual(log[0], (1, 60))                 # Ace took over where he waited
+        self.assertEqual(log[1], (2, 84, ace_x))          # Max; Ace waits where he stopped
+        self.assertEqual(log[2], (0, 100))                # Jake back where he was
+        self.assertEqual(log[3], 0)                       # refused under the shaft
+        self.assertEqual(log[4], (18, 9, 0, 156, 156))    # single file at room 1's door
+        self.assertEqual(log[5], (1, 9, 1))               # Ace, next in line
+        self.check(seq, "switching")
 
     def test_ceiling_grace(self):
         for target, dies in ((14, 0), (15, 0), (16, 1)):    # 1, 2, 3 px under the ledge

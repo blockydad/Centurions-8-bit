@@ -2,8 +2,9 @@
    so tests can run the real cartridge frame by frame.
 
    Commands (one per line), replies one line each:
-     run N JOY TRIG   advance N frames holding JOY (bits: 1 up, 2 down,
-                      4 left, 8 right) and TRIG (1 = fire pressed) -> "ok FRAME"
+     run N JOY TRIG [KEY]  advance N frames holding JOY (bits: 1 up, 2 down,
+                      4 left, 8 right), TRIG (1 = fire pressed) and KEY (an
+                      ASCII code held down, e.g. 32 = space; 0 = none) -> "ok FRAME"
      peek ADDR LEN    hex ADDR, decimal LEN -> "hex bytes"
      shot FILE        write the screen as a binary PPM (384x240) -> "ok"
      quit
@@ -29,11 +30,12 @@ int main(int argc, char **argv)
 	char line[512];
 	while (fgets(line, sizeof line, stdin)) {
 		char cmd[16] = "", arg[400] = "";
-		unsigned a = 0, b = 0, c = 0;
+		unsigned a = 0, b = 0, c = 0, d = 0;
 		sscanf(line, "%15s", cmd);
 		if (!strcmp(cmd, "run")) {
-			sscanf(line, "%*s %u %u %u", &a, &b, &c);
+			sscanf(line, "%*s %u %u %u %u", &a, &b, &c, &d);
 			in.joy0 = (unsigned char)b; in.trig0 = (unsigned char)c;
+			in.keychar = (unsigned char)d;
 			for (unsigned i = 0; i < a; i++) libatari800_next_frame(&in);
 			printf("ok %d\n", libatari800_get_frame_number());
 		} else if (!strcmp(cmd, "peek")) {

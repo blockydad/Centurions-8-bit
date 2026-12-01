@@ -18,6 +18,9 @@
 .include "hw.inc"
 
 SCREEN  = $2000             ; 40 x 24 room characters (960 bytes)
+CHARRAM = $2800             ; the character set, copied to RAM (waiting heroes
+                            ; are drawn into glyphs 96-119)
+HGLYPH  = 96
 PMG     = $3000             ; player/missile area (2 KB aligned)
 P0MEM   = PMG + $400        ; single-line players: P0 $3400, P1 $3500, P2 $3600
 P3MEM   = PMG + $700        ; elevator
@@ -82,6 +85,17 @@ xfer:       .res 1          ; frames left drawing the new room (play paused)
 ent_x:      .res 1          ; where Jake came into this room: he respawns here
 ent_y:      .res 1
 ftop:       .res 1          ; highest point (smallest py) since last on the ground
+act:        .res 1          ; hero in control: 0 Jake, 1 Ace, 2 Max
+swreq:      .res 1          ; space bar pressed this frame: switch heroes
+hx0:        .res 1          ; where each hero waits (the one in control:
+hx1:        .res 1          ; where he was when he took over)
+hx2:        .res 1
+hy0:        .res 1
+hy1:        .res 1
+hy2:        .res 1
+hface0:     .res 1
+hface1:     .res 1
+hface2:     .res 1
 ; --- the current room's lift (set by SetRoom from the rm_ tables) ---
 ev_x:       .res 1          ; left edge
 ev_r:       .res 1          ; ev_x + 15: right edge
@@ -93,6 +107,28 @@ ev_bot:     .res 1
 ev_wb:      .res 1          ; pause at the bottom
 ev_wt:      .res 1          ; pause at the top
 pipe_col:   .res 1
+rmoff:      .res 2          ; room map address - SCREEN (collision reads the map)
+; --- drawing the waiting heroes into the room (DrawHero) ---
+hh:         .res 1          ; hero
+slot:       .res 1          ; 0/1: which 12 glyphs (96.., 108..)
+gb:         .res 1          ; first glyph of the slot
+c0:         .res 1          ; top-left cell
+r0:         .res 1
+sh:         .res 1          ; px & 3
+yoff:       .res 1          ; py & 7
+kk:         .res 1
+ii:         .res 1
+jj:         .res 1
+hrow:       .res 1
+v0:         .res 3          ; one row of the hero, shifted into 3 cells
+m0:         .res 3          ; its mask
+cptr:       .res 2          ; glyph pointer
+sptr:       .res 2          ; screen pointer
+rptr:       .res 2          ; room map pointer
+bptr:       .res 2          ; standby image pointer
+cbase:      .res 2          ; the slot's first glyph in CHARRAM
+dptr:       .res 2          ; glyph being filled (pass 1)
+gbuf:       .res 8          ; one glyph being copied
 ; --- everything else ---
 ev_dy:      .res 1          ; elevator movement this frame ($FF up, 0, 1 down)
 anim_t:     .res 1
@@ -123,7 +159,8 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .exportzp px_f, px, py_f, py, vx_l, vx_h, vy_l, vy_h, grounded, coyote, jbuf
 .exportzp facing, anim_f, frames, held, prev_up, dir
 .exportzp down_held, ducking, ev_y, ev_t, ev_s, on_ev, dead, dead_t
-.exportzp room, xfer, ent_x, ent_y, ftop, ev_x
+.exportzp room, xfer, ent_x, ent_y, ftop, ev_x, act, swreq
+.exportzp hx0, hx1, hx2, hy0, hy1, hy2, hface0, hface1, hface2
 
 .segment "CHARSET"
 charset:
@@ -195,7 +232,25 @@ start:
         sta SDLSTL
         lda #>dlist
         sta SDLSTL+1
+        lda #<charset                   ; character set -> RAM (4 pages)
+        sta ptr
         lda #>charset
+        sta ptr+1
+        lda #<CHARRAM
+        sta dst
+        lda #>CHARRAM
+        sta dst+1
+        ldx #4
+        ldy #0
+@ch:    lda (ptr),y
+        sta (dst),y
+        iny
+        bne @ch
+        inc ptr+1
+        inc dst+1
+        dex
+        bne @ch
+        lda #>CHARRAM
         sta CHBAS
         lda #COL_PF0
         sta COLOR0
@@ -230,6 +285,15 @@ start:
         lda #3                          ; players + missiles on
         sta GRACTL
 
+        ldx #2                          ; the three heroes where they start
+@hs:    lda hero_x0,x
+        sta hx0,x
+        lda hero_y0,x
+        sta hy0,x
+        dex
+        bpl @hs
+        lda #0                          ; Jake in control
+        sta act
         lda #SPAWN_X
         sta px
         lda #SPAWN_Y
@@ -241,7 +305,7 @@ start:
         jsr SetRoom                     ; lift waits at the bottom
         lda ev_y
         sta old_ev_y
-        lda #4                          ; draw the whole room now
+        lda #6                          ; draw the whole room now
         sta xfer
 @cp:    jsr Transfer
         lda xfer
@@ -271,7 +335,10 @@ Main:
         beq @alive
         jsr DeathStep                   ; squashed: no movement, count down
         jmp @anim
-@alive: jsr Physics
+@alive: jsr Switch
+        lda xfer
+        bne @anim                       ; switched: paused while redrawing
+        jsr Physics
         jsr Squash
 @anim:  jsr Animate
         inc frames
@@ -312,6 +379,13 @@ SetRoom:
         sta ev_wt
         lda rm_pipe,x
         sta pipe_col
+        lda room_lo,x                   ; collision reads the room's map
+        sec
+        sbc #<SCREEN
+        sta rmoff
+        lda room_hi,x
+        sbc #>SCREEN
+        sta rmoff+1
         lda #0
         sta ev_s
         sta on_ev
@@ -321,10 +395,17 @@ SetRoom:
         sta ent_y
         rts
 
-; Transfer: copy one page (of 4) of the current room's map to the screen;
-; when the last is done, the picture comes back on. Play is paused while
-; xfer > 0 (the main loop skips the lift and Jake's movement).
+; Transfer: while xfer > 0 play is paused (the main loop skips the lift and
+; Jake's movement) and each frame does one slice of the redraw:
+;   xfer 6..3: copy one page (of 4) of the current room's map to the screen
+;   xfer 2, 1: draw the first, then the second waiting hero
+; (one slice per frame keeps every frame inside its time). Going through a
+; door starts at 6 with the picture off; switching heroes starts at 2.
 Transfer:
+        lda xfer                        ; count this frame's slice first (the
+        dec xfer                        ; state is then right even while the
+        cmp #3                          ; slow drawing runs on)
+        bcc @heroes
         ldx room
         lda room_lo,x
         sta ptr
@@ -334,15 +415,14 @@ Transfer:
         sta dst
         lda #>SCREEN
         sta dst+1
-        lda #4                          ; page = 4 - xfer
-        sec
+        lda #5                          ; page = 6 - xfer (before this frame's
+        sec                             ; count)
         sbc xfer
+        pha
         clc
         adc ptr+1
         sta ptr+1
-        lda #4
-        sec
-        sbc xfer
+        pla
         clc
         adc dst+1
         sta dst+1
@@ -351,15 +431,333 @@ Transfer:
         sta (dst),y
         iny
         bne @cp
-        dec xfer
+        rts
+@heroes:
+        ldx act
+        jsr NextHero
+        cmp #2                          ; (A = xfer still)
+        beq @first
+        jsr NextHero
+@first: stx hh
+        lda xfer                        ; slot: 0 for the first (xfer now 1),
+        eor #1                          ; 1 for the second (xfer now 0)
+        sta slot
+        jsr DrawHero
+        lda xfer
         bne @x
         lda #$3E                        ; picture back on
         sta SDMCTL
 @x:     rts
 
 ; ---------------------------------------------------------------------------
-ReadInput:
+; NextHero: X = the hero after X (0 -> 1 -> 2 -> 0).
+NextHero:
+        inx
+        cpx #3
+        bne @x
         ldx #0
+@x:     rts
+
+; Switch: space bar -> the next hero takes over where he waits; the one
+; who was in control waits where he stands. Only standing on solid ground
+; (not on the lift, not squatting), and not where his drawing would overlap
+; the lift's shaft (so the lift never meets a waiting hero).
+Switch:
+        lda swreq
+        beq @x
+        lda grounded
+        beq @x
+        lda on_ev
+        bne @x
+        lda ducking
+        bne @x
+        lda px                          ; his 3 drawn cell columns...
+        and #$FC
+        sta tmp
+        lda ev_r
+        cmp tmp
+        bcc @ok                         ; ...all right of the shaft
+        lda tmp
+        clc
+        adc #11
+        cmp ev_x
+        bcs @x                          ; overlap: not here
+@ok:    jsr EraseHeroes
+        ldx act
+        lda px
+        sta hx0,x
+        lda py
+        sta hy0,x
+        lda facing
+        sta hface0,x
+        jsr NextHero
+        stx act
+        lda hx0,x
+        sta px
+        sta ent_x
+        lda hy0,x
+        sta py
+        sta ent_y
+        sta ftop
+        lda hface0,x
+        sta facing
+        lda #0
+        sta px_f
+        sta py_f
+        sta vx_l
+        sta vx_h
+        sta vy_l
+        sta vy_h
+        sta jbuf
+        lda #COYOTE_FR
+        sta coyote
+        lda #2                          ; redraw the waiting two over the next
+        sta xfer                        ; 2 frames, play paused (Transfer)
+@x:     rts
+
+; EraseHeroes: put the room's own cells back where the two waiting heroes
+; are drawn.
+EraseHeroes:
+        ldx act
+        jsr NextHero
+        stx hh
+        jsr EraseHero
+        ldx hh
+        jsr NextHero
+        stx hh
+        jmp EraseHero
+
+EraseHero:
+        jsr HeroCells
+        lda #0
+        sta jj
+@row:   lda r0
+        clc
+        adc jj
+        cmp #24
+        bcs @x
+        jsr RowPtrs
+        ldy c0
+        ldx #3
+@cell:  cpy #40
+        bcs @nr
+        lda (rptr),y
+        sta (sptr),y
+        iny
+        dex
+        bne @cell
+@nr:    inc jj
+        lda jj
+        cmp #4
+        bne @row
+@x:     rts
+
+; HeroCells: hero hh's top-left cell (c0, r0), shift and line offset.
+HeroCells:
+        ldx hh
+        lda hx0,x
+        and #3
+        sta sh
+        lda hx0,x
+        lsr
+        lsr
+        sta c0
+        lda hy0,x
+        and #7
+        sta yoff
+        lda hy0,x
+        lsr
+        lsr
+        lsr
+        sta r0
+        rts
+
+; RowPtrs: A = row -> sptr (screen row), rptr (the room map's row)
+RowPtrs:
+        tax
+        lda rowlo,x
+        sta sptr
+        clc
+        adc rmoff
+        sta rptr
+        lda rowhi,x
+        sta sptr+1
+        adc rmoff+1
+        sta rptr+1
+        rts
+
+; GlyphPtr: A = glyph number (0-127) -> cptr = its 8 bytes in CHARRAM
+GlyphPtr:
+        pha
+        asl
+        asl
+        asl
+        sta cptr
+        pla
+        lsr
+        lsr
+        lsr
+        lsr
+        lsr
+        clc
+        adc #>CHARRAM
+        sta cptr+1
+        rts
+
+; DrawHero: hero hh into slot 'slot': each of his 3 x 4 cells gets its own
+; glyph = the cell's own glyph (whatever is there, the other hero too) with
+; his pixels laid over it. The standby images come pre-shifted for each of
+; the 4 pixel offsets in a cell (make_assets.py), so this fits in a frame.
+DrawHero:
+        jsr HeroCells
+        lda slot                        ; the slot's 12 glyphs: gb, cbase
+        beq @g0
+        lda #HGLYPH + 12
+        ldx #<(CHARRAM + (HGLYPH + 12) * 8)
+        ldy #>(CHARRAM + (HGLYPH + 12) * 8)
+        bne @g1
+@g0:    lda #HGLYPH
+        ldx #<(CHARRAM + HGLYPH * 8)
+        ldy #>(CHARRAM + HGLYPH * 8)
+@g1:    sta gb
+        sta kk
+        stx cbase
+        stx dptr
+        sty cbase+1
+        sty dptr+1
+        ; pass 1: copy each cell's glyph into the slot, point the cell at it
+        lda #0
+        sta jj
+@row:   lda #0
+        sta ii
+        lda r0
+        clc
+        adc jj
+        cmp #24
+        bcs @skiprow
+        jsr RowPtrs
+@cell:  lda c0
+        clc
+        adc ii
+        cmp #40
+        bcs @nextc
+        tay
+        lda (sptr),y                    ; what's in the cell now
+        pha
+        and #$80
+        ora kk
+        sta (sptr),y                    ; the cell now shows our glyph
+        pla
+        and #$7F
+        jsr GlyphPtr
+        ldy #7
+@cp:    lda (cptr),y
+        sta (dptr),y
+        dey
+        bpl @cp
+@nextc: jsr NextSlotGlyph
+        inc ii
+        lda ii
+        cmp #3
+        bne @cell
+        jmp @nrow
+@skiprow:
+        jsr NextSlotGlyph
+        jsr NextSlotGlyph
+        jsr NextSlotGlyph
+@nrow:  inc jj
+        lda jj
+        cmp #4
+        bne @row
+        ; pass 2: lay his 20 rows over the slot's glyphs
+        ldx hh                          ; image: (hero * 2 + facing) * 4 + shift
+        lda hface0,x
+        and #1
+        sta tmp
+        txa
+        asl
+        ora tmp
+        asl
+        asl
+        ora sh
+        tax
+        lda sb_lo,x
+        sta bptr
+        lda sb_hi,x
+        sta bptr+1
+        lda #0
+        sta hrow
+@line:  lda hrow                        ; row data: 3 values, 3 masks
+        asl
+        adc hrow
+        asl
+        tay
+        ldx #0
+@ld:    lda (bptr),y
+        sta v0,x
+        iny
+        inx
+        cpx #6
+        bne @ld
+        lda yoff                        ; glyph byte = cell row * 24 + line
+        clc
+        adc hrow
+        pha
+        and #7
+        sta tmp
+        pla
+        lsr
+        lsr
+        lsr
+        tax                             ; cell row (0-3) -> * 24
+        lda tmp
+        clc
+        adc times24,x
+        tay
+        ldx #0
+@put:   lda m0,x
+        eor #$FF
+        and (cbase),y
+        ora v0,x
+        sta (cbase),y
+        tya
+        clc
+        adc #8                          ; the next cell to the right
+        tay
+        inx
+        cpx #3
+        bne @put
+        inc hrow
+        lda hrow
+        cmp #20
+        bne @line
+        rts
+
+; NextSlotGlyph: kk + 1, dptr + 8
+NextSlotGlyph:
+        inc kk
+        lda dptr
+        clc
+        adc #8
+        sta dptr
+        bcc @x
+        inc dptr+1
+@x:     rts
+
+times24: .byte 0, 24, 48, 72
+
+; ---------------------------------------------------------------------------
+ReadInput:
+        lda #0                          ; space bar: switch heroes
+        sta swreq
+        lda CH
+        cmp #$21
+        bne @nk
+        lda #$FF
+        sta CH
+        lda #1
+        sta swreq
+@nk:    ldx #0
         lda STICK0
         and #$04
         bne @nl
@@ -694,19 +1092,33 @@ Physics:
         lda rm_right,x
         bmi @inroom                     ; no room there (can't happen: walls)
         sta room
-        lda px                          ; arrive at its left edge
-        sec
-        sbc #154
-        jmp @enter
+        ldy #0                          ; arriving at its left edge
+        beq @enter
 @exl:   lda rm_left,x
         bmi @inroom
         sta room
-        lda px                          ; arrive at its right edge
-        clc
-        adc #154
-@enter: sta px
+        ldy #3                          ; arriving at its right edge
+@enter: lda arrive,y                    ; all three come through (Josh): the
+        sta px                          ; leader first in line, the other two
+        lda #0                          ; behind him by the door
+        sta px_f
+        ldx act
+        jsr NextHero
+        lda arrive+1,y
+        sta hx0,x
+        lda #ARRIVE_Y
+        sta hy0,x
+        lda facing
+        sta hface0,x
+        jsr NextHero
+        lda arrive+2,y
+        sta hx0,x
+        lda #ARRIVE_Y
+        sta hy0,x
+        lda facing
+        sta hface0,x
         jsr SetRoom
-        lda #4                          ; draw it over the next 4 frames,
+        lda #6                          ; draw it over the next 6 frames,
         sta xfer                        ; picture off meanwhile
         lda #0
         sta SDMCTL
@@ -1243,9 +1655,12 @@ Probe:
         lsr
         lsr
         tax
-        lda rowlo,x
+        lda rowlo,x                     ; the room's map, not the screen:
+        clc                             ; what's drawn there (waiting heroes,
+        adc rmoff                       ; the pipe) never changes what's solid
         sta ptr
         lda rowhi,x
+        adc rmoff+1
         sta ptr+1
         ldy col
         lda (ptr),y
@@ -1309,16 +1724,18 @@ Animate:
 
 ; Colors: Jake's normal colors; from the splat on, P1 is blood red.
 Colors:
-        lda #COL_P0
+        ldx act                         ; the hero in control's own colors
+        lda hero_c0,x
         sta PCOLR0
-        lda #COL_P2
+        lda hero_c2,x
         sta PCOLR2
         jsr Bloody
         beq @norm
         lda #COL_BLOOD
         sta PCOLR1
         rts
-@norm:  lda #COL_P1
+@norm:  ldx act
+        lda hero_c1,x
         sta PCOLR1
         rts
 
