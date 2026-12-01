@@ -192,10 +192,99 @@ with his weapon upgrades attached, for reference.
   Proposed: seen from the side, facing the direction of travel (R-Type
   style), ~16–20 px wide × 12–16 px tall: hull, yellow trim and dome,
   slate torpedo noses, Max's head in the dome and green legs below, built
-  from 2–3 hardware players. Forward torpedoes as the main weapon; what the
-  spiked sphere does (mine? sonar?) is TBD with Josh. Beam-in at mission
-  start, like Ace.
-- ⏳ Jake's upgrade: picture coming from Josh.
+  from 2–3 hardware players. Forward torpedoes as the main weapon; the
+  spiked sphere is the rear-mounted **Hydro Mine** (per Josh's notes).
+  Beam-in at mission start, like Ace.
+- ✅ Jake — **Detonator** (`docs/reference/jake_detonator_toy.png`, toy): a
+  two-legged walker Jake rides inside, his yellow/orange suit and helmet
+  showing at the center. Grey-green armored frame and splayed feet, twin
+  tan Freeze Ray cannons pointing forward, a tan radar-guided Sonic Ray
+  cannon on a mast overhead, yellow missile pods on the sides → Desert
+  Intercept's player vehicle. Proposed: seen from above (Commando view),
+  ~16 px wide: grey frame, tan twin cannons pointing the way he faces,
+  Jake's yellow helmet at the center, legs stepping.
+
+**Art rule (Decided, Josh):** at sprite sizes, keep only the parts of each
+vehicle that read at that size; drop the rest.
+
+Josh supplied fan-wiki descriptions of all three systems; their weapons and
+modes feed the combat brainstorm below.
+
+## Combat brainstorm (Proposed — for Josh to react to)
+
+Source: the show's weapon systems (Josh's references and wiki notes),
+filtered through two hard limits: **one fire button** (CX40) and roughly
+**9–10 KB per mission**. So each craft gets a small, readable kit rather
+than every gadget: a **main gun**, one **special**, and one **defense**,
+plus a mission-specific twist.
+
+### Controls shared by all three missions (Proposed)
+- **Fire, tap or hold:** main gun (rapid fire while held).
+- **Special:** the stick can't spare a direction in every mission, so
+  either (A) hold fire ~½ s then release to launch the special (a charge
+  meter in the status bar shows it), or (B) the **space bar** fires the
+  special, as many 8-bit shooters did. A keeps everything on the joystick;
+  B is faster in a pinch. **Josh to pick.**
+- **Specials are limited** (shown as icons in the status bar) and refilled
+  by **supply drops beamed down from Sky Vault** — a small reuse of the
+  Power Xtreme beam effect, so Crystal Kane stays present during play.
+
+### Stratosphere Strike — Ace in Sky Bolt (vertical shooter, 1942)
+- **Main gun:** pulse laser, straight ahead.
+- **Special:** heat-seeking missiles (2 per load) that steer to the nearest
+  target; maybe the Galactic Missiles as a single big shot later.
+- **Defense:** cloaking device — a few seconds where enemy shots pass
+  through Ace (sprite flickers/shimmers), then a cooldown.
+- **Twist — the climb:** the mission climbs from low cloud to the edge of
+  space. The sky color is changed per scanline, so the background shifts
+  blue → deep violet → black with stars over the mission at almost no
+  memory cost. Late enemies can come from behind (bottom of the screen),
+  which is where the show's "backfire" mode comes in: a short rear-firing
+  burst.
+- **Feel:** 8-direction flight, tight with a touch of momentum (lighter
+  than Jake, never floaty); booster pods as a brief speed burst (maybe tied
+  to the special).
+
+### Tidal Siege — Max in Depth Charger (side-scrolling sea shooter)
+- **Main gun:** the two forward Sea Torpedoes (a pair of shots, slower but
+  heavier than Ace's laser).
+- **Special:** the rear-mounted **Hydro Mine**, dropped behind — perfect
+  for enemies chasing him (especially if the stage scrolls both ways,
+  Defender-style).
+- **Defense or second gun:** the rotating Aqua Cannons — angled shots up
+  or down at diagonal targets (e.g. while diving).
+- **Twist — surface vs. deep:** the screen has a waterline. On the surface
+  Max skims on his pontoon legs (fast, can't go above the waterline,
+  attacked by aircraft and boats); push down to dive (slower, heavier,
+  subs and mines). Matches the show's "Surface Dive" mode, and the two
+  layers give the level variety cheaply.
+- **Feel:** underwater movement glides a little (water drag) and he drifts
+  slowly up when idle (buoyancy); on the surface it's quick and bouncy.
+
+### Desert Intercept — Jake in Detonator (overhead run-and-gun, Commando)
+- **Main gun:** twin Freeze Ray cannons, rapid fire in the direction he
+  faces; frozen enemies stop for a moment and shatter on a second hit.
+- **Special:** the two **Splicer Missiles** — high-yield, clear most of the
+  screen (the classic smart bomb), only two per load.
+- **Defense:** **Sonic Screen** shield — short invulnerability, cooldown.
+- **Radar-guided Sonic Ray (overhead cannon):** could auto-fire at the
+  nearest enemy every few seconds, hitting enemies behind cover.
+- **Twist — Shadow:** at marked spots Jake sends Shadow (his dog, rocket
+  pack) through gaps the walker can't fit, to fetch keys, cut wires or open
+  gates; control switches to Shadow until the task is done.
+- **Feel:** heavier than the others — the walker's steps are visible, top
+  speed a bit lower, but turning stays instant (no tank controls). Holding
+  fire locks the facing so he can strafe.
+
+### Terror Citadel — all three on foot (platformer)
+- Fire = each hero's hand weapon (signed-off physics; jump on stick up).
+- Ideas for "all three": switch heroes at elevator stations, each with a
+  trait — Ace jumps a little higher, Jake hits hardest, Max fits narrow
+  water channels. TBD.
+
+### Bosses
+- **Hacker** ends each of the first three missions, fought with that
+  mission's craft; Doc Terror only at the end of the Citadel.
 
 ## Build order (Proposed)
 
