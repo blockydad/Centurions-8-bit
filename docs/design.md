@@ -652,13 +652,14 @@ third time, escalating per encounter) is retired.
    - Josh on v17: works as described. Ace's walk looked bowlegged: same
      drawing as Jake's, but the knee pixels in the stride sit at the
      outer edge of the legs; Jake's and Max's trim is near-black so the
-     knees vanish, Ace's is white so they show and widen the stride. To
-     settle with Ace's own art.
+     knees vanish, Ace's is white so they show and widen the stride.
+     **Josh: leave it; see how it changes with Ace's own drawing.**
    - **Standby look later (Decided, Josh):** once Ace and Max have their
      own drawings, waiting heroes go grey, not blue (blue is confusing
      with Ace being the blue hero). Hardware note: one grey is free (the
      pipe/rock grey); a second shade costs one of the room's colors.
-   - **Summoning (Open, Claude's proposal):** the sprites limit how many
+     Which color gives way: TBD (Josh).
+   - **Summoning (Josh: fine as proposed; judge it in practice):** the sprites limit how many
      heroes can move at once, so when a room is solved the two waiting
      heroes rally one at a time: the hero at the door is drawn into the
      room like a waiting one, and each follower in turn takes the
