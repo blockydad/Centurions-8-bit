@@ -43,11 +43,10 @@ DUCK_MAX     = $0080        ; 0.5 px/frame shuffle while ducked
 NEG_DUCK_MAX = $10000 - DUCK_MAX
 DUCK_TOP     = 8            ; ducked box starts 8 px below the sprite top
 EV_W         = 16           ; elevator width
-; ---- squash death (first pass, for Josh to judge) ----
-DEAD_FRAMES  = 90           ; 1.5 s from squash to respawn
-DEAD_FLAT    = 8            ; frames 0-3 squash1, 4-7 squash2, then pancake
-DEAD_GONE    = 60           ; pancake flashes until here, then he's gone
-FLASH_COL    = $0E          ; white
+; ---- death (all Citadel deaths): squash, splat with blood, melt away ----
+DEAD_FRAMES  = 90           ; 1.5 s from death to respawn
+; the frames per 4-frame beat (death_seq), BLOOD_FROM and COL_BLOOD come
+; from tools/citadel/make_assets.py
 ; SPAWN_X/Y, EV_X, EV_TOP, EV_BOT, EV_WAIT_BOT/TOP, PIPE_COL come from
 ; tools/citadel/rooms.py via citadel_assets.inc
 
@@ -91,6 +90,7 @@ maxv_h:     .res 1
 negmax_l:   .res 1
 negmax_h:   .res 1
 pfeet:      .res 1          ; feet line before this frame's vertical move
+lov:        .res 1          ; box overlapped the lift before the horizontal move
 col:        .res 1
 tmp:        .res 1
 ptr:        .res 2
@@ -119,6 +119,7 @@ dlist:
 
 .segment "RODATA"
 .include "citadel_assets.inc"
+.assert DEATH_BEATS * 4 >= DEAD_FRAMES, error, "death_seq too short"
 
 rowlo:  .repeat 32, I
         .if I < 24
@@ -567,6 +568,8 @@ Physics:
 @gd:
 
         ; ---- move horizontally, then resolve against walls ----
+        jsr LiftBox                     ; already overlapping the lift? (then
+        sta lov                         ; its sides don't push him out)
         clc
         lda px_f
         adc vx_l
@@ -618,6 +621,29 @@ Physics:
         sta vx_l
         sta vx_h
 @xd:
+        ; the lift is solid: walking into its side stops him flush
+        lda vx_h
+        ora vx_l
+        beq @lxd
+        lda lov
+        bne @lxd                        ; was already overlapping it
+        jsr LiftBox
+        beq @lxd
+        lda vx_h
+        bmi @lxl
+        lda #<(EV_X - 7)                ; flush with its left side: px+6 = EV_X-1
+        sta px
+        lda #$FF
+        sta px_f
+        bne @lxs
+@lxl:   lda #EV_X + EV_W - 1            ; flush with its right side: px+1 = EV_X+16
+        sta px
+        lda #0
+        sta px_f
+@lxs:   lda #0
+        sta vx_l
+        sta vx_h
+@lxd:
 
         ; ---- move vertically, then land or bump the head ----
         lda py                          ; feet line before moving
@@ -634,22 +660,16 @@ Physics:
         lda vy_h
         bmi @up
 
-        ; falling or standing: the elevator first (one-way platform):
-        ; land if the box overlaps it sideways and the feet reached its top
-        ; line this frame without having been below it before.
-        lda px
-        clc
-        adc #6
-        cmp #EV_X
-        bcc @noev                       ; box right edge left of the lift
-        lda px
-        clc
-        adc #1
-        cmp #EV_X + EV_W
-        bcs @noev                       ; box left edge right of the lift
+        ; falling or standing: the elevator first: land if the box overlaps
+        ; it sideways and the feet reached its top line this frame, coming
+        ; from above it (or from inside its 4 lines, if it rose into him).
+        jsr LiftX
+        beq @noev
         lda ev_y
+        clc
+        adc #3
         cmp pfeet
-        bcc @noev                       ; feet were already below its top
+        bcc @noev                       ; feet were below the lift's body
         lda py
         clc
         adc #20
@@ -696,11 +716,37 @@ Physics:
         lda py                          ; head: top line of the box
         sta tmp
         jsr RowHit
-        beq @yd
+        beq @lhead
         lda tmp                         ; bump: top of box = tile bottom
         and #$F8
         clc
         adc #8
+        sta py
+        lda #0
+        sta py_f
+        sta vy_l
+        sta vy_h
+@lhead: ; the lift's underside is solid too: head bump if the box top
+        ; crossed its bottom line (ev_y+3) coming from below
+        jsr LiftX
+        beq @yd
+        lda ev_y
+        clc
+        adc #3
+        sta tmp                         ; lift's bottom line
+        lda py
+        cmp tmp
+        beq @lh
+        bcs @yd                         ; head still below it
+@lh:    lda pfeet
+        sec
+        sbc #20                         ; head line before moving
+        cmp tmp
+        beq @yd
+        bcc @yd                         ; wasn't below it before
+        lda ev_y
+        clc
+        adc #4
         sta py
         lda #0
         sta py_f
@@ -720,44 +766,77 @@ Physics:
 @cd:    rts
 
 ; ---------------------------------------------------------------------------
-; Squash: the lift came down this frame onto Jake while he stands on the
-; ground beneath it (not riding it, not in mid-air: jumping up through the
-; lift stays safe).
+; Squash: the lift came down this frame into Jake (not riding it). Standing
+; on the ground beneath it, he is crushed. In mid-air he is knocked down
+; ahead of it - and it keeps coming. (The lift is solid all round: being
+; under it is deadly; only avoidance and timing save him.)
 Squash:
         lda on_ev
         bne @x
-        lda grounded
-        beq @x
         lda ev_dy
         cmp #1
         bne @x                          ; only a descending lift crushes
-        lda px                          ; box overlaps the lift sideways?
-        clc
-        adc #6
-        cmp #EV_X
-        bcc @x
-        lda px
-        clc
-        adc #1
-        cmp #EV_X + EV_W
-        bcs @x
-        jsr BoxTop
-        sta tmp
-        lda ev_y                        ; lift's bottom line reached the box top?
-        clc
-        adc #3
-        cmp tmp
-        bcc @x
-        lda py                          ; ...and the lift isn't below his feet
-        clc
-        adc #19
-        cmp ev_y
-        bcc @x
+        jsr LiftBox
+        beq @x
+        lda grounded
+        beq @knock
         lda #1
         sta dead
         lda #0
         sta dead_t
 @x:     rts
+@knock: lda ev_y                        ; head just under the lift
+        clc
+        adc #4
+        sta py
+        lda #0
+        sta py_f
+        lda vy_h                        ; moving down at least as fast as it
+        bmi @setv
+        bne @x
+@setv:  lda #0
+        sta vy_l
+        lda #1
+        sta vy_h
+        rts
+
+; LiftX: A = 1 if the box overlaps the lift sideways (x), else 0.
+LiftX:
+        lda px
+        clc
+        adc #6
+        cmp #EV_X
+        bcc @no                         ; box right edge left of the lift
+        lda px
+        clc
+        adc #1
+        cmp #EV_X + EV_W
+        bcs @no                         ; box left edge right of the lift
+        lda #1
+        rts
+@no:    lda #0
+        rts
+
+; LiftBox: A = 1 if the box overlaps the lift's 4-line body, else 0.
+LiftBox:
+        jsr LiftX
+        beq @no
+        jsr BoxTop
+        sta tmp
+        lda ev_y                        ; lift's bottom line at or below the box top
+        clc
+        adc #3
+        cmp tmp
+        bcc @no
+        lda py                          ; box bottom at or below the lift's top
+        clc
+        adc #19
+        cmp ev_y
+        bcc @no
+        lda #1
+        rts
+@no:    lda #0
+        rts
 
 ; DeathStep: count the death sequence; then respawn at the room's start.
 DeathStep:
@@ -874,21 +953,12 @@ Animate:
         jsr Colors
         lda dead
         beq @alive
-        lda dead_t
-        cmp #4
-        bcs @d2
-        lda #6
-        bne @set
-@d2:    cmp #DEAD_FLAT
-        bcs @d3
-        lda #7
-        bne @set
-@d3:    cmp #DEAD_GONE
-        bcs @d4
-        lda #8
-        bne @set
-@d4:    lda #9
-        bne @set
+        lda dead_t                      ; one frame per 4-frame beat
+        lsr
+        lsr
+        tax
+        lda death_seq,x
+        jmp @set
 @alive: lda ducking
         beq @stand
         lda vx_h
@@ -930,29 +1000,31 @@ Animate:
 @r:     sta anim_f
         rts
 
-; Colors: Jake's normal colors, or all white on alternate 4-frame beats
-; while the squashed pancake flashes.
+; Colors: Jake's normal colors; from the splat on, P1 is blood red.
 Colors:
-        lda dead
-        beq @norm
-        lda dead_t
-        cmp #DEAD_FLAT
-        bcc @norm
-        cmp #DEAD_GONE
-        bcs @norm
-        and #4
-        beq @norm
-        lda #FLASH_COL
+        lda #COL_P0
         sta PCOLR0
-        sta PCOLR1
-        sta PCOLR2
-        rts
-@norm:  lda #COL_P0
-        sta PCOLR0
-        lda #COL_P1
-        sta PCOLR1
         lda #COL_P2
         sta PCOLR2
+        jsr Bloody
+        beq @norm
+        lda #COL_BLOOD
+        sta PCOLR1
+        rts
+@norm:  lda #COL_P1
+        sta PCOLR1
+        rts
+
+; Bloody: A = 1 while P1 shows the blood (dead, dead_t >= BLOOD_FROM).
+Bloody:
+        lda dead
+        beq @no
+        lda dead_t
+        cmp #BLOOD_FROM
+        bcc @no
+        lda #1
+        rts
+@no:    lda #0
         rts
 
 ; ---------------------------------------------------------------------------
@@ -966,7 +1038,14 @@ Vbi:
         sta HPOSP0
         sta HPOSP1
         sta HPOSP2
-        ldx #0
+        jsr Bloody                      ; blood: P1 double width, centred
+        sta SIZEP1
+        beq @nb
+        lda px
+        clc
+        adc #48 - 4
+        sta HPOSP1
+@nb:    ldx #0
 @pl:    lda old_py                      ; erase the old 20 rows
         clc
         adc #VOFF

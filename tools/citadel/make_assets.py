@@ -52,11 +52,13 @@ SOLID = {0: 0, 1: 1, 2: 1, 3: 1}      # everything else (incl. the pipe) is air
 # Glyph 4/5 = full height; glyphs 6.. = the pipe's top end inside a cell,
 # k = 1..7 rows filled at the bottom of the cell (left, right pairs).
 PIPE_L = "3333"
-PIPE_R = "3311"
-PIPE_GLYPHS = {4: char([PIPE_L] * 8), 5: char([PIPE_R] * 8)}
+# right half: the shaded edge is striated grey (grey and black lines, like
+# a cast shadow), not a second colour (Josh, v7 feedback)
+PIPE_R = ["3333" if i % 2 == 0 else "3300" for i in range(8)]
+PIPE_GLYPHS = {4: char([PIPE_L] * 8), 5: char(PIPE_R)}
 for k in range(1, 8):
     PIPE_GLYPHS[6 + 2 * (k - 1)] = char(["0000"] * (8 - k) + [PIPE_L] * k)
-    PIPE_GLYPHS[7 + 2 * (k - 1)] = char(["0000"] * (8 - k) + [PIPE_R] * k)
+    PIPE_GLYPHS[7 + 2 * (k - 1)] = char(["0000"] * (8 - k) + PIPE_R[8 - k:])
 INVERSE = 0x80
 # screen codes for the pipe cell at fill k (0 = empty .. 8 = full), L and R
 PIPE_CODE_L = [0] + [INVERSE | (6 + 2 * (k - 1)) for k in range(1, 8)] + [INVERSE | 4]
@@ -180,15 +182,62 @@ FRAMES = {
                                     "ogooogoo",
                                     "oooooooo",
                                     "gggggggg"],
-    "squash3": ["........"] * 17 + ["gsgssgsg",
+}
+
+# Death, from the splat on (Josh, v7 feedback: "more visual weight... a
+# small amount of blood... melt/dissolve into the ground"). In these frames
+# P1 is blood: red, double width (8 bits = 16 px, centred on Jake), so the
+# spatter and the pool can spread past his 8 px. Body rows use o/s only
+# (P0/P2 cover the blood where they overlap). Both lists bottom-aligned.
+E = "........"
+DEATH = {
+    "splat1": dict(body=[E] * 17 + ["sssosss.",
                                     "oooooooo",
-                                    "gogogogo"],
-    "gone": ["........"] * 20,
+                                    "o.oooo.o"],
+                   blood=[E] * 12 + [".r....r.",
+                                     E,
+                                     "r..r..r.",
+                                     ".....r..",
+                                     ".r.....r",
+                                     E,
+                                     "r......r",
+                                     "rr....rr"]),
+    "splat2": dict(body=[E] * 17 + ["sssosss.",
+                                    "oooooooo",
+                                    "o.oooo.o"],
+                   blood=[E] * 15 + ["......r.",
+                                     ".r......",
+                                     E,
+                                     "r......r",
+                                     "rrr..rrr"]),
+    "melt1": dict(body=[E] * 18 + [".s.os.s.",
+                                   "oo.oo.oo"],
+                  blood=[E] * 18 + ["r......r",
+                                    "rrrrrrrr"]),
+    "melt2": dict(body=[E] * 19 + [".o..s.o."],
+                  blood=[E] * 18 + [".r....r.",
+                                    "rrrrrrrr"]),
+    "melt3": dict(body=[E] * 19 + ["...o...."],
+                  blood=[E] * 19 + ["rrrrrrrr"]),
+    "pool": dict(body=[E] * 20,
+                 blood=[E] * 19 + [".rrrrrr."]),
+    "poolfade": dict(body=[E] * 20,
+                     blood=[E] * 19 + ["..r.rr.."]),
 }
 ORDER = ["idle", "walk1", "walk2", "jump", "duck", "crawl",
-         "squash1", "squash2", "squash3", "gone"]
+         "squash1", "squash2"] + list(DEATH)
 for k in ORDER:
-    assert len(FRAMES[k]) == 20 and all(len(r) == 8 for r in FRAMES[k]), k
+    rows = DEATH[k]["body"] if k in DEATH else FRAMES[k]
+    assert len(rows) == 20 and all(len(r) == 8 for r in rows), k
+    if k in DEATH:
+        b = DEATH[k]["blood"]
+        assert len(b) == 20 and all(len(r) == 8 for r in b), k
+        assert "g" not in "".join(rows), k
+# which frame plays at each 4-frame beat of the death (dead_t >> 2)
+DEATH_SEQ = (["squash1", "squash2"] + ["splat1"] * 2 + ["splat2"] * 3 + ["melt1"] * 3
+             + ["melt2"] * 3 + ["melt3"] * 3 + ["pool"] * 3 + ["poolfade"] * 4)
+BLOOD_FROM = 8          # dead_t from which P1 is the blood plane
+COL_BLOOD = 0x44        # blood red ($42 read too dark on black)
 
 
 def plane(rows, ch, mirror):
@@ -235,13 +284,25 @@ for i in range(0, 256, 32):
     lines.append("  .byte " + ",".join(str(SOLID.get(j, 0)) for j in range(i, i + 32)))
 lines.append("")
 lines.append(f"NFRAMES = {len(ORDER)}   ; frames per facing")
+lines.append(f"COL_BLOOD = ${COL_BLOOD:02X}")
+lines.append(f"BLOOD_FROM = {BLOOD_FROM}   ; dead_t from which P1 is blood (red, double width)")
+lines.append(f"DEATH_BEATS = {len(DEATH_SEQ)}")
+lines.append("; frame for each 4-frame beat of the death sequence (dead_t >> 2)")
+lines.append("death_seq:")
+lines.append("  .byte " + ",".join(str(ORDER.index(k)) for k in DEATH_SEQ))
 lines.append("; Jake frames: " + ", ".join(ORDER) + "; right-facing then left-facing,")
 lines.append("; each 60 bytes = P0 (20 rows), P1 (20 rows), P2 (20 rows)")
+lines.append("; (in the death frames from splat1 on, P1 is the blood plane)")
 lines.append("jake_frames:")
 for mirror in (False, True):
     for k in ORDER:
-        for ch in "ogs":
-            lines.append("  .byte " + ",".join(f"${b:02X}" for b in plane(FRAMES[k], ch, mirror)))
+        if k in DEATH:
+            planes = (plane(DEATH[k]["body"], "o", mirror), plane(DEATH[k]["blood"], "r", mirror),
+                      plane(DEATH[k]["body"], "s", mirror))
+        else:
+            planes = tuple(plane(FRAMES[k], ch, mirror) for ch in "ogs")
+        for p in planes:
+            lines.append("  .byte " + ",".join(f"${b:02X}" for b in p))
 open(os.path.join(OUT, "citadel_assets.inc"), "w").write("\n".join(lines) + "\n")
 
 charset = []
@@ -266,11 +327,23 @@ for ry, r in enumerate(ROOM):
                 img.putpixel((cx * 4 + x, ry * 8 + y), RGB[v])
 img.resize((640, 384), Image.NEAREST).save(os.path.join(ROOT, "previews", "citadel_room.png"))
 SP = {"o": (232, 128, 40), "g": (72, 72, 72), "s": (240, 180, 140), ".": (0, 0, 0)}
-sheet = Image.new("RGB", (len(ORDER) * 12 - 4, 20), (40, 40, 60))
+SP["r"] = (150, 20, 20)
+sheet = Image.new("RGB", (len(ORDER) * 20 - 4, 20), (40, 40, 60))
 for i, k in enumerate(ORDER):
-    for y, r in enumerate(FRAMES[k]):
+    x0 = i * 20
+    if k in DEATH:
+        for y, r in enumerate(DEATH[k]["blood"]):   # double width, under the body
+            for x, c in enumerate(r):
+                if c == "r":
+                    sheet.putpixel((x0 + 2 * x, y), SP[c])
+                    sheet.putpixel((x0 + 2 * x + 1, y), SP[c])
+        rows = DEATH[k]["body"]
+    else:
+        rows = FRAMES[k]
+    for y, r in enumerate(rows):
         for x, c in enumerate(r):
-            sheet.putpixel((i * 12 + x, y), SP[c])
+            if c != ".":
+                sheet.putpixel((x0 + 4 + x, y), SP[c])
 # mode-4 pixels are twice as wide as tall: scale 16 x 8
 sheet.resize((sheet.width * 16, sheet.height * 8), Image.NEAREST).save(os.path.join(ROOT, "previews", "jake_frames.png"))
 print("assets written")

@@ -125,17 +125,35 @@ def _death_step(room, s):
         s.px, s.py = room.spawn
 
 
-def _squash(room, s, ev_dy):
+def _lift_x(room, s):
+    """LiftX: the box overlaps the lift sideways."""
     ev = room.ev
-    if s.on_ev or not s.grounded or ev_dy != 1:
-        return
-    if not (((s.px + 6) & 0xFF) >= ev["x"] and ((s.px + 1) & 0xFF) < ev["x"] + EV_W):
-        return
+    return ((s.px + 6) & 0xFF) >= ev["x"] and ((s.px + 1) & 0xFF) < ev["x"] + EV_W
+
+
+def _lift_box(room, s):
+    """LiftBox: the box overlaps the lift's 4-line body."""
+    if not _lift_x(room, s):
+        return False
     if ((s.ev_y + 3) & 0xFF) < _box_top(s):
-        return
+        return False
     if ((s.py + 19) & 0xFF) < s.ev_y:
+        return False
+    return True
+
+
+def _squash(room, s, ev_dy):
+    """A descending lift crushes Jake on the ground; in mid-air it knocks
+    him down ahead of it."""
+    if s.on_ev or ev_dy != 1 or not _lift_box(room, s):
         return
-    s.dead, s.dead_t = 1, 0
+    if s.grounded:
+        s.dead, s.dead_t = 1, 0
+        return
+    s.py = (s.ev_y + 4) & 0xFF
+    s.py_f = 0
+    if s.vy & 0x8000 or s.vy < 0x100:
+        s.vy = 0x100
 
 
 def step(room, s, stick):
@@ -231,7 +249,8 @@ def _physics(room, s, ev_dy):
         s.vy = MAX_FALL
 
     # ---- move x ----
-    x16 = ((s.px << 8) | s.px_f) + s.vx
+    lov = _lift_box(room, s)
+    x16 =((s.px << 8) | s.px_f) + s.vx
     s.px, s.px_f = (x16 >> 8) & 0xFF, x16 & 0xFF
     if s.vx:
         if not s.vx & 0x8000:
@@ -246,6 +265,13 @@ def _physics(room, s, ev_dy):
                 s.px = (col * 4 + 3) & 0xFF
                 s.px_f = 0
                 s.vx = 0
+    # the lift is solid: walking into its side stops him flush
+    if s.vx and not lov and _lift_box(room, s):
+        if not s.vx & 0x8000:
+            s.px, s.px_f = (ev["x"] - 7) & 0xFF, 0xFF
+        else:
+            s.px, s.px_f = (ev["x"] + EV_W - 1) & 0xFF, 0
+        s.vx = 0
 
     # ---- move y ----
     pfeet = (s.py + 20) & 0xFF
@@ -253,8 +279,8 @@ def _physics(room, s, ev_dy):
     s.py, s.py_f = (y16 >> 8) & 0xFF, y16 & 0xFF
     if not s.vy & 0x8000:
         feet = (s.py + 20) & 0xFF
-        on_lift = (((s.px + 6) & 0xFF) >= ev["x"] and ((s.px + 1) & 0xFF) < ev["x"] + EV_W
-                   and s.ev_y >= pfeet and feet >= s.ev_y)
+        on_lift = (_lift_x(room, s) and ((s.ev_y + 3) & 0xFF) >= pfeet
+                   and feet >= s.ev_y)
         if on_lift:
             s.py = (s.ev_y - 20) & 0xFF
             s.py_f = 0
@@ -279,6 +305,13 @@ def _physics(room, s, ev_dy):
             s.py = ((t & 0xF8) + 8) & 0xFF
             s.py_f = 0
             s.vy = 0
+        # the lift's underside is solid too
+        if _lift_x(room, s):
+            bottom = (s.ev_y + 3) & 0xFF
+            if s.py <= bottom and ((pfeet - 20) & 0xFF) > bottom:
+                s.py = (s.ev_y + 4) & 0xFF
+                s.py_f = 0
+                s.vy = 0
 
     # ---- coyote ----
     if s.grounded:

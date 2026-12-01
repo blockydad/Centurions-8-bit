@@ -21,6 +21,7 @@ from a8 import Atari  # noqa: E402
 
 FLOOR_Y = 156
 STEP_Y = 132
+NFRAMES = 15        # Jake frames per facing (tools/citadel/make_assets.py ORDER)
 WALK_MAX = 1.25
 
 
@@ -336,7 +337,7 @@ class DuckAndLift(RoomBase):
             self.a.run(1, down=True, left=True)
             speeds.append(self.s()["vx"])
         self.assertEqual(min(speeds), -0.5)       # shuffle, not walk
-        self.assertIn(self.full()["anim_f"] % 10, (4, 5))  # duck / crawl frames
+        self.assertIn(self.full()["anim_f"] % NFRAMES, (4, 5))  # duck / crawl frames
         self.a.run(10)
         self.assertEqual(self.full()["ducking"], 0)        # stands when released
         self.assertEqual(self.s()["y"], FLOOR_Y)
@@ -410,23 +411,37 @@ class DuckAndLift(RoomBase):
         self.assertEqual(st["on_ev"], 0)
         self.assertLess(st["vy"], -2)
 
-    def test_jump_up_through_the_lift_from_below(self):
+    def test_lift_underside_is_solid_and_jumping_into_it_is_fatal(self):
         # arrive under the lift while it's away at the top...
         self.until(lambda s: s["ev_s"] == 1 and s["ev_y"] < 130)
         self.to_floor_left()
         self.assertEqual(self.full()["on_ev"], 0)
-        # ...and jump as it comes down to just above his head
-        self.until(lambda s: s["ev_s"] == 3 and 140 <= s["ev_y"] <= 146 and s["grounded"] == 1)
-        passed = False
-        for _ in range(60):
+        # ...and jump as it comes down towards his head
+        self.until(lambda s: s["ev_s"] == 3 and 120 <= s["ev_y"] <= 126 and s["grounded"] == 1)
+        bumped = False
+        for _ in range(120):
             self.a.run(1, up=True)
             st = self.full()
-            if int(st["y"]) + 20 < st["ev_y"]:
-                passed = True                     # feet went above the lift's top
-            if st["on_ev"]:
+            if st["dead"]:
                 break
-        self.assertTrue(passed)
-        self.assertEqual(st["on_ev"], 1)          # and he landed on it from above
+            self.assertGreaterEqual(int(st["y"]), st["ev_y"] + 4)   # head never enters it
+            self.assertEqual(st["on_ev"], 0)                        # never gets on top
+            if int(st["y"]) == st["ev_y"] + 4 and not st["grounded"]:
+                bumped = True
+        self.assertTrue(bumped)                   # hit the underside in mid-air
+        self.assertEqual(st["dead"], 1)           # knocked down, then crushed
+
+    def test_lift_side_is_solid(self):
+        # on step A, walk left into the lift as it passes the step's height
+        self.onto_step()
+        self.until(lambda s: s["x"] <= 24, left=True)
+        self.until(lambda s: s["ev_s"] == 3 and s["ev_y"] == 134)
+        self.a.run(4, left=True)                  # sinking past: its body beside him
+        for _ in range(10):
+            self.a.run(1, left=True)
+            st = self.full()
+            self.assertEqual(int(st["x"]) + 1, LIFT_X1 + 1)   # flush with its right side
+            self.assertEqual((st["grounded"], st["dead"]), (1, 0))
 
     def test_lift_is_drawn_where_it_is(self):
         self.a.run(80)                            # lift on its way up
@@ -456,6 +471,23 @@ class DuckAndLift(RoomBase):
                 else:
                     self.assertTrue(lc & 0x80 and rc & 0x80, f"row {r}, lift {ev}")
 
+    def test_pipe_is_grey_with_a_striated_shadow_edge(self):
+        self.a.run(80)
+        ev = self.a.peek("ev_y")
+        im = self.a.screen().astype(int)[24:216, 32:352]
+        pipe_x = ((LIFT_X0 + 4) // 4) * 4                    # 8 px pipe
+        pipe = im[ev + 8:FLOOR_Y + 20, 2 * pipe_x:2 * (pipe_x + 8)]
+        colors = {tuple(c) for c in pipe.reshape(-1, 3)}
+        self.assertEqual(len(colors), 2)                      # one grey and black only
+        grey = max(colors, key=sum)
+        self.assertTrue(max(grey) - min(grey) < 12)           # grey, not purple
+        lit = (pipe.sum(2) > 30)
+        self.assertTrue(lit[:, :12].all())                    # lit face: solid grey
+        shade = lit[:, 12:].all(1)                            # shadow edge: grey line,
+        self.assertFalse(lit[:, 12:].any(1)[~shade].any())     # or black line...
+        self.assertTrue(all(shade[i] != shade[i + 1]           # ...alternating
+                            for i in range(len(shade) - 1)))
+
     def test_pipe_is_scenery(self):
         # with the lift up, Jake can stand in the corner "in front of" the pipe
         self.until(lambda s: s["ev_s"] == 1 and s["ev_y"] < 130)
@@ -482,22 +514,59 @@ class DuckAndLift(RoomBase):
         self.until(lambda s: s["ev_s"] == 1 and s["ev_y"] < 130)
         self.to_floor_left()
         self.until(lambda s: s["dead"] == 1)
-        frames_seen, flashed = set(), False
+        frames_seen, bloody = [], 0
         for _ in range(89):
             self.a.run(1, right=True, up=True)          # input is ignored while dead
             st = self.full()
             if not st["dead"]:
                 break
-            frames_seen.add(st["anim_f"] % 10)
+            f = st["anim_f"] % NFRAMES
+            if not frames_seen or frames_seen[-1] != f:
+                frames_seen.append(f)
             self.assertLessEqual(st["x"], 8)            # he doesn't move
-            if self.a.mem(0x02C0)[0] == 0x0E:
-                flashed = True
-        self.assertEqual(frames_seen, {6, 7, 8, 9})     # squash1/2, pancake, gone
-        self.assertTrue(flashed)                        # flashes white
+            if st["dead_t"] >= 8:
+                self.assertEqual(self.a.mem(0x02C1)[0], 0x44)   # P1 is blood red...
+                bloody += 1
+            else:
+                self.assertEqual(self.a.mem(0x02C1)[0], 0x04)   # ...after the squash
+            self.assertNotIn(0x0E, list(self.a.mem(0x02C0, 3)))  # no white flash
+        # squash1, squash2, splat1, splat2, melt1-3, pool, pool fading
+        self.assertEqual(frames_seen, list(range(6, 15)))
+        self.assertGreater(bloody, 70)
         self.a.run(2)
         st = self.full()
         self.assertEqual((st["dead"], st["x"], st["y"]), (0, 100.0, FLOOR_Y))   # back at the start
         self.assertEqual(list(self.a.mem(0x02C0, 3)), [0x2A, 0x04, 0x3C])      # colors restored
+
+    def test_blood_is_red_wider_than_jake_and_melts_into_the_floor(self):
+        self.until(lambda s: s["ev_s"] == 1 and s["ev_y"] < 130)
+        self.to_floor_left()
+        self.until(lambda s: s["dead"] == 1)
+        x = int(self.full()["x"])
+        def red_pixels():
+            im = self.a.screen().astype(int)[24:216, 32:352]
+            band = im[FLOOR_Y - 12:FLOOR_Y + 20]               # around his feet
+            r, g, b = band[..., 0], band[..., 1], band[..., 2]
+            ys, xs = ((r > 60) & (r > 2 * g) & (r > 2 * b)).nonzero()
+            return ys + FLOOR_Y - 12, xs // 2                  # mode-4 pixels
+        self.a.run(20)                                         # splat: blood spatter
+        ys, xs = red_pixels()
+        self.assertTrue(len(xs))
+        self.assertLess(xs.min(), x)                           # spreads past his sides
+        self.assertGreater(xs.max(), x + 7)
+        self.assertLessEqual(ys.max(), FLOOR_Y + 19)           # on the floor, not under it
+        self.a.run(55)                                         # melted: only a pool
+        st = self.full()
+        self.assertEqual(st["dead"], 1)
+        f = st["anim_f"] % NFRAMES
+        self.assertIn(f, (13, 14))                             # pool / pool fading
+        ys, xs = red_pixels()
+        self.assertTrue(len(ys))
+        self.assertEqual(set(ys), {FLOOR_Y + 19})              # one line on the floor
+        self.a.run(20)
+        self.assertEqual(self.full()["dead"], 0)
+        ys, xs = red_pixels()
+        self.assertEqual(len(ys), 0)                           # gone after respawn
 
     def test_riding_the_lift_never_squashes(self):
         self.board_from_step()
