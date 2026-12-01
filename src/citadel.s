@@ -30,8 +30,7 @@ G_FALL       = $50          ; gravity while falling: heavier than rising (no flo
 MAX_FALL     = $0400        ; terminal fall speed 4 px/frame (< 8 px tile)
 COYOTE_FR    = 5            ; frames after leaving a ledge when a jump still works
 JBUF_FR      = 6            ; frames a jump press is remembered before landing
-SPAWN_X      = 100          ; open floor with clear air above (between slabs B and C)
-SPAWN_Y      = 156          ; feet on the floor (floor top y = 176)
+; SPAWN_X / SPAWN_Y come from tools/citadel/rooms.py via citadel_assets.inc
 
 .segment "ZEROPAGE"
 px_f:       .res 1          ; x fraction
@@ -64,7 +63,7 @@ vptr:       .res 2          ; VBI-only pointers
 vdst:       .res 2
 
 .exportzp px_f, px, py_f, py, vx_l, vx_h, vy_l, vy_h, grounded, coyote, jbuf
-.exportzp facing, anim_f, frames
+.exportzp facing, anim_f, frames, held, prev_up, dir
 
 .segment "CHARSET"
 charset:

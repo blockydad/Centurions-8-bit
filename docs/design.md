@@ -47,8 +47,20 @@ Storyline: TBD. Mission order may later depend on the story (TBD).
 
 **Controls (Terror Citadel)** — Decided (Josh): **jump = stick up**
 (up-left / up-right jump in that direction); holding up longer jumps higher.
-The **fire button is reserved for shooting**. Open question (TBD): if the
-Citadel gets ladders, up at a ladder must climb instead of jump.
+The **fire button is reserved for shooting**.
+**No ladders; elevators instead** — Decided (Josh). Up always means jump;
+vertical travel between levels of a room uses elevator platforms.
+
+Physics and controls signed off by Josh after test room v2 ("wouldn't change
+a thing") — the tuning below is now the baseline; change only on request.
+
+**Level design rule: everything needed must be reachable** — Decided (Josh).
+No platform or surface needed in normal play may sit beyond a full jump.
+Enforced automatically: `tools/citadel/reach.py` lists every standing
+surface Jake can't reach from the spawn, and `tests/test_room_reachability.py`
+fails if any exist. Blocks meant only as ceilings or decoration are marked
+`x` in the room map and skipped. The checker's jump limits come from the
+measured jump, which the physics tests pin down.
 
 **Platforming physics (Terror Citadel)** — Decided target: *Super Mario Bros.,
 not Moon Patrol.* Mid-air steering allowed; nothing floaty. Concrete rules,
@@ -141,11 +153,35 @@ Heroes: Ace McCloud (air, blue/white), Jake Rockwell (land, gold), Max Ray
 Villains: Hacker (mini-boss, missions 1–3), Doc Terror (final boss),
 Doom Drones (common enemies).
 
+## Power Xtreme transformations (Decided: required; look TBD)
+
+Each hero, at points in his mission, calls down his weapon-system upgrade,
+beamed from Sky Vault (as in the show). Needs a short in-game sequence per
+hero plus an upgraded sprite and weapon behavior.
+
+Hardware-friendly approach (Proposed, to refine once reference art arrives):
+- **Beam:** a vertical column of light from the top of the screen to the
+  hero, drawn with a stretched hardware player/missiles; its color cycles
+  each frame (and per scanline where the display allows) — no extra
+  graphics memory.
+- **Flash:** the background color pulses for a few frames while the hero's
+  colors flicker, with a rising POKEY sweep sound.
+- **Reveal:** the hero's sprite swaps to his armored/weapon version (a spare
+  hardware player carries the weapon pieces), then gameplay resumes with
+  the new weapon.
+- Per mission: Ace's upgrade fits a ship/flight sprite, Max's a sea craft,
+  Jake's the on-foot sprite (Shadow too?), so each needs its own art.
+
+**Action item (Josh):** pictures of each hero from the original cartoon
+with his weapon upgrades attached, for reference.
+
 ## Build order (Proposed)
 
 1. Toolchain + test harness. ✅ toolchain; harness next.
 2. Title screen preview → approval. ✅ poster direction approved; final art later.
 3. One Terror Citadel room: Jake walks, jumps, handles ledges; physics tests pass.
-   ✅ first build (`dist/citadel_room_test_v2.car`, 21 automated tests passing; jump on stick up) — awaiting
-   Josh's feel check in Altirra. Placeholder room and Jake art.
+   ✅ Done. Josh signed off physics and controls after v2. v3
+   (`dist/citadel_room_test_v3.car`, 26 tests): Jake's nose pixel removed,
+   grey suit accents (chest/belly/hip ports, gloves, knees, soles), reachability
+   check added. Placeholder room.
 4. Then the missions, one at a time.

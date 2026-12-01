@@ -18,6 +18,16 @@ numbered, linear instructions whenever something is needed from him.
 - **Verified hardware facts:** with a display list starting with 3 × $70,
   single-line player memory row = 32 + y; HPOS = 48 + x (x in mode-4 pixels).
   Checked by screenshot in `tests/test_citadel_physics.py`.
+- **Movement model:** `tools/citadel/physics_model.py` is an exact Python
+  copy of Jake's 6502 movement code; `tests/test_physics_model.py` proves it
+  byte for byte against the cartridge. Any change to movement in
+  `src/citadel.s` must be mirrored there (the test fails otherwise).
+- **Rooms:** maps live in `tools/citadel/rooms.py`. Every surface needed in
+  play must be reachable (Josh's rule): `tools/citadel/reach.py` plays out
+  real jumps with the model; `tests/test_room_reachability.py` enforces it.
+  Mark ceiling/decoration-only blocks `x`.
+- **Physics/controls are signed off by Josh:** don't retune unless asked.
+  Jump = stick up; fire is reserved for shooting; no ladders (elevators).
 - **Test before Josh:** every gameplay behavior (movement, collision, timing)
   gets an automated test that runs the real 6502 code in the emulator. A change
   reaches Josh only after its tests pass. Josh judges look and feel in Altirra.

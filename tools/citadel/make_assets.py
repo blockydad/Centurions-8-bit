@@ -1,52 +1,27 @@
 """Generate the Terror Citadel test room and Jake's sprite as ca65 source.
 
-Output: build/gen/citadel_assets.inc (included by src/citadel.s)
+Output: build/gen/citadel_assets.inc, build/gen/citadel_charset.inc
         previews/citadel_room.png and previews/jake_frames.png (art previews)
 
 Coordinates (shared by everything, see CLAUDE.md "one coordinate system"):
   x: 0..159 in ANTIC mode-4 pixels (1 color clock each); sprite HPOS = 48 + x
   y: 0..191 in scanlines from the top of the playfield
   A room cell (character) is 4 px wide and 8 px tall: col = x / 4, row = y / 8.
+Room maps live in tools/citadel/rooms.py.
 """
 import os
 import sys
 from PIL import Image
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from rooms import TEST_ROOM, TEST_SPAWN  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(ROOT, "build", "gen")
 os.makedirs(OUT, exist_ok=True)
+ROOM = TEST_ROOM
 
-# --------------------------------------------------------------------------
-# Room: 40 x 24 cells. '#' stone block (solid), '=' stone ledge top (solid),
-# '.' open air. Platform heights are spaced 24 px apart: a full jump clears
-# ~28 px, so each ledge is reachable from the one below.
-ROOM = [
-    "########################################",  # 0
-    "#......................................#",  # 1
-    "#......................................#",  # 2
-    "#......................................#",  # 3
-    "#......................................#",  # 4
-    "#......................................#",  # 5
-    "#......................................#",  # 6
-    "#......................................#",  # 7
-    "#......................................#",  # 8
-    "#......................................#",  # 9
-    "#......................................#",  # 10
-    "#......................................#",  # 11
-    "#......................................#",  # 12
-    "#..........................==========..#",  # 13  slab C (top y = 104), walk under
-    "#......................................#",  # 14
-    "#......................................#",  # 15
-    "#...............=========..............#",  # 16  slab B (top y = 128), walk under
-    "#......................................#",  # 17
-    "#..............................#####...#",  # 18  low ceiling (y 144..151): walk under, bump head
-    "#....=========.........................#",  # 19  step A (top y = 152) rising from the floor
-    "#....#########.........................#",  # 20
-    "#....#########.........................#",  # 21
-    "#======================================#",  # 22  floor (top y = 176)
-    "########################################",  # 23
-]
-assert len(ROOM) == 24 and all(len(r) == 40 for r in ROOM)
 
 # Mode-4 characters: 8 bytes, each byte = 4 pixels x 2 bits.
 # 0 = background, 1 = PF0 (stone), 2 = PF1 (light edge), 3 = PF2 (mortar)
@@ -59,88 +34,93 @@ def char(rows):
         out.append(b)
     return out
 
+
+BLOCK = ["1113", "1113", "1113", "3333", "1311", "1311", "1311", "3333"]
 CHARS = {
     ".": char(["0000"] * 8),
-    "#": char(["1113", "1113", "1113", "3333", "1311", "1311", "1311", "3333"]),
+    "#": char(BLOCK),
     "=": char(["2222", "1111", "1113", "3333", "1311", "1311", "1311", "3333"]),
+    "x": char(BLOCK),                 # ceiling-only block: same look, own code
 }
-CODES = {".": 0, "#": 1, "=": 2}
-SOLID = {0: 0, 1: 1, 2: 1}
+CODES = {".": 0, "#": 1, "=": 2, "x": 3}
+SOLID = {0: 0, 1: 1, 2: 1, 3: 1}
 
 # Palette (NTSC GTIA values): citadel stone in cold purple-grays.
+# Jake: P0 orange suit, P1 dark grey (suit panels, hair, gloves, soles), P2 skin.
 COLORS = {"PF0": 0x64, "PF1": 0x6A, "PF2": 0x62, "BAK": 0x00,
-          "P0": 0x2A, "P1": 0xF2, "P2": 0x3C}   # Jake: orange suit, dark brown, skin
+          "P0": 0x2A, "P1": 0x04, "P2": 0x3C}
 
 # --------------------------------------------------------------------------
 # Jake: 8 px wide, 20 px tall, three hardware players overlaid:
-#   o = P0 (orange suit), h = P1 (dark: hair, belt, gloves, boots), s = P2 (skin)
-# Drawn facing right; left-facing frames are mirrored.
-HEAD = ["...hhh..",
-        "..hhhhh.",
-        "..hssss.",
-        "..hssh s"[:8].replace(" ", "."),
+#   o = P0 (orange suit), g = P1 (dark grey), s = P2 (skin)
+# Grey accents follow the cel art: chest ports, elbows, belly and hip
+# panels, gloves, knees, boot soles. Drawn facing right; left is mirrored.
+HEAD = ["...ggg..",
+        "..ggggg.",
+        "..gssss.",
+        "..gssgs.",          # eye; no nose pixel past the face
         "...sss..",
-        "..oooo.."]
+        "..oggo.."]
 FRAMES = {
     "idle": HEAD + ["oooooooo",
+                    "o.oggo.o",          # chest ports
                     "o.oooo.o",
-                    "o.oooo.o",
-                    "o.oooo.o",
-                    "h.hhhh.h",
+                    "g.oggo.g",          # gloves, belly port
                     "..oooo..",
+                    "..oggo..",          # hip port
+                    "..oo.oo.",
+                    "..oo.oo.",
+                    "..go.og.",          # knees
                     "..oo.oo.",
                     "..oo.oo.",
                     "..oo.oo.",
                     "..oo.oo.",
-                    "..oo.oo.",
-                    "..oo.oo.",
-                    "..hh.hh.",
-                    "..hhh.hhh"[:8]],
+                    "..gg.ggg"],         # boot soles
     "walk1": HEAD + ["oooooooo",
+                     "o.oggo.o",
                      "o.oooo.o",
-                     ".ooooo.o",
-                     ".ooooo.h",
-                     ".hhhhh..",
+                     ".goggo.g",
                      "..oooo..",
+                     "..oggo..",
                      ".ooo.oo.",
                      ".oo...oo",
+                     "go....og",
                      "oo....oo",
                      "oo.....o",
                      "oo.....o",
                      "o......o",
-                     "hh.....h",
-                     "hhh....h"],
+                     "ggg....g"],
     "walk2": HEAD + ["oooooooo",
+                     "o.oggo.o",
                      "o.oooo.o",
-                     "o.ooooo.",
-                     "h.ooooo.",
-                     "..hhhhh.",
+                     "g.oggo.g",
                      "..oooo..",
+                     "..oggo..",
                      "..oooo..",
                      "...ooo..",
+                     "...go...",
                      "...oo...",
                      "...oo...",
                      "...oo...",
                      "...oo...",
-                     "...hh...",
-                     "...hhh.."],
-    "jump": ["...hhh..",
-             "..hhhhh.",
-             "o.hssss.",
-             "o.hssh.s",
+                     "...ggg.."],
+    "jump": ["...ggg..",
+             "..ggggg.",
+             "g.gssss.",
+             "o.gssgs.",
              "o..sss.o",
-             "o.oooo.o",
+             "o.oggo.o",
              "oooooooo",
+             "..oggo..",
              "..oooo..",
+             "..oggo..",
              "..oooo..",
-             "..oooo..",
-             "..hhhh..",
              ".ooooooo",
-             ".oo...oo",
+             ".go...og",
              "oo....oo",
-             "oo...hh.",
-             "hh...hhh",
-             "hhh.....",
+             "oo...oo.",
+             "gg...ggg",
+             "........",
              "........",
              "........",
              "........"],
@@ -164,6 +144,8 @@ def plane(rows, ch, mirror):
 lines = ["; generated by tools/citadel/make_assets.py - do not edit", ""]
 for name, v in COLORS.items():
     lines.append(f"COL_{name} = ${v:02X}")
+lines.append(f"SPAWN_X = {TEST_SPAWN[0]}")
+lines.append(f"SPAWN_Y = {TEST_SPAWN[1]}")
 lines.append("")
 lines.append("; room map, 40 x 24 character codes")
 lines.append("room_map:")
@@ -179,7 +161,7 @@ lines.append("; each 60 bytes = P0 (20 rows), P1 (20 rows), P2 (20 rows)")
 lines.append("jake_frames:")
 for mirror in (False, True):
     for k in ORDER:
-        for ch in "ohs":
+        for ch in "ogs":
             lines.append("  .byte " + ",".join(f"${b:02X}" for b in plane(FRAMES[k], ch, mirror)))
 open(os.path.join(OUT, "citadel_assets.inc"), "w").write("\n".join(lines) + "\n")
 
@@ -204,11 +186,12 @@ for ry, r in enumerate(ROOM):
                 v = (bits[y] >> (6 - 2 * x)) & 3
                 img.putpixel((cx * 4 + x, ry * 8 + y), RGB[v])
 img.resize((640, 384), Image.NEAREST).save(os.path.join(ROOT, "previews", "citadel_room.png"))
-SP = {"o": (230, 120, 20), "h": (70, 45, 25), "s": (240, 180, 140), ".": (20, 20, 40)}
-sheet = Image.new("RGB", (8 * 4 + 6 * 3, 20), (60, 60, 60))
+SP = {"o": (232, 128, 40), "g": (72, 72, 72), "s": (240, 180, 140), ".": (0, 0, 0)}
+sheet = Image.new("RGB", (4 * 12 - 4, 20), (40, 40, 60))
 for i, k in enumerate(ORDER):
     for y, r in enumerate(FRAMES[k]):
         for x, c in enumerate(r):
-            sheet.putpixel((i * 14 + x, y), SP[c])
+            sheet.putpixel((i * 12 + x, y), SP[c])
+# mode-4 pixels are twice as wide as tall: scale 16 x 8
 sheet.resize((sheet.width * 16, sheet.height * 8), Image.NEAREST).save(os.path.join(ROOT, "previews", "jake_frames.png"))
 print("assets written")

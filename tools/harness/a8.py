@@ -83,3 +83,5 @@ class Atari:
         except Exception:
             pass
         self.p.wait(timeout=5)
+        self.p.stdin.close()
+        self.p.stdout.close()
