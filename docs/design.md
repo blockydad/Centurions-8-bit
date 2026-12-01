@@ -58,6 +58,18 @@ Storyline: TBD. Mission order may later depend on the story (TBD).
   denser fire, tighter lift timing in the Citadel) but always comes from
   one small per-section table, so the ramp is tunable in one place.
 
+### Lives (Open — Josh raised it, to decide later)
+Questions: one shared pool for all Centurions, or a count per hero? Where
+can extra lives be earned? Claude's first thoughts, to react to later:
+- **Shared pool** reads simplest and fits the Citadel, where all three
+  heroes are in play at once (a per-hero count would let one hero's
+  deaths end the run while the others are fine, or need a rule for it).
+- **Per-hero counts** suit missions 1–3 (one hero each) and could make
+  the mission order a real choice, but complicate the Citadel.
+- **Extra lives:** a reward for beating Hacker each time; a rare Sky
+  Vault capsule at a telegraphed hard spot (fits the capsule rules); a
+  score threshold. Difficulty level sets the starting count.
+
 ### Difficulty levels (Proposed, Josh asked if feasible: yes)
 - Chosen once on the start screen, e.g. Easy / Normal / Hard.
 - Cheap on a 64 KB cartridge: one small table of numbers per level
