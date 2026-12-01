@@ -364,7 +364,8 @@ straight into the battle zone already wearing his system. The beam-in
     (the mix looked odd). Rock: keep the heavier texture near the walls,
     but no larger diagonal bits (they read as glitches) - only single
     specks and small horizontal clumps. v13: test room in rock;
-    `previews/dominion_backgrounds.png` shows both.
+    `previews/dominion_backgrounds.png` shows both. **Approved by Josh
+    after v13.**
   - Room tiles use 4 colours plus the background, so the palette is
     small. Each wing (checkpoint section) can shift it, e.g. outer ice
     caves → factory → reactor core.
@@ -493,7 +494,7 @@ plus a mission-specific twist.
   a ledge's underside on the way up) would catch only 1–2 px of his
   edge, he is nudged clear instead (out from under the lift, or onto
   the lift's open side); 3 px or more still kills. A pixel-perfect kill
-  looked like a glitch. The
+  looked like a glitch. **Signed off by Josh after v13.** The
   reachability check tries waiting for it and riding it through its whole
   cycle. **Speed and pauses signed off by Josh after v6.**
   - **Varied timing** (Josh): lifts must not all share one pause length, to
