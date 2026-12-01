@@ -509,10 +509,10 @@ plus a mission-specific twist.
   - **Varied timing** (Josh): lifts must not all share one pause length, to
     make the patterns harder. Each lift has its own `wait_bottom` /
     `wait_top` (v7); speeds/ranges per lift too.
-  - **Several lifts per room** (needed for that): only one hardware player
-    is free beside Jake, so extra lifts will be drawn as background
-    characters that move 1 px at a time (same trick as the pipe). To build
-    with the real Citadel rooms.
+  - **Several lifts per room** (needed for that): two per room since v18
+    (player 3, and the missiles as a fifth player). More than two would
+    need lifts drawn as background characters moving 1 px at a time (same
+    trick as the pipe).
   - **Hydraulic pipe** (Josh, v7): a pipe half the lift's width rises out
     of the floor under it so the lift doesn't float; scenery drawn as
     background characters in metal grey with shading along one edge (Josh)
@@ -666,4 +666,18 @@ third time, escalating per encounter) is retired.
      sprites and runs a route laid down for that room (played back like
      a recording, so no path-finding), then joins the line. The lift's
      sprite isn't needed for this.
-7. Then the missions, one at a time.
+7. Two lifts in a room. v18 (`dist/citadel_room_test_v18.car`, 73 tests):
+   room 1 (inner hall) gets lift B on the right (x 132..147), floor to a
+   new high ledge H (top 32), on its own timing (30 frames at the bottom,
+   70 at the top; lift A: 45/90). Ledge F shortened and the low block by
+   the right wall removed to make room for its shaft.
+   - The second lift is drawn with the four missiles side by side (the
+     hardware's "fifth player"), so it moves as smoothly as the first;
+     it takes the grey of the pipes (PF3). Both lifts and all pipes now
+     share one grey ($0A; was $0C lifts, $08 pipes) so the two lifts
+     look alike.
+   - Every lift rule (riding, landing, solid sides, head bumps, crushing,
+     grace, ceiling crush, switching clear of shafts) runs for each lift.
+   - A third lift in one room would need the lift-as-background trick
+     (moving 1 px by redrawing characters); not needed so far.
+8. Then the missions, one at a time.

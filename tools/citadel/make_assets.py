@@ -91,10 +91,9 @@ def cell_code(i, r, c):
     the neighbours; the map symbol alone decides solidity (rooms.py)."""
     room = ROOMS[i]["map"]
     sym = room[r][c]
-    ev = ROOMS[i]["elevator"]
     if sym == ".":
-        if ev["x"] // 4 <= c <= (ev["x"] + EV_W - 1) // 4:
-            return 0                                # the lift shaft: black
+        if any(ev["x"] // 4 <= c <= (ev["x"] + EV_W - 1) // 4 for ev in ROOMS[i]["elevators"]):
+            return 0                                # a lift shaft: black
         return BG_CODE[i](r, c)
     if sym in "#x":
         border = r in (0, len(room) - 1) or c in (0, len(room[0]) - 1)
@@ -138,9 +137,9 @@ PIPE_CODE_R = [0] + [INVERSE | (7 + 2 * (k - 1)) for k in range(1, 8)] + [INVERS
 # Jake: P0 orange suit ($2A, chosen by Josh in Altirra over $2C-$2E and
 # $1A-$1E), P1 dark grey (suit panels, hair, gloves, soles), P2 skin.
 COLORS = {"PF0": 0x94, "PF1": 0x9A, "PF2": 0x46, "BAK": 0x00,
-          "PF3": 0x08,                    # rock speckle and the lift pipe: metal grey
+          "PF3": 0x0A,                    # rock speckle, pipes, second lift: metal grey
           "P0": 0x2A, "P1": 0x04, "P2": 0x3C,
-          "P3": 0x0C}                     # elevator: light metal grey
+          "P3": 0x0A}                     # first elevator: the same grey as the second
 
 # --------------------------------------------------------------------------
 # Jake: 8 px wide, 20 px tall, three hardware players overlaid:
@@ -378,20 +377,28 @@ lines.append("  .byte " + ",".join(f"${c:02X}" for c in PIPE_CODE_L))
 lines.append("pipe_code_r:")
 lines.append("  .byte " + ",".join(f"${c:02X}" for c in PIPE_CODE_R))
 lines.append("")
-lines.append("; per room (index = room number): its lift, pipe column, neighbours")
-cols = {"rm_ev_x": [], "rm_ev_top": [], "rm_ev_bot": [], "rm_ev_wb": [], "rm_ev_wt": [],
-        "rm_pipe": [], "rm_left": [], "rm_right": []}
+lines.append("; per room (index = room number): its lifts (1 or 2: lift 0 at")
+lines.append("; [room], lift 1 at [NROOMS + room]), pipe columns, neighbours")
+cols = {"rm_nl": [], "rm_left": [], "rm_right": []}
+lcols = {"rm_ev_x": [], "rm_ev_top": [], "rm_ev_bot": [], "rm_ev_wb": [], "rm_ev_wt": [],
+         "rm_pipe": []}
 for i, room in enumerate(ROOMS):
-    ev = room["elevator"]
-    pipe = (ev["x"] + 4) // 4
-    for r in range(1, FLOOR_ROW):            # the pipe's cells must be open air
-        assert room["map"][r][pipe] == "." and room["map"][r][pipe + 1] == ".", (room["name"], r)
-    for k, v in (("rm_ev_x", ev["x"]), ("rm_ev_top", ev["top"]), ("rm_ev_bot", ev["bottom"]),
-                 ("rm_ev_wb", ev["wait_bottom"]), ("rm_ev_wt", ev["wait_top"]), ("rm_pipe", pipe),
-                 ("rm_left", room["exits"].get("left", 0xFF)),
-                 ("rm_right", room["exits"].get("right", 0xFF))):
-        cols[k].append(v)
-for k, vals in cols.items():
+    cols["rm_nl"].append(len(room["elevators"]))
+    cols["rm_left"].append(room["exits"].get("left", 0xFF))
+    cols["rm_right"].append(room["exits"].get("right", 0xFF))
+for k in range(2):
+    for i, room in enumerate(ROOMS):
+        evs = room["elevators"]
+        ev = evs[k] if k < len(evs) else dict(x=0, top=0, bottom=0, wait_bottom=1, wait_top=1)
+        pipe = (ev["x"] + 4) // 4
+        if k < len(evs):
+            for r in range(1, FLOOR_ROW):    # the pipe's cells must be open air
+                assert room["map"][r][pipe] == "." and room["map"][r][pipe + 1] == ".", (room["name"], k, r)
+        for key, v in (("rm_ev_x", ev["x"]), ("rm_ev_top", ev["top"]), ("rm_ev_bot", ev["bottom"]),
+                       ("rm_ev_wb", ev["wait_bottom"]), ("rm_ev_wt", ev["wait_top"]),
+                       ("rm_pipe", pipe)):
+            lcols[key].append(v)
+for k, vals in list(cols.items()) + list(lcols.items()):
     lines.append(f"{k}: .byte " + ",".join(str(v) for v in vals))
 lines.append("room_lo: .byte " + ",".join(f"<room_map{i}" for i in range(len(ROOMS))))
 lines.append("room_hi: .byte " + ",".join(f">room_map{i}" for i in range(len(ROOMS))))

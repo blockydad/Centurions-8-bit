@@ -19,7 +19,8 @@ FIELDS = ["px_f", "px", "py_f", "py", "vx_l", "vx_h", "vy_l", "vy_h",
           "grounded", "coyote", "jbuf", "held", "prev_up", "dir", "facing",
           "down_held", "ducking", "ev_y", "ev_t", "ev_s", "on_ev", "dead", "dead_t",
           "room", "xfer", "ent_x", "ent_y", "ftop", "act", "swreq",
-          "hx0", "hx1", "hx2", "hy0", "hy1", "hy2", "hface0", "hface1", "hface2"]
+          "hx0", "hx1", "hx2", "hy0", "hy1", "hy2", "hface0", "hface1", "hface2",
+          "e2_y", "e2_t", "e2_s"]
 L, R, U, D, K = pm.LEFT, pm.RIGHT, pm.UP, pm.DOWN, pm.KEY
 LEDGE_D_TOP = 72
 
@@ -285,6 +286,43 @@ def switching_inputs():
     return p.seq, log, ace_x
 
 
+def lift_b_inputs():
+    """Room 1's second lift: past lift A while it's up, onto lift B at the
+    floor, ride it up to ledge H and step off; then wait under lift B on
+    the floor and get crushed by it."""
+    p = Planner()
+    to_room_1(p)
+    p.until(lambda s: s.ev_s == 2)                    # lift A waiting at the top
+    p.until(lambda s: s.px >= 108, R)                 # past it
+    p.press(0, 10)
+    p.until(lambda s: s.e2_s == 2)                    # lift B up: cross its shaft
+    p.until(lambda s: s.px >= 148, R)                 # (squatting under step G)
+    p.press(0, 10)
+    p.until(lambda s: s.e2_s == 0, 0)                 # it's down: step on from the right
+    p.until(lambda s: s.on_ev == 2, L)
+    p.press(0, 5)
+    rode = p.s.on_ev
+    p.until(lambda s: s.e2_s == 2)                    # at the top, level with ledge H
+    p.until(lambda s: s.px <= 120, L)                 # onto ledge H
+    p.press(0, 10)
+    on_h = (p.s.py, p.s.on_ev, p.s.dead)
+    return p.seq, rode, on_h
+
+
+def lift_b_squash_inputs():
+    p = Planner()
+    to_room_1(p)
+    p.until(lambda s: s.ev_s == 2)
+    p.until(lambda s: s.px >= 108, R)
+    p.until(lambda s: s.e2_s == 2)                    # lift B up at the top
+    p.until(lambda s: s.px >= 136, R)                 # under it
+    p.press(0, 2)
+    p.until(lambda s: s.dead, 0)
+    p.until(lambda s: not s.dead, 0)
+    p.press(0, 5)
+    return p.seq, p.s
+
+
 class ModelMatchesCartridge(unittest.TestCase):
     def check(self, inputs, label):
         a = Atari()
@@ -366,6 +404,17 @@ class ModelMatchesCartridge(unittest.TestCase):
         self.assertEqual(log[4], (18, 9, 0, 156, 156))    # single file at room 1's door
         self.assertEqual(log[5], (1, 9, 1))               # Ace, next in line
         self.check(seq, "switching")
+
+    def test_second_lift_ride_to_ledge_h(self):
+        seq, rode, on_h = lift_b_inputs()
+        self.assertEqual(rode, 2)                         # on lift B
+        self.assertEqual(on_h, (12, 0, 0))                # standing on ledge H (top 32)
+        self.check(seq + random_inputs(8, 400), "lift B + seed 8")
+
+    def test_second_lift_crushes(self):
+        seq, end = lift_b_squash_inputs()
+        self.assertEqual((end.room, end.px, end.dead), (1, 18, 0))   # crushed, respawned
+        self.check(seq, "lift B squash")
 
     def test_ceiling_grace(self):
         for target, dies in ((14, 0), (15, 0), (16, 1)):    # 1, 2, 3 px under the ledge

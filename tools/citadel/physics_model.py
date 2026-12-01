@@ -7,7 +7,7 @@ tests/test_physics_model.py runs random input through this model and the
 real cartridge side by side and fails on any difference - if you change
 src/citadel.s, change this file to match.
 """
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 # tuning: must equal src/citadel.s
 WALK_MAX = 0x0140
@@ -75,8 +75,20 @@ class S:
     hface0: int = 0
     hface1: int = 0
     hface2: int = 0
+    e2_y: int = 0        # the room's second lift (if any); the first is ev_y...
+    e2_t: int = 0
+    e2_s: int = 0
+    # working values (not part of the compared state): this frame's lift
+    # movements, overlap before the x move, which lift ev_* is now
+    ev_dy: int = field(default=0, compare=False)
+    e2_dy: int = field(default=0, compare=False)
+    lov: int = field(default=0, compare=False)
+    lov2: int = field(default=0, compare=False)
+    lcur: int = field(default=0, compare=False)
+    pfeet: int = field(default=0, compare=False)
 
 
+NO_LIFT = dict(x=0, top=0, bottom=0, wait_bottom=1, wait_top=1)
 DOOR_RIGHT = 154         # px at or past this (and below 240) = through the right door
 DOOR_LEFT = 240          # px wrapped to here or past = through the left door
 XFER_FRAMES = 6          # 4 frames drawing the room, 2 drawing the waiting heroes
@@ -87,9 +99,15 @@ class Room:
     """One room. Rooms joined by doors belong to a World; a Room made on its
     own is a world of one (no doors)."""
 
-    def __init__(self, rows, elevator, spawn=(0, 0), solid="#=x", exits=None):
+    def __init__(self, rows, elevators, spawn=(0, 0), solid="#=x", exits=None):
         self.flat = [1 if c in solid else 0 for r in rows for c in r]
-        self.ev = elevator               # dict(x, top, bottom, wait_bottom, wait_top)
+        if isinstance(elevators, dict):
+            elevators = [elevators]
+        # dict(x, top, bottom, wait_bottom, wait_top) each; a missing second
+        # lift is a dummy, as in the cartridge's tables
+        self.lifts = list(elevators) + [NO_LIFT] * (2 - len(elevators))
+        self.nlifts = len(elevators)
+        self.ev = self.lifts[0]          # the current lift (SwapLift)
         self.spawn = spawn               # where Jake starts (first room) / test spawn
         self.exits = dict(exits or {})   # side -> room index
         self.index = 0
@@ -132,15 +150,41 @@ class World:
     @classmethod
     def from_rooms(cls, defs, solid="#=x"):
         """From rooms.ROOMS."""
-        return cls([Room(d["map"], d["elevator"], solid=solid, exits=d["exits"]) for d in defs])
+        return cls([Room(d["map"], d["elevators"], solid=solid, exits=d["exits"]) for d in defs])
 
 
 def _set_room(room, s):
-    """SetRoom: the room's lift reset to waiting at the bottom; Jake's
+    """SetRoom: the room's lifts reset to waiting at the bottom; Jake's
     position becomes where he respawns."""
-    ev = room.ev
-    s.ev_y, s.ev_s, s.ev_t, s.on_ev = ev["bottom"], 0, ev["wait_bottom"], 0
+    a, b = room.lifts
+    s.ev_y, s.ev_s, s.ev_t = a["bottom"], 0, a["wait_bottom"]
+    s.e2_y, s.e2_s, s.e2_t = b["bottom"], 0, b["wait_bottom"]
+    s.on_ev = 0
+    s.lcur = 0
+    room.ev = room.lifts[0]
     s.ent_x, s.ent_y = s.px, s.py
+
+
+def _swap(room, s):
+    """SwapLift: the other lift becomes the current one."""
+    s.ev_y, s.e2_y = s.e2_y, s.ev_y
+    s.ev_t, s.e2_t = s.e2_t, s.ev_t
+    s.ev_s, s.e2_s = s.e2_s, s.ev_s
+    s.ev_dy, s.e2_dy = s.e2_dy, s.ev_dy
+    s.lov, s.lov2 = s.lov2, s.lov
+    s.lcur ^= 1
+    room.ev = room.lifts[s.lcur]
+
+
+def _both(room, s, rule):
+    """Run rule(room, s) for the first lift, then for the second (if any)."""
+    r = rule(room, s)
+    if room.nlifts == 2:
+        _swap(room, s)
+        r2 = rule(room, s)
+        _swap(room, s)
+        return r, r2
+    return r, None
 
 
 def _side_hit(room, s, col):
@@ -184,8 +228,8 @@ def elevator(room, s):
 
 
 def _death_step(room, s):
-    if s.on_ev:                       # crushed on the lift: remains ride it
-        s.py = (s.ev_y - 20) & 0xFF
+    if s.on_ev:                       # crushed on a lift: remains ride it
+        s.py = ((s.e2_y if s.on_ev == 2 else s.ev_y) - 20) & 0xFF
     s.dead_t = (s.dead_t + 1) & 0xFF
     if s.dead_t >= DEAD_FRAMES:
         s.dead = s.dead_t = 0
@@ -278,10 +322,10 @@ def _fit_or_duck(room, s):
     return False
 
 
-def _squash(room, s, ev_dy):
+def _squash_lift(room, s):
     """A descending lift crushes Jake on the ground; in mid-air it knocks
-    him down ahead of it."""
-    if s.on_ev or ev_dy != 1 or not _lift_box(room, s):
+    him down ahead of it. (Not the lift he rides.)"""
+    if s.on_ev == s.lcur + 1 or s.ev_dy != 1 or not _lift_box(room, s):
         return
     if s.grounded:
         if _lift_grace(room, s):
@@ -296,26 +340,34 @@ def _squash(room, s, ev_dy):
 
 def step(where, s, stick):
     """One frame: ReadInput, then (while a new room is being drawn) just
-    the transfer, or Elevator and Physics + Squash (or the death sequence
+    the transfer, or the lifts and Physics + Squash (or the death sequence
     while squashed), exactly as the 6502 does. 'where' is a World or any
     Room of it; the current room is s.room."""
     world = where if isinstance(where, World) else where.world
     room = world.rooms[s.room]
+    room.ev = room.lifts[0]
     s = replace(s)
+    s.lcur = 0
     _read_input(s, stick)
     s.swreq = 1 if stick & KEY else 0
     if s.xfer:
         s.xfer -= 1
         return s
-    ev_dy = elevator(room, s)
+    s.ev_dy = elevator(room, s)
+    if room.nlifts == 2:
+        _swap(room, s)
+        s.ev_dy = elevator(room, s)
+        _swap(room, s)
     if s.dead:
         _death_step(room, s)
         return s
     _switch(room, s)
     if s.xfer:
         return s                                 # switched: paused while redrawing
-    s = _physics(room, s, ev_dy)
-    _squash(world.rooms[s.room], s, ev_dy)
+    s = _physics(room, s)
+    room = world.rooms[s.room]
+    room.ev = room.lifts[0]
+    _both(room, s, _squash_lift)
     return s
 
 
@@ -323,10 +375,8 @@ def _switch(room, s):
     """Switch: space -> the next hero takes over where he waits."""
     if not s.swreq or not s.grounded or s.on_ev or s.ducking:
         return
-    ev = room.ev
-    cl = s.px & 0xFC
-    if not (ev["x"] + EV_W - 1 < cl or ((cl + 11) & 0xFF) < ev["x"]):
-        return                                   # his drawing would meet the shaft
+    if any(_both(room, s, _shaft_blocked)):
+        return                                   # his drawing would meet a shaft
     _set_hero(s, s.act, s.px, s.py, s.facing)
     s.act = (s.act + 1) % 3
     s.px, s.py, s.facing = _hero(s, s.act)
@@ -334,6 +384,13 @@ def _switch(room, s):
     s.px_f = s.py_f = s.vx = s.vy = s.jbuf = 0
     s.coyote = COYOTE_FR
     s.xfer = SWITCH_FRAMES
+
+
+def _shaft_blocked(room, s):
+    """ShaftClear (inverted): his 3 drawn cell columns overlap the lift's shaft."""
+    ev = room.ev
+    cl = s.px & 0xFC
+    return not (ev["x"] + EV_W - 1 < cl or ((cl + 11) & 0xFF) < ev["x"])
 
 
 def _read_input(s, stick):
@@ -350,19 +407,69 @@ def _read_input(s, stick):
     s.prev_up = s.held
 
 
-def _physics(room, s, ev_dy):
-    """Physics: exactly as the 6502 routine."""
+def _ride(room, s):
+    """Ride: carried by the (current) lift; True if crushed on a ceiling."""
+    if not s.ev_dy:
+        return False
+    dy = 1 if s.ev_dy == 1 else -1
+    s.py = (s.py + dy) & 0xFF
+    if dy < 0 and _row_hit(room, s, _box_top(s)) and not _ceil_grace(room, s, _box_top(s)):
+        # crushed against the ceiling; remains squeezed onto the lift
+        s.dead, s.dead_t = 1, 0
+        s.px, s.px_f = (room.ev["x"] + 4) & 0xFF, 0
+        s.vx = s.vy = 0
+        return True
+    return False
+
+
+def _side_push(room, s):
+    """SidePush: walking into the (current) lift's side stops him flush."""
     ev = room.ev
+    if s.vx and not s.lov and _lift_box(room, s):
+        if not s.vx & 0x8000:
+            s.px, s.px_f = (ev["x"] - 7) & 0xFF, 0xFF
+        else:
+            s.px, s.px_f = (ev["x"] + EV_W - 1) & 0xFF, 0
+        s.vx = 0
+
+
+def _land_lift(room, s):
+    """LandLift: land on the (current) lift; True if he did."""
+    feet = (s.py + 20) & 0xFF
+    if (_lift_x(room, s) and ((s.ev_y + 3) & 0xFF) >= s.pfeet and feet >= s.ev_y
+            and not _row_hit(room, s, (s.ev_y - 1) & 0xFF)):
+        s.py = (s.ev_y - 20) & 0xFF
+        s.py_f = 0
+        s.vy = 0
+        s.grounded = 1
+        s.on_ev = 1 + s.lcur
+        return True
+    return False
+
+
+def _head_lift(room, s):
+    """HeadLift: head bump on the (current) lift's underside."""
+    if _lift_x(room, s):
+        bottom = (s.ev_y + 3) & 0xFF
+        if s.py <= bottom and ((s.pfeet - 20) & 0xFF) > bottom:
+            s.py = (s.ev_y + 4) & 0xFF
+            s.py_f = 0
+            s.vy = 0
+
+
+def _physics(room, s):
+    """Physics: exactly as the 6502 routine."""
     wasg = s.grounded
 
     # ---- ride the elevator ----
-    if s.on_ev and ev_dy:
-        s.py = (s.py + ev_dy) & 0xFF
-        if ev_dy < 0 and _row_hit(room, s, _box_top(s)) and not _ceil_grace(room, s, _box_top(s)):
-            # crushed against the ceiling; remains squeezed onto the lift
-            s.dead, s.dead_t = 1, 0
-            s.px, s.px_f = (ev["x"] + 4) & 0xFF, 0
-            s.vx = s.vy = 0
+    if s.on_ev:
+        if s.on_ev == 2:
+            _swap(room, s)
+            crushed = _ride(room, s)
+            _swap(room, s)
+        else:
+            crushed = _ride(room, s)
+        if crushed:
             return s
 
     # ---- duck ----
@@ -419,7 +526,11 @@ def _physics(room, s, ev_dy):
         s.vy = MAX_FALL
 
     # ---- move x ----
-    lov = _lift_box(room, s)
+    s.lov = _lift_box(room, s)
+    if room.nlifts == 2:
+        _swap(room, s)
+        s.lov = _lift_box(room, s)
+        _swap(room, s)
     x16 = ((s.px << 8) | s.px_f) + s.vx
     s.px, s.px_f = (x16 >> 8) & 0xFF, x16 & 0xFF
     if s.px >= DOOR_RIGHT:                       # through a door
@@ -447,32 +558,22 @@ def _physics(room, s, ev_dy):
                 s.px = (col * 4 + 3) & 0xFF
                 s.px_f = 0
                 s.vx = 0
-    # the lift is solid: walking into its side stops him flush
-    if s.vx and not lov and _lift_box(room, s):
-        if not s.vx & 0x8000:
-            s.px, s.px_f = (ev["x"] - 7) & 0xFF, 0xFF
-        else:
-            s.px, s.px_f = (ev["x"] + EV_W - 1) & 0xFF, 0
-        s.vx = 0
+    # the lifts are solid at the sides
+    _both(room, s, _side_push)
 
     # ---- move y ----
-    pfeet = (s.py + 20) & 0xFF
+    s.pfeet = (s.py + 20) & 0xFF
     y16 = ((s.py << 8) | s.py_f) + s.vy
     s.py, s.py_f = (y16 >> 8) & 0xFF, y16 & 0xFF
     if not s.vy & 0x8000:
-        feet = (s.py + 20) & 0xFF
-        on_lift = (_lift_x(room, s) and ((s.ev_y + 3) & 0xFF) >= pfeet
-                   and feet >= s.ev_y
-                   and not _row_hit(room, s, (s.ev_y - 1) & 0xFF))
-        if on_lift:
-            s.py = (s.ev_y - 20) & 0xFF
-            s.py_f = 0
-            s.vy = 0
-            s.grounded = 1
-            s.on_ev = 1
-        else:
+        landed = _land_lift(room, s)
+        if not landed and room.nlifts == 2:
+            _swap(room, s)
+            landed = _land_lift(room, s)
+            _swap(room, s)
+        if not landed:
             s.on_ev = 0
-            t = feet
+            t = (s.py + 20) & 0xFF
             if _row_hit(room, s, t):
                 s.py = ((t & 0xF8) - 20) & 0xFF
                 s.py_f = 0
@@ -488,13 +589,7 @@ def _physics(room, s, ev_dy):
             s.py = ((t & 0xF8) + 8) & 0xFF
             s.py_f = 0
             s.vy = 0
-        # the lift's underside is solid too
-        if _lift_x(room, s):
-            bottom = (s.ev_y + 3) & 0xFF
-            if s.py <= bottom and ((pfeet - 20) & 0xFF) > bottom:
-                s.py = (s.ev_y + 4) & 0xFF
-                s.py_f = 0
-                s.vy = 0
+        _both(room, s, _head_lift)            # lifts' undersides are solid too
 
     # ---- fall damage, coyote ----
     if s.grounded:

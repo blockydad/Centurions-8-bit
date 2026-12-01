@@ -21,7 +21,9 @@ solid all round: Jake lands on it from above; being under it as it comes
 down is deadly. A hydraulic pipe, half the lift's width and centered under
 it, rises out of the floor to hold it up; it is scenery (drawn as
 background characters in cell columns (x+4)/4 and (x+8)/4, which must be
-open air above the floor). One lift per room for now.
+open air above the floor). Up to two lifts per room: the first is drawn
+with hardware player 3, the second with the four missiles (the hardware's
+"fifth player", in the grey of the pipes).
 
 background: how deep into Dominion the room is (Josh): "rock" for the
 outer rooms cut into the mountain, "panels" deeper inside the base.
@@ -57,7 +59,7 @@ ROOMS = [
          ],
          # one lift in the shaft at the far left (x 4..19), from the floor up
          # to the level of ledge D
-         elevator=dict(x=4, top=72, bottom=176, wait_bottom=60, wait_top=60)),
+         elevators=[dict(x=4, top=72, bottom=176, wait_bottom=60, wait_top=60)]),
 
     dict(name="inner hall", background="panels", exits=dict(left=0),
          map=[
@@ -65,30 +67,32 @@ ROOMS = [
              "#......................................#",  # 1
              "#......................................#",  # 2
              "#......................................#",  # 3
-             "#......................................#",  # 4
+             "#......................==========......#",  # 4   ledge H (top y = 32): from lift B's top
              "#......................................#",  # 5
              "#......................................#",  # 6
              "#......................................#",  # 7
-             "#...===============....................#",  # 8   ledge E (top y = 64): from the lift's top
+             "#...===============....................#",  # 8   ledge E (top y = 64): from lift A's top
              "#......................................#",  # 9
              "#......................................#",  # 10
              "#......................................#",  # 11
              "#......................................#",  # 12
              "#......................................#",  # 13
-             "#.........................===========..#",  # 14  ledge F (top y = 112): jump off the lift
+             "#.........................======.......#",  # 14  ledge F (top y = 112): off either lift
              "#......................................#",  # 15
              "#......................................#",  # 16
              "#......................................#",  # 17
              "#......................................#",  # 18
              "........................=========......#",  # 19  step G (top y = 152); door to room 0
-             "...................................#####",  # 20  (rows 19-21)
-             "...................................#####",  # 21
+             ".......................................#",  # 20  (rows 19-21)
+             ".......................................#",  # 21
              "#======================================#",  # 22  floor (top y = 176): the lift's
              "########################################",  # 23  shaft is in the walkway's path
          ],
-         # mid-room lift (x 76..91), floor to ledge E; a short wait at the
-         # bottom and a long one at the top (Josh: vary the pauses)
-         elevator=dict(x=76, top=64, bottom=176, wait_bottom=45, wait_top=90)),
+         # lift A mid-room (x 76..91), floor to ledge E: a short wait at the
+         # bottom and a long one at the top (Josh: vary the pauses); lift B
+         # on the right (x 132..147), floor to ledge H, on its own timing
+         elevators=[dict(x=76, top=64, bottom=176, wait_bottom=45, wait_top=90),
+                    dict(x=132, top=32, bottom=176, wait_bottom=30, wait_top=70)]),
 ]
 
 START_ROOM = 0
@@ -115,9 +119,8 @@ def standing_spot_ok(room, x, y=ARRIVE_Y):
     rows = range(y >> 3, (y + 19) // 8 + 1)
     clear = all(m[r][c] == "." for r in rows for c in cols)
     floor = all(m[(y + 20) >> 3][c] in SOLID_CELLS for c in cols)
-    ev = room["elevator"]
     cl = x & 0xFC
-    away = cl > ev["x"] + EV_W - 1 or cl + 11 < ev["x"]
+    away = all(cl > ev["x"] + EV_W - 1 or cl + 11 < ev["x"] for ev in room["elevators"])
     return clear and floor and away and 0 <= x <= 153
 
 SOLID_CELLS = "#=x"
@@ -146,6 +149,7 @@ def entries(i):
 
 for _i, _room in enumerate(ROOMS):
     _m = _room["map"]
+    assert 1 <= len(_room["elevators"]) <= 2, _room["name"]
     assert len(_m) == 24 and all(len(r) == 40 for r in _m), _room["name"]
     assert _m[FLOOR_ROW].strip("#=") == "", _room["name"]
     for _side, _c in (("left", 0), ("right", 39)):
@@ -168,5 +172,5 @@ for _i, _room in enumerate(ROOMS):
 # the first room, under its old names (tests and tools written for one room)
 TEST_ROOM = ROOMS[0]["map"]
 TEST_SPAWN = START_SPAWN
-TEST_ELEVATORS = [ROOMS[0]["elevator"]]
+TEST_ELEVATORS = ROOMS[0]["elevators"]
 TEST_BACKGROUND = ROOMS[0]["background"]

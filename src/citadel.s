@@ -23,7 +23,8 @@ CHARRAM = $2800             ; the character set, copied to RAM (waiting heroes
 HGLYPH  = 96
 PMG     = $3000             ; player/missile area (2 KB aligned)
 P0MEM   = PMG + $400        ; single-line players: P0 $3400, P1 $3500, P2 $3600
-P3MEM   = PMG + $700        ; elevator
+P3MEM   = PMG + $700        ; first elevator
+MMEM    = PMG + $300        ; missiles: second elevator
 VOFF    = 32                ; player memory row of the first playfield line
 
 ; ---- movement tuning (8.8 fixed point, pixels per frame at 60 fps) -------
@@ -96,6 +97,9 @@ hy2:        .res 1
 hface0:     .res 1
 hface1:     .res 1
 hface2:     .res 1
+e2_y:       .res 1          ; the room's second lift (if any): top line,
+e2_t:       .res 1          ; pause timer, state - the first lift is ev_y,
+e2_s:       .res 1          ; ev_t, ev_s (swapped in turn by SwapLift)
 ; --- the current room's lift (set by SetRoom from the rm_ tables) ---
 ev_x:       .res 1          ; left edge
 ev_r:       .res 1          ; ev_x + 15: right edge
@@ -108,29 +112,21 @@ ev_wb:      .res 1          ; pause at the bottom
 ev_wt:      .res 1          ; pause at the top
 pipe_col:   .res 1
 rmoff:      .res 2          ; room map address - SCREEN (collision reads the map)
-; --- drawing the waiting heroes into the room (DrawHero) ---
-hh:         .res 1          ; hero
-slot:       .res 1          ; 0/1: which 12 glyphs (96.., 108..)
-gb:         .res 1          ; first glyph of the slot
-c0:         .res 1          ; top-left cell
-r0:         .res 1
-sh:         .res 1          ; px & 3
-yoff:       .res 1          ; py & 7
-kk:         .res 1
-ii:         .res 1
-jj:         .res 1
-hrow:       .res 1
-v0:         .res 3          ; one row of the hero, shifted into 3 cells
-m0:         .res 3          ; its mask
+; --- drawing the waiting heroes into the room (DrawHero): pointers ---
 cptr:       .res 2          ; glyph pointer
 sptr:       .res 2          ; screen pointer
 rptr:       .res 2          ; room map pointer
 bptr:       .res 2          ; standby image pointer
 cbase:      .res 2          ; the slot's first glyph in CHARRAM
 dptr:       .res 2          ; glyph being filled (pass 1)
-gbuf:       .res 8          ; one glyph being copied
 ; --- everything else ---
 ev_dy:      .res 1          ; elevator movement this frame ($FF up, 0, 1 down)
+e2_dy:      .res 1          ; ...the second lift's
+lcur:       .res 1          ; which lift ev_* is now (0/1; 0 between steps)
+nlifts:     .res 1          ; lifts in this room (1-2)
+vy0:        .res 1          ; lift tops for the VBI to draw (never swapped)
+vy1:        .res 1
+old_e2_y:   .res 1
 anim_t:     .res 1
 anim_f:     .res 1          ; sprite frame 0..11
 frames:     .res 2          ; physics steps run
@@ -145,6 +141,7 @@ negmax_l:   .res 1
 negmax_h:   .res 1
 pfeet:      .res 1          ; feet line before this frame's vertical move
 lov:        .res 1          ; box overlapped the lift before the horizontal move
+lov2:       .res 1          ; ...the second lift
 gsave:      .res 1          ; px before a grace nudge (to undo it)
 wasg:       .res 1          ; grounded at the start of this physics step
 col:        .res 1
@@ -161,6 +158,32 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .exportzp down_held, ducking, ev_y, ev_t, ev_s, on_ev, dead, dead_t
 .exportzp room, xfer, ent_x, ent_y, ftop, ev_x, act, swreq
 .exportzp hx0, hx1, hx2, hy0, hy1, hy2, hface0, hface1, hface2
+.exportzp e2_y, e2_t, e2_s, nlifts, lcur
+
+.segment "BSS"             ; page 6
+; --- drawing the waiting heroes into the room (DrawHero) ---
+hh:         .res 1          ; hero
+slot:       .res 1          ; 0/1: which 12 glyphs (96.., 108..)
+gb:         .res 1          ; first glyph of the slot
+c0:         .res 1          ; top-left cell
+r0:         .res 1
+sh:         .res 1          ; px & 3
+yoff:       .res 1          ; py & 7
+kk:         .res 1
+ii:         .res 1
+jj:         .res 1
+hrow:       .res 1
+v0:         .res 3          ; one row of the hero, shifted into 3 cells
+m0:         .res 3          ; its mask
+gbuf:       .res 8          ; one glyph being copied
+vcol:       .res 1          ; VBI: pipe column
+; --- the current room's lifts (SetRoom), [0] first, [1] second ---
+l_x:        .res 2
+l_top:      .res 2
+l_bot:      .res 2
+l_wb:       .res 2
+l_wt:       .res 2
+l_pipe:     .res 2
 
 .segment "CHARSET"
 charset:
@@ -277,11 +300,12 @@ start:
         sta SIZEP0
         sta SIZEP1
         sta SIZEP2
+        lda #$55                        ; missiles: double width (second lift)
         sta SIZEM
         lda #1                          ; elevator: double width (16 px)
         sta SIZEP3
-        lda #1                          ; players in front of the playfield
-        sta GPRIOR
+        lda #$11                        ; players in front of the playfield;
+        sta GPRIOR                      ; missiles as a 5th player (PF3 grey)
         lda #3                          ; players + missiles on
         sta GRACTL
 
@@ -302,9 +326,13 @@ start:
         sta ftop
         lda #START_ROOM
         sta room
-        jsr SetRoom                     ; lift waits at the bottom
+        jsr SetRoom                     ; lifts wait at the bottom
         lda ev_y
         sta old_ev_y
+        sta vy0
+        lda e2_y
+        sta old_e2_y
+        sta vy1
         lda #6                          ; draw the whole room now
         sta xfer
 @cp:    jsr Transfer
@@ -331,7 +359,12 @@ Main:
         jsr Transfer                    ; new room: draw it, play paused
         jmp @anim
 @play:  jsr Elevator
-        lda dead
+        jsr TwoLifts
+        bne @one
+        jsr SwapLift
+        jsr Elevator
+        jsr SwapLift
+@one:   lda dead
         beq @alive
         jsr DeathStep                   ; squashed: no movement, count down
         jmp @anim
@@ -341,17 +374,74 @@ Main:
         jsr Physics
         jsr Squash
 @anim:  jsr Animate
+        lda ev_y                        ; lift tops for the VBI (lcur = 0 here)
+        sta vy0
+        lda e2_y
+        sta vy1
         inc frames
         bne Main
         inc frames+1
         jmp Main
 
 ; ---------------------------------------------------------------------------
-; SetRoom: make 'room' current: its lift (reset to waiting at the bottom)
-; and pipe; Jake's position now becomes where he respawns in it.
+; SetRoom: make 'room' current: its lifts (reset to waiting at the bottom)
+; and pipes; Jake's position now becomes where he respawns in it.
 SetRoom:
         ldx room
-        lda rm_ev_x,x
+        lda rm_nl,x
+        sta nlifts
+        ldy #0                          ; lift 0 at [room], lift 1 at [NROOMS + room]
+@lift:  lda rm_ev_x,x
+        sta l_x,y
+        lda rm_ev_top,x
+        sta l_top,y
+        lda rm_ev_bot,x
+        sta l_bot,y
+        lda rm_ev_wb,x
+        sta l_wb,y
+        lda rm_ev_wt,x
+        sta l_wt,y
+        lda rm_pipe,x
+        sta l_pipe,y
+        txa
+        clc
+        adc #NROOMS
+        tax
+        iny
+        cpy #2
+        bne @lift
+        lda l_bot                       ; both lifts wait at the bottom
+        sta ev_y
+        lda l_bot+1
+        sta e2_y
+        lda l_wb
+        sta ev_t
+        lda l_wb+1
+        sta e2_t
+        lda #0
+        sta ev_s
+        sta e2_s
+        sta on_ev
+        sta lcur
+        jsr LoadLift
+        ldx room
+        lda room_lo,x                   ; collision reads the room's map
+        sec
+        sbc #<SCREEN
+        sta rmoff
+        lda room_hi,x
+        sbc #>SCREEN
+        sta rmoff+1
+        lda px
+        sta ent_x
+        lda py
+        sta ent_y
+        rts
+
+; LoadLift: the working lift values (ev_x, ev_r, ...) for lift lcur
+LoadLift:
+        ldx lcur
+        lda l_x,x
         sta ev_x
         clc
         adc #EV_W - 1
@@ -367,32 +457,52 @@ SetRoom:
         sec
         sbc #7
         sta ev_l7
-        lda rm_ev_top,x
+        lda l_top,x
         sta ev_top
-        lda rm_ev_bot,x
+        lda l_bot,x
         sta ev_bot
-        sta ev_y
-        lda rm_ev_wb,x
+        lda l_wb,x
         sta ev_wb
-        sta ev_t
-        lda rm_ev_wt,x
+        lda l_wt,x
         sta ev_wt
-        lda rm_pipe,x
+        lda l_pipe,x
         sta pipe_col
-        lda room_lo,x                   ; collision reads the room's map
-        sec
-        sbc #<SCREEN
-        sta rmoff
-        lda room_hi,x
-        sbc #>SCREEN
-        sta rmoff+1
-        lda #0
-        sta ev_s
-        sta on_ev
-        lda px
-        sta ent_x
-        lda py
-        sta ent_y
+        rts
+
+; SwapLift: make the other lift the current one: its state into ev_y,
+; ev_t, ev_s, ev_dy, lov (and back), its values into ev_x... Every lift rule
+; is written for "the lift" (ev_*); with two lifts each rule runs, swaps,
+; runs again and swaps back.
+SwapLift:
+        ldx ev_y
+        ldy e2_y
+        stx e2_y
+        sty ev_y
+        ldx ev_t
+        ldy e2_t
+        stx e2_t
+        sty ev_t
+        ldx ev_s
+        ldy e2_s
+        stx e2_s
+        sty ev_s
+        ldx ev_dy
+        ldy e2_dy
+        stx e2_dy
+        sty ev_dy
+        ldx lov
+        ldy lov2
+        stx lov2
+        sty lov
+        lda lcur
+        eor #1
+        sta lcur
+        jmp LoadLift
+
+; TwoLifts: Z clear (bne) if the room has a second lift
+TwoLifts:
+        lda nlifts
+        cmp #2
         rts
 
 ; Transfer: while xfer > 0 play is paused (the main loop skips the lift and
@@ -471,17 +581,16 @@ Switch:
         bne @x
         lda ducking
         bne @x
-        lda px                          ; his 3 drawn cell columns...
-        and #$FC
-        sta tmp
-        lda ev_r
-        cmp tmp
-        bcc @ok                         ; ...all right of the shaft
-        lda tmp
-        clc
-        adc #11
-        cmp ev_x
-        bcs @x                          ; overlap: not here
+        jsr ShaftClear                  ; his drawing clear of every shaft?
+        bne @x
+        jsr TwoLifts
+        bne @ok
+        jsr SwapLift
+        jsr ShaftClear
+        pha
+        jsr SwapLift
+        pla
+        bne @x
 @ok:    jsr EraseHeroes
         ldx act
         lda px
@@ -514,6 +623,25 @@ Switch:
         lda #2                          ; redraw the waiting two over the next
         sta xfer                        ; 2 frames, play paused (Transfer)
 @x:     rts
+
+; ShaftClear: A = 0 if his 3 drawn cell columns are clear of the (current)
+; lift's shaft, else 1.
+ShaftClear:
+        lda px
+        and #$FC
+        sta tmp
+        lda ev_r
+        cmp tmp
+        bcc @ok                         ; all right of the shaft
+        lda tmp
+        clc
+        adc #11
+        cmp ev_x
+        bcc @ok                         ; all left of it
+        lda #1
+        rts
+@ok:    lda #0
+        rts
 
 ; EraseHeroes: put the room's own cells back where the two waiting heroes
 ; are drawn.
@@ -839,35 +967,17 @@ Physics:
         ; ---- ride the elevator: move with it ----
         lda on_ev
         beq @nocarry
-        lda ev_dy
+        cmp #2
+        bne @r0
+        jsr SwapLift                    ; riding the second lift
+        jsr Ride
+        pha
+        jsr SwapLift
+        pla
         beq @nocarry
-        clc
-        adc py
-        sta py
-        lda ev_dy
-        bpl @nocarry
-        jsr BoxTop                      ; carried up: is the head blocked?
-        sta tmp
-        jsr RowHit
+        rts                             ; crushed
+@r0:    jsr Ride
         beq @nocarry
-        jsr CeilGrace                   ; only an edge or two under it?
-        beq @nocarry                    ; nudged clear: carry on riding
-        ; blocked: the lift crushes him against the ceiling. His remains
-        ; are squeezed onto the lift (centred: the blood spans its 16 px
-        ; exactly, clear of the brick) and ride it (DeathStep).
-        lda #1
-        sta dead
-        lda #0
-        sta dead_t
-        sta px_f
-        sta vx_l
-        sta vx_h
-        sta vy_l
-        sta vy_h
-        lda ev_x
-        clc
-        adc #4
-        sta px
         rts
 @nocarry:
 
@@ -1073,8 +1183,15 @@ Physics:
 @gd:
 
         ; ---- move horizontally, then resolve against walls ----
-        jsr LiftBox                     ; already overlapping the lift? (then
+        jsr LiftBox                     ; already overlapping a lift? (then
         sta lov                         ; its sides don't push him out)
+        jsr TwoLifts
+        bne @lov1
+        jsr SwapLift
+        jsr LiftBox
+        sta lov                         ; (lov2 once swapped back)
+        jsr SwapLift
+@lov1:
         clc
         lda px_f
         adc vx_l
@@ -1168,28 +1285,12 @@ Physics:
         sta vx_l
         sta vx_h
 @xd:
-        ; the lift is solid: walking into its side stops him flush
-        lda vx_h
-        ora vx_l
-        beq @lxd
-        lda lov
-        bne @lxd                        ; was already overlapping it
-        jsr LiftBox
-        beq @lxd
-        lda vx_h
-        bmi @lxl
-        lda ev_l7                       ; flush with its left side: px+6 = ev_x-1
-        sta px
-        lda #$FF
-        sta px_f
-        bne @lxs
-@lxl:   lda ev_r                        ; flush with its right side: px+1 = ev_x+16
-        sta px
-        lda #0
-        sta px_f
-@lxs:   lda #0
-        sta vx_l
-        sta vx_h
+        jsr SidePush                    ; lifts are solid at the sides
+        jsr TwoLifts
+        bne @lxd
+        jsr SwapLift
+        jsr SidePush
+        jsr SwapLift
 @lxd:
 
         ; ---- move vertically, then land or bump the head ----
@@ -1207,37 +1308,16 @@ Physics:
         lda vy_h
         bmi @up
 
-        ; falling or standing: the elevator first: land if the box overlaps
-        ; it sideways and the feet reached its top line this frame, coming
-        ; from above it (or from inside its 4 lines, if it rose into him).
-        jsr LiftX
-        beq @noev
-        lda ev_y
-        clc
-        adc #3
-        cmp pfeet
-        bcc @noev                       ; feet were below the lift's body
-        lda py
-        clc
-        adc #20
-        cmp ev_y
-        bcc @noev                       ; feet haven't reached it yet
-        ldx ev_y                        ; standing on it would sink his feet
-        dex                             ; into a tile he straddles? then the
-        stx tmp                         ; tile holds him and the lift goes on
-        jsr RowHit
+        ; falling or standing: the lifts first (LandLift), then the tiles
+        jsr LandLift
+        bne @yd
+        jsr TwoLifts
         bne @noev
-        lda ev_y                        ; stand on the lift
-        sec
-        sbc #20
-        sta py
-        lda #0
-        sta py_f
-        sta vy_l
-        sta vy_h
-        lda #1
-        sta grounded
-        sta on_ev
+        jsr SwapLift
+        jsr LandLift
+        pha
+        jsr SwapLift
+        pla
         bne @yd
 @noev:  lda #0
         sta on_ev
@@ -1278,32 +1358,12 @@ Physics:
         sta py_f
         sta vy_l
         sta vy_h
-@lhead: ; the lift's underside is solid too: head bump if the box top
-        ; crossed its bottom line (ev_y+3) coming from below
-        jsr LiftX
-        beq @yd
-        lda ev_y
-        clc
-        adc #3
-        sta tmp                         ; lift's bottom line
-        lda py
-        cmp tmp
-        beq @lh
-        bcs @yd                         ; head still below it
-@lh:    lda pfeet
-        sec
-        sbc #20                         ; head line before moving
-        cmp tmp
-        beq @yd
-        bcc @yd                         ; wasn't below it before
-        lda ev_y
-        clc
-        adc #4
-        sta py
-        lda #0
-        sta py_f
-        sta vy_l
-        sta vy_h
+@lhead: jsr HeadLift                    ; lifts' undersides are solid too
+        jsr TwoLifts
+        bne @yd
+        jsr SwapLift
+        jsr HeadLift
+        jsr SwapLift
 @yd:
 
         ; ---- fall damage, coyote time ----
@@ -1337,13 +1397,158 @@ Physics:
 @cd:    rts
 
 ; ---------------------------------------------------------------------------
+; SidePush: the (current) lift is solid: walking into its side stops him
+; flush (unless he already overlapped it before moving: lov).
+SidePush:
+        lda vx_h
+        ora vx_l
+        beq @x
+        lda lov
+        bne @x                          ; was already overlapping it
+        jsr LiftBox
+        beq @x
+        lda vx_h
+        bmi @l
+        lda ev_l7                       ; flush with its left side: px+6 = ev_x-1
+        sta px
+        lda #$FF
+        sta px_f
+        bne @s
+@l:     lda ev_r                        ; flush with its right side: px+1 = ev_x+16
+        sta px
+        lda #0
+        sta px_f
+@s:     lda #0
+        sta vx_l
+        sta vx_h
+@x:     rts
+
+; LandLift: land on the (current) lift if the box overlaps it sideways and
+; the feet reached its top line this frame, coming from above it (or from
+; inside its 4 lines, if it rose into him). A = 1 if he landed.
+LandLift:
+        jsr LiftX
+        beq @no
+        lda ev_y
+        clc
+        adc #3
+        cmp pfeet
+        bcc @no                         ; feet were below the lift's body
+        lda py
+        clc
+        adc #20
+        cmp ev_y
+        bcc @no                         ; feet haven't reached it yet
+        ldx ev_y                        ; standing on it would sink his feet
+        dex                             ; into a tile he straddles? then the
+        stx tmp                         ; tile holds him and the lift goes on
+        jsr RowHit
+        bne @no
+        lda ev_y                        ; stand on the lift
+        sec
+        sbc #20
+        sta py
+        lda #0
+        sta py_f
+        sta vy_l
+        sta vy_h
+        lda #1
+        sta grounded
+        clc
+        adc lcur                        ; on_ev: 1 first lift, 2 second
+        sta on_ev
+        lda #1
+        rts
+@no:    lda #0
+        rts
+
+; HeadLift: head bump on the (current) lift's underside, if the box top
+; crossed its bottom line (ev_y+3) coming from below.
+HeadLift:
+        jsr LiftX
+        beq @x
+        lda ev_y
+        clc
+        adc #3
+        sta tmp                         ; lift's bottom line
+        lda py
+        cmp tmp
+        beq @h
+        bcs @x                          ; head still below it
+@h:     lda pfeet
+        sec
+        sbc #20                         ; head line before moving
+        cmp tmp
+        beq @x
+        bcc @x                          ; wasn't below it before
+        lda ev_y
+        clc
+        adc #4
+        sta py
+        lda #0
+        sta py_f
+        sta vy_l
+        sta vy_h
+@x:     rts
+
+; ---------------------------------------------------------------------------
+; Ride: carried by the lift he stands on (the current one). A = 1 if it
+; crushed him against a ceiling, else 0.
+Ride:
+        lda ev_dy
+        beq @no
+        clc
+        adc py
+        sta py
+        lda ev_dy
+        bpl @no
+        jsr BoxTop                      ; carried up: is the head blocked?
+        sta tmp
+        jsr RowHit
+        beq @no
+        jsr CeilGrace                   ; only an edge or two under it?
+        beq @no                         ; nudged clear: carry on riding
+        ; blocked: the lift crushes him against the ceiling. His remains
+        ; are squeezed onto the lift (centred: the blood spans its 16 px
+        ; exactly, clear of the brick) and ride it (DeathStep).
+        lda #1
+        sta dead
+        lda #0
+        sta dead_t
+        sta px_f
+        sta vx_l
+        sta vx_h
+        sta vy_l
+        sta vy_h
+        lda ev_x
+        clc
+        adc #4
+        sta px
+        lda #1
+        rts
+@no:    lda #0
+        rts
+
+; ---------------------------------------------------------------------------
 ; Squash: the lift came down this frame into Jake (not riding it). Standing
 ; on the ground beneath it, he is crushed. In mid-air he is knocked down
 ; ahead of it - and it keeps coming. (The lift is solid all round: being
 ; under it is deadly; only avoidance and timing save him.)
 Squash:
-        lda on_ev
+        jsr SquashLift
+        jsr TwoLifts
         bne @x
+        jsr SwapLift
+        jsr SquashLift
+        jmp SwapLift
+@x:     rts
+
+SquashLift:
+        lda lcur                        ; riding this lift? then it can't crush him
+        clc
+        adc #1
+        cmp on_ev
+        beq @x
         lda ev_dy
         cmp #1
         bne @x                          ; only a descending lift crushes
@@ -1552,10 +1757,14 @@ LiftBox:
 
 ; DeathStep: count the death sequence; then respawn at the room's start.
 DeathStep:
-        lda on_ev                       ; crushed on the lift: the remains ride it
+        lda on_ev                       ; crushed on a lift: the remains ride it
         beq @nr
+        cmp #2
+        beq @r2
         lda ev_y
-        sec
+        bne @rs
+@r2:    lda e2_y
+@rs:    sec
         sbc #20
         sta py
 @nr:    inc dead_t
@@ -1806,9 +2015,9 @@ Vbi:
         lda py
         sta old_py
 
-        lda ev_x                        ; elevator: 4 lines tall, top at ev_y
-        clc
-        adc #48
+        lda l_x                         ; first lift: player 3, 4 lines tall,
+        clc                             ; top at vy0 (lift tops come from the
+        adc #48                         ; main loop: never mid-swap)
         sta HPOSP3
         lda old_ev_y
         clc
@@ -1819,7 +2028,7 @@ Vbi:
         sta P3MEM+1,x
         sta P3MEM+2,x
         sta P3MEM+3,x
-        lda ev_y
+        lda vy0
         sta old_ev_y
         clc
         adc #VOFF
@@ -1831,13 +2040,66 @@ Vbi:
         lda #$7E
         sta P3MEM+3,x
 
-        ; pipe: from just under the lift (ev_y+4) down to the floor, in
-        ; cell columns pipe_col, pipe_col+1, rows 1..21. Each cell gets the
-        ; character for how many of its 8 lines the pipe fills.
-        lda ev_y
+        ; second lift: the four missiles side by side (double width, 4 px
+        ; each), shown as the "fifth player" in the pipes' grey
+        lda old_e2_y
+        clc
+        adc #VOFF
+        tax
+        lda #0
+        sta MMEM,x
+        sta MMEM+1,x
+        sta MMEM+2,x
+        sta MMEM+3,x
+        lda nlifts
+        cmp #2
+        bne @nol2
+        lda l_x+1
+        clc
+        adc #48
+        sta HPOSM3                      ; M3 leftmost ... M0 rightmost
+        adc #4
+        sta HPOSM2
+        adc #4
+        sta HPOSM1
+        adc #4
+        sta HPOSM0
+        lda vy1
+        sta old_e2_y
+        clc
+        adc #VOFF
+        tax
+        lda #$FF
+        sta MMEM,x
+        sta MMEM+1,x
+        sta MMEM+2,x
+        lda #$7E                        ; corners off, like the first lift
+        sta MMEM+3,x
+@nol2:
+        ; pipes: from just under each lift (top+4) down to the floor
+        lda vy0
+        ldx l_pipe
+        jsr VPipe
+        lda nlifts
+        cmp #2
+        bne @np2
+        lda vy1
+        ldx l_pipe+1
+        jsr VPipe
+@np2:
+        lda #1
+        sta vbi_done
+        jmp XITVBV
+
+; VPipe: draw a lift's pipe: A = lift top, X = left pipe column. From just
+; under the lift (top+4) down to the floor, cell columns X and X+1, rows
+; 1..21; each cell gets the character for how many of its 8 lines the
+; pipe fills.
+VPipe:
         clc
         adc #4
         sta vtop
+        stx vcol
         ldx #1
 @prow:  lda rowlo,x
         sta vdst
@@ -1860,20 +2122,17 @@ Vbi:
 @have:  sta vk
         ldy vk
         lda pipe_code_l,y
-        ldy pipe_col
+        ldy vcol
         sta (vdst),y
         ldy vk
         lda pipe_code_r,y
-        ldy pipe_col
+        ldy vcol
         iny
         sta (vdst),y
         inx
         cpx #22
         bne @prow
-
-        lda #1
-        sta vbi_done
-        jmp XITVBV
+        rts
 
 init:   rts
 

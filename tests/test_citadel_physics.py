@@ -514,10 +514,11 @@ class DuckAndLift(RoomBase):
         region = im[ev - 3:ev + 8, 2 * LIFT_X0:2 * (LIFT_X1 + 1)]
         lift_rgb = region.reshape(-1, 3)[region.sum(2).argmax()]   # brightest = the lift
         same = (abs(region - lift_rgb).sum(2) < 10)
-        ys, xs = same.nonzero()
-        ys = ys + ev - 3
+        wide = same.sum(1) >= 20                        # lift rows (the pipe is 14 px wide)
+        ys = wide.nonzero()[0] + ev - 3
         self.assertIn(ys.min(), (ev - 1, ev, ev + 1))   # drawn from the previous frame
         self.assertEqual(ys.max() - ys.min(), 3)        # 4 lines tall
+        xs = same[wide].nonzero()[1]
         self.assertEqual(xs.max() - xs.min() + 1, 32)   # 16 px wide (2 screen px each)
 
     # pipe -----------------------------------------------------------------
@@ -789,6 +790,37 @@ class Heroes(RoomBase):
         self.a.run(1, key=" ")
         self.a.run(5)
         self.assertEqual(self.a.peek("act"), 0)
+
+
+class SecondLift(RoomBase):
+    """Room 1's second lift (lift B, x 132..147): drawn with the missiles."""
+
+    def test_drawn_where_it_is_with_its_pipe(self):
+        self.to_room_1()
+        for frames in (1, 60, 60, 60):            # at different heights
+            self.a.run(frames)
+            y = self.a.peek("e2_y")
+            im = self.a.screen().astype(int)[24:216, 32:352]
+            grey = (abs(im - im[y + 2, 2 * 134]).sum(2) < 10)   # its color, mid-lift
+            wide = grey[y - 3:y + 8, 2 * 132:2 * 148].sum(1) >= 20
+            rows = wide.nonzero()[0] + y - 3
+            self.assertIn(rows.min(), (y - 1, y, y + 1))         # (drawn a frame behind)
+            self.assertEqual(rows.max() - rows.min(), 3)          # 4 lines tall
+            xs = grey[rows.min()].nonzero()[0]
+            xs = xs[(xs >= 2 * 128) & (xs < 2 * 152)]
+            self.assertEqual((xs.min(), xs.max()), (2 * 132, 2 * 148 - 1))   # x 132..147
+            if y < 160:                           # its pipe below it, half as wide
+                pipe = grey[y + 8:176, 2 * 136:2 * 144]
+                self.assertGreater(pipe[:, :8].mean(), 0.9)
+
+    def to_room_1(self):
+        while self.s()["x"] < 134 and self.a.peek("room") == 0:
+            self.a.run(1, right=True, down=True)
+        for _ in range(80):
+            if self.a.peek("room") == 1 and self.a.peek("xfer") == 0:
+                return
+            self.a.run(1, right=True)
+        self.fail("never reached room 1")
 
 
 class JakeColors(unittest.TestCase):

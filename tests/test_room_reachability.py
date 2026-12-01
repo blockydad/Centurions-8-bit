@@ -20,9 +20,9 @@ def needed_unreachable(surf):
 
 class Reachability(unittest.TestCase):
     def check_room(self, i):
-        surf, lift, doors = analyze(i)
+        surf, lifts, doors = analyze(i)
         self.assertEqual(needed_unreachable(surf), [], ROOMS[i]["name"])
-        self.assertTrue(lift, ROOMS[i]["name"])
+        self.assertEqual(lifts, set(range(1, len(ROOMS[i]["elevators"]) + 1)), ROOMS[i]["name"])
         self.assertEqual(doors, set(ROOMS[i]["exits"]), ROOMS[i]["name"])
 
     def test_room_0_outer_cave(self):
@@ -40,8 +40,8 @@ class Reachability(unittest.TestCase):
     def test_checker_needs_the_lift_to_reach_ledge_d(self):
         # Control: a lift that only rises 8 px can't carry Jake up to ledge D
         # (top y=72), so the checker must report D as out of reach.
-        weak = dict(ROOMS[0]["elevator"], top=168)
-        surf, _, _ = analyze(0, elevator=weak)
+        weak = [dict(ROOMS[0]["elevators"][0], top=168)]
+        surf, _, _ = analyze(0, elevators=weak)
         self.assertEqual(needed_unreachable(surf), [(72, 20, 55)])
 
 

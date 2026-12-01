@@ -68,7 +68,7 @@ def where(surf, s):
     if not s.grounded:
         return None
     if s.on_ev:
-        return LIFT
+        return f"{LIFT}{s.on_ev}"                # "lift1" / "lift2"
     feet = s.py + HEIGHT_PX
     for i, t in enumerate(surf):
         if t["y"] == feet and t["x0"] <= s.px + 6 and t["x1"] >= s.px + 1:
@@ -131,27 +131,38 @@ def play(room, surf, start, script):
 
 
 def lift_phases(room):
-    """Every elevator state over one full cycle, starting from boot."""
+    """The lifts' states over time, from boot: one full cycle for a single
+    lift; for two (each on its own timing) the first two cycles of the
+    slower one - enough to see every pairing that matters."""
     s = room.start(0, 0)
+    w = room.world
     out = []
-    while True:
-        out.append((s.ev_y, s.ev_t, s.ev_s))
-        s = replace(s)
+    cycle = [2 * (ev["bottom"] - ev["top"]) + ev["wait_bottom"] + ev["wait_top"]
+             for ev in room.lifts[:room.nlifts]]
+    n = cycle[0] if room.nlifts == 1 else 2 * max(cycle)
+    for _ in range(n):
+        out.append((s.ev_y, s.ev_t, s.ev_s, s.e2_y, s.e2_t, s.e2_s))
+        s = replace(s, xfer=0, dead=0)
+        room.ev = room.lifts[0]
         pm.elevator(room, s)
-        if (s.ev_y, s.ev_t, s.ev_s) == out[0]:
-            return out
+        if room.nlifts == 2:
+            pm._swap(room, s)
+            pm.elevator(room, s)
+            pm._swap(room, s)
+    return out
 
 
-def analyze(i=START_ROOM, starts=None, elevator=None, defs=ROOMS):
+def analyze(i=START_ROOM, starts=None, elevators=None, defs=ROOMS):
     """Check room i of defs, starting from 'starts' (default: every way in).
-    'elevator' replaces the room's lift (for control tests).
-    Returns (surfaces with 'reachable', lift reachable, doors reached)."""
+    'elevators' replaces the room's lifts (for control tests).
+    Returns (surfaces with 'reachable', lifts reached (set of 1/2), doors
+    reached)."""
     defs = [dict(d) for d in defs]
-    if elevator is not None:
-        defs[i]["elevator"] = elevator
+    if elevators is not None:
+        defs[i]["elevators"] = elevators
     world = pm.World.from_rooms(defs)
     room = world.rooms[i]
-    rows, ev = defs[i]["map"], defs[i]["elevator"]
+    rows, evs = defs[i]["map"], defs[i]["elevators"]
     if starts is None:
         starts = ([START_SPAWN] if i == START_ROOM else []) + entries(i)
     surf = surfaces(rows)
@@ -159,7 +170,7 @@ def analyze(i=START_ROOM, starts=None, elevator=None, defs=ROOMS):
     seen, todo = set(), []
     for sx, sy in starts:
         first = where(surf, pm.step(room, room.start(sx, sy), 0))
-        assert first not in (None, LIFT), f"start {sx, sy} is not on a surface"
+        assert isinstance(first, int), f"start {sx, sy} is not on a surface"
         if first not in seen:
             seen.add(first)
             todo.append(first)
@@ -167,21 +178,25 @@ def analyze(i=START_ROOM, starts=None, elevator=None, defs=ROOMS):
 
     def at_phase(st, ph):
         st = replace(st)
-        st.ev_y, st.ev_t, st.ev_s = ph
+        st.ev_y, st.ev_t, st.ev_s, st.e2_y, st.e2_t, st.e2_s = ph
         return st
+    step_ph = 4 if room.nlifts == 1 else 8
 
     while todo:
         node = todo.pop()
         if isinstance(node, str) and node.startswith("door"):
             continue                                  # leads out of this room
         found = set()
-        if node == LIFT:
-            # standing on the lift anywhere along it, at every point of its cycle
-            for ph in phases[::4]:
+        if isinstance(node, str) and node.startswith(LIFT):
+            # standing on a lift anywhere along it, at every point of the cycle
+            k = int(node[len(LIFT):])
+            ev = evs[k - 1]
+            for ph in phases[::step_ph]:
+                y = ph[0] if k == 1 else ph[3]
                 for x in range(ev["x"] - 5, ev["x"] + pm.EV_W, 3):
-                    st = at_phase(pm.S(px=x & 0xFF, py=(ph[0] - HEIGHT_PX) & 0xFF, grounded=1,
-                                       coyote=pm.COYOTE_FR, on_ev=1, room=i,
-                                       ftop=(ph[0] - HEIGHT_PX) & 0xFF), ph)
+                    st = at_phase(pm.S(px=x & 0xFF, py=(y - HEIGHT_PX) & 0xFF, grounded=1,
+                                       coyote=pm.COYOTE_FR, on_ev=k, room=i,
+                                       ftop=(y - HEIGHT_PX) & 0xFF), ph)
                     for sc in qm:
                         found |= play(room, surf, st, sc)
         else:
@@ -201,9 +216,10 @@ def analyze(i=START_ROOM, starts=None, elevator=None, defs=ROOMS):
                 for st in starts:
                     for sc in fm:
                         found |= play(room, surf, st, sc)
-                near = (x + 6 >= ev["x"] - NEAR_LIFT and x + 1 <= ev["x"] + pm.EV_W + NEAR_LIFT)
-                if near:                              # wait for the lift: other phases
-                    for ph in phases[8::8]:
+                near = any(x + 6 >= ev["x"] - NEAR_LIFT and x + 1 <= ev["x"] + pm.EV_W + NEAR_LIFT
+                           for ev in evs)
+                if near:                              # wait for a lift: other phases
+                    for ph in phases[2 * step_ph::2 * step_ph]:
                         for sc in qm:
                             found |= play(room, surf, at_phase(base, ph), sc)
         for n in found:
@@ -213,20 +229,22 @@ def analyze(i=START_ROOM, starts=None, elevator=None, defs=ROOMS):
     for k, t in enumerate(surf):
         t["reachable"] = k in seen
     doors = {n.split("-")[1] for n in seen if isinstance(n, str) and n.startswith("door")}
-    return surf, LIFT in seen, doors
+    lifts = {int(n[len(LIFT):]) for n in seen if isinstance(n, str) and n.startswith(LIFT)}
+    return surf, lifts, doors
 
 
 if __name__ == "__main__":
     bad_any = False
     for i, d in enumerate(ROOMS):
-        surf, lift, doors = analyze(i)
+        surf, lifts, doors = analyze(i)
         print(f"room {i} ({d['name']})")
         for t in surf:
             tag = "ok" if t["reachable"] else ("not reachable (ceiling only, allowed)" if t["ceiling_only"] else "UNREACHABLE")
             print(f"  top y={t['y']:3d}  x {t['x0']:3d}..{t['x1']:3d}  {tag}")
-        print("  elevator:", "reachable" if lift else "UNREACHABLE")
+        want = set(range(1, len(d["elevators"]) + 1))
+        print("  lifts:", "all reachable" if lifts >= want else f"UNREACHABLE: {sorted(want - lifts)}")
         missing = set(d["exits"]) - doors
         print("  doors:", "all reachable" if not missing else f"UNREACHABLE: {sorted(missing)}")
         bad = [t for t in surf if not t["reachable"] and not t["ceiling_only"]]
-        bad_any |= bool(bad) or bool(missing) or not lift
+        bad_any |= bool(bad) or bool(missing) or not lifts >= want
     sys.exit(1 if bad_any else 0)
