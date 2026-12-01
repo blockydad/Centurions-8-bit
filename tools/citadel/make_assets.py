@@ -86,8 +86,17 @@ GLYPHS.update({i: char(g) for i, g in BG_GLYPHS.items()})
 # 'locked' for this code instead of solid_tab)
 BARRIER = 28
 GLYPHS[BARRIER] = char(["0300", "0300", "3330", "0300", "0300", "0333", "0300", "0300"])
+# ...and its dissolve once the room is done (Josh, v19): thinner and
+# thinner, then gone (stages 29, 30, 31)
+GLYPHS[29] = char(["0300", "0000", "3030", "0300", "0000", "0303", "0300", "0000"])
+GLYPHS[30] = char(["0000", "0300", "0000", "0000", "0300", "0000", "0003", "0000"])
+GLYPHS[31] = char(["0000", "0000", "0000", "0300", "0000", "0000", "0000", "0000"])
+# combat rooms: the room's grey (PF3) is the laser color there, so their
+# rock border uses ice instead of grey for its speckle (glyphs 20, 21)
+GLYPHS[20] = char([r.replace("3", "2") for r in ROCK_A])
+GLYPHS[21] = char([r.replace("3", "2") for r in ROCK_B])
 INVERSE = 0x80
-SOLID = {1: 1, 2: 1, 3: 1, 24: 1, 25: 1, INVERSE | 26: 1, INVERSE | 27: 1}
+SOLID = {1: 1, 2: 1, 3: 1, 20: 1, 21: 1, 24: 1, 25: 1, INVERSE | 26: 1, INVERSE | 27: 1}
 # everything else (background, the pipe) is air
 
 
@@ -103,6 +112,8 @@ def cell_code(i, r, c):
     if sym in "#x":
         border = r in (0, len(room) - 1) or c in (0, len(room[0]) - 1)
         if border:
+            if ROOMS[i].get("drone"):
+                return 20 + (r + c) % 2             # (combat room: ice speckle)
             return INVERSE | (26 + (r + c) % 2)     # the mountain around the base
         return 1 if sym == "#" else 3
     if sym == "B":
@@ -258,7 +269,70 @@ FRAMES = {
                                     "ogooogoo",
                                     "oooooooo",
                                     "gggggggg"],
+    # shooting (Josh, v19: from an extended arm, not the hip). Facing right;
+    # the gun hand (glove 'g') is where the shot leaves: arm straight out at
+    # row 7 (shot from px+8, py+7), raised above the head (shot from px+6,
+    # py-4), or straight out while squatting (row 14: px+8, py+14)
+    "shoot": HEAD + ["ooooooo.",
+                     "o.oooggg",
+                     "o.oooo..",
+                     "g.oggo..",
+                     "..oooo..",
+                     "..oggo..",
+                     "..oo.oo.",
+                     "..oo.oo.",
+                     "..go.og.",
+                     "..oo.oo.",
+                     "..oo.oo.",
+                     "..oo.oo.",
+                     "..oo.oo.",
+                     "..gg.ggg"],
+    "shootup": ["......gg",
+                "...ggg.o",
+                "..ggggoo",
+                "..gssso.",
+                "..gssgo.",
+                "...sssoo",
+                "..oggooo",
+                "ooooooo.",
+                "o.oggo..",
+                "o.oooo..",
+                "g.oggo..",
+                "..oooo..",
+                "..oo.oo.",
+                "..oo.oo.",
+                "..go.og.",
+                "..oo.oo.",
+                "..oo.oo.",
+                "..oo.oo.",
+                "..oo.oo.",
+                "..gg.ggg"],
+    "duckshoot": ["........"] * 8 + HEAD[:5] + ["ooooooo.",
+                                               "o.oooggg",
+                                               "g.oooo..",
+                                               "oooooo..",
+                                               "go....og",
+                                               "oo....oo",
+                                               "gg....gg"],
+    "blank": ["........"] * 20,
 }
+
+# zapped by enemy fire (Josh, v19): the hero turns into a cloud of
+# orange/yellow pixels that drifts upward and thins out (the rise is done
+# by drawing him higher each frame). Built from his standing shape.
+def _zap(keep, spread, seed):
+    import random
+    rng = random.Random(seed)
+    src = [(r, c) for r, row in enumerate(FRAMES["idle"]) for c, ch in enumerate(row) if ch != "."]
+    grid = [["."] * 8 for _ in range(20)]
+    for r, c in src:
+        if rng.random() < keep:
+            r2 = max(0, min(19, r - rng.randint(0, spread)))
+            c2 = max(0, min(7, c + rng.randint(-1, 1) * (spread > 0)))
+            grid[r2][c2] = rng.choice("oog")       # yellow, yellow, orange
+    return ["".join(row) for row in grid]
+for _k, (_keep, _spread) in enumerate(((0.75, 1), (0.5, 3), (0.3, 5), (0.12, 6))):
+    FRAMES[f"zap{_k + 1}"] = _zap(_keep, _spread, 40 + _k)
 
 # Death, from the splat on (Josh, v7 feedback: "more visual weight... a
 # small amount of blood... melt/dissolve into the ground"). In these frames
@@ -300,8 +374,8 @@ DEATH = {
     "poolfade": dict(body=[E] * 20,
                      blood=[E] * 19 + ["..r.rr.."]),
 }
-ORDER = ["idle", "walk1", "walk2", "jump", "duck", "crawl",
-         "squash1", "squash2"] + list(DEATH)
+ORDER = (["idle", "walk1", "walk2", "jump", "duck", "crawl", "squash1", "squash2"]
+         + list(DEATH) + ["shoot", "shootup", "duckshoot", "zap1", "zap2", "zap3", "zap4", "blank"])
 for k in ORDER:
     rows = DEATH[k]["body"] if k in DEATH else FRAMES[k]
     assert len(rows) == 20 and all(len(r) == 8 for r in rows), k
@@ -312,6 +386,10 @@ for k in ORDER:
 # which frame plays at each 4-frame beat of the death (dead_t >> 2)
 DEATH_SEQ = (["squash1", "squash2"] + ["splat1"] * 2 + ["splat2"] * 3 + ["melt1"] * 3
              + ["melt2"] * 3 + ["melt3"] * 3 + ["pool"] * 3 + ["poolfade"] * 4)
+# zapped: two beats of white flash (his standing shape), then the cloud
+ZAP_SEQ = (["idle"] * 2 + ["zap1"] * 3 + ["zap2"] * 4 + ["zap3"] * 5 + ["zap4"] * 5
+           + ["blank"] * 4)
+assert len(ZAP_SEQ) == len(DEATH_SEQ)
 BLOOD_FROM = 8          # dead_t from which P1 is the blood plane
 COL_BLOOD = 0x44        # blood red ($42 read too dark on black)
 
@@ -330,6 +408,8 @@ def plane(rows, ch, mirror):
 lines = ["; generated by tools/citadel/make_assets.py - do not edit", ""]
 for name, v in COLORS.items():
     lines.append(f"COL_{name} = ${v:02X}")
+COL_LASER = 0x1E        # one color for every shot and bomb (Josh, v19)
+
 # --- the three heroes -------------------------------------------------------
 # In control: a full-color sprite (P0 suit, P1 accents/hair, P2 skin). For
 # now Ace and Max use Jake's body in their own colors (their own art later).
@@ -421,6 +501,7 @@ for k in ("fly1", "fly2", "boom1", "boom2"):
     assert len(rows) == 8 and all(len(r) == 8 for r in rows), k
     lines.append("  .byte " + ",".join(f"${int(r.replace('X', '1').replace('.', '0'), 2):02X}" for r in rows))
 lines.append("COL_DRONE = $34      ; rust red")
+lines.append(f"COL_LASER = ${COL_LASER:02X}      ; every shot and bomb (combat rooms: PF3, the missiles' color)")
 lines.append("COL_BOOM = $2C       ; orange-yellow")
 lines.append(f"START_ROOM = {START_ROOM}")
 lines.append(f"SPAWN_X = {START_SPAWN[0]}")
@@ -432,20 +513,22 @@ lines.append("  .byte " + ",".join(f"${c:02X}" for c in PIPE_CODE_R))
 lines.append("")
 lines.append("; per room (index = room number): its lifts (1 or 2: lift 0 at")
 lines.append("; [room], lift 1 at [NROOMS + room]), pipe columns, neighbours")
-cols = {"rm_nl": [], "rm_left": [], "rm_right": [],
-        "rm_drone": [], "rm_dx0": [], "rm_dx1": [], "rm_dy": [], "rm_dstart": []}
-lcols = {"rm_ev_x": [], "rm_ev_top": [], "rm_ev_bot": [], "rm_ev_wb": [], "rm_ev_wt": [],
-         "rm_pipe": []}
+cols = {"rm_nl": [], "rm_left": [], "rm_right": [], "rm_drone": [], "rm_wp0": [], "rm_nwp": []}
+wp_x, wp_y = [], []
 for i, room in enumerate(ROOMS):
     cols["rm_nl"].append(len(room["elevators"]))
     cols["rm_left"].append(room["exits"].get("left", 0xFF))
     cols["rm_right"].append(room["exits"].get("right", 0xFF))
-    d = room.get("drone") or dict(x0=0, x1=0, y=0, start=0)
-    cols["rm_drone"].append(1 if room.get("drone") else 0)
-    cols["rm_dx0"].append(d["x0"])
-    cols["rm_dx1"].append(d["x1"])
-    cols["rm_dy"].append(d["y"])
-    cols["rm_dstart"].append(d["start"])
+    d = room.get("drone")
+    cols["rm_drone"].append(1 if d else 0)
+    cols["rm_wp0"].append(len(wp_x))
+    cols["rm_nwp"].append(len(d["path"]) if d else 1)
+    for x, y in (d["path"] if d else [(0, 0)]):
+        assert not d or (0 <= x <= 151 and 8 <= y <= 168), (room["name"], x, y)
+        wp_x.append(x)
+        wp_y.append(y)
+lcols = {"rm_ev_x": [], "rm_ev_top": [], "rm_ev_bot": [], "rm_ev_wb": [], "rm_ev_wt": [],
+         "rm_pipe": []}
 for k in range(2):
     for i, room in enumerate(ROOMS):
         evs = room["elevators"]
@@ -458,6 +541,8 @@ for k in range(2):
                        ("rm_ev_wb", ev["wait_bottom"]), ("rm_ev_wt", ev["wait_top"]),
                        ("rm_pipe", pipe)):
             lcols[key].append(v)
+cols["wp_x"], cols["wp_y"] = wp_x, wp_y
+cols["rm_pf3"] = [COL_LASER if room.get("drone") else COLORS["PF3"] for room in ROOMS]
 for k, vals in list(cols.items()) + list(lcols.items()):
     lines.append(f"{k}: .byte " + ",".join(str(v) for v in vals))
 lines.append("room_lo: .byte " + ",".join(f"<room_map{i}" for i in range(len(ROOMS))))
@@ -486,6 +571,12 @@ lines.append(f"DEATH_BEATS = {len(DEATH_SEQ)}")
 lines.append("; frame for each 4-frame beat of the death sequence (dead_t >> 2)")
 lines.append("death_seq:")
 lines.append("  .byte " + ",".join(str(ORDER.index(k)) for k in DEATH_SEQ))
+lines.append("zap_seq:")
+lines.append("  .byte " + ",".join(str(ORDER.index(k)) for k in ZAP_SEQ))
+for k in ("shoot", "shootup", "duckshoot", "blank"):
+    lines.append(f"FR_{k.upper()} = {ORDER.index(k)}")
+lines.append("COL_ZAP0 = $1E      ; zap cloud: yellow")
+lines.append("COL_ZAP1 = $2C      ; orange")
 lines.append("; Jake frames: " + ", ".join(ORDER) + "; right-facing then left-facing,")
 lines.append("; each 60 bytes = P0 (20 rows), P1 (20 rows), P2 (20 rows)")
 lines.append("; (in the death frames from splat1 on, P1 is the blood plane)")

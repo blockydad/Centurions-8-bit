@@ -107,30 +107,34 @@ ROOMS.append(
              "#......................................#",  # 4
              "#......................................#",  # 5
              "#......................................#",  # 6
-             "#......................................#",  # 7  the drone patrols at y 64..71, x 116..151
+             "#......................................#",  # 7  the drone flies a loop over the whole room (see path)
              "#......................................#",  # 8
              "#......................................#",  # 9
-             "#....................====..............#",  # 10  perch (top y = 80): level with the drone
+             "#....................====..............#",  # 10  perch (top y = 80)
              "#....................####..............#",  # 11
              "#....................####..............#",  # 12
-             "#................====####===...........#",  # 13  stair 3 (top 104), and the step down (right)
+             "#................====####===...........#",  # 13  stair 3 / far step 1 (top 104)
              "#................###########...........#",  # 14
              "#................###########...........#",  # 15
-             "#............====###########...........#",  # 16  stair 2 (top 128)
-             "#............###############...........#",  # 17
-             "#............###############...........#",  # 18
-             "........=====###############...........B",  # 19  stair 1 (top 152); doors: left to
-             "........####################...........B",  # 20  room 0, right to room 1 - barred (B)
-             "........####################...........B",  # 21  until the drone is down
+             "#............====###########===........#",  # 16  stair 2 / far step 2 (top 128)
+             "#............##################........#",  # 17
+             "#............##################........#",  # 18
+             "........=====##################===.....B",  # 19  stair 1 / far step 3 (top 152); doors:
+             "........##########################.....B",  # 20  left to room 0, right to room 1 -
+             "........##########################.....B",  # 21  barred (B) until the drone is down
              "#======================================#",  # 22  floor (top y = 176)
              "########################################",  # 23
          ],
          elevators=[],
-         # a Doom drone patrolling left-right at a fixed height, dropping
-         # bombs; 3 hits destroy it and open the barred door. Climb the
-         # tower to the perch to get level with it; the far side has a step
-         # down (dropping straight from the perch is a deadly fall).
-         drone=dict(x0=116, x1=144, y=64, start=130)))
+         # a Doom drone flying a loop over the whole room (1 px/frame toward
+         # each point in turn, both axes at once): low over the far floor, up,
+         # high over the perch, down over the left floor, back across level
+         # with the perch. It bombs a hero below it and shoots one level
+         # with it; 3 hits destroy it and open the barred door. A stepped
+         # tower in the middle (its top, the perch, level with part of the
+         # loop), stairs down and back up on both sides.
+         drone=dict(path=[(140, 104), (140, 40), (88, 40), (20, 56), (20, 120),
+                          (60, 72), (112, 64)])))
 
 START_ROOM = 0
 START_SPAWN = (100, 156)      # sprite left edge x, top y: on the floor, clear air above

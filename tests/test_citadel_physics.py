@@ -27,7 +27,7 @@ from a8 import Atari  # noqa: E402
 
 FLOOR_Y = 156
 STEP_Y = 132
-NFRAMES = 15        # Jake frames per facing (tools/citadel/make_assets.py ORDER)
+NFRAMES = 23        # Jake frames per facing (tools/citadel/make_assets.py ORDER)
 WALK_MAX = 1.25
 
 
@@ -844,9 +844,9 @@ class GuardPost(RoomBase):
         self.assertEqual((self.a.peek("d_hp"), self.a.peek("locked")), (3, 1))
         self.assertEqual([self.cell(r, 39) for r in (19, 20, 21)], [28] * 3)   # barrier
         self.a.run(2)
-        dx = self.a.peek("d_x")
+        dx, dy = self.a.peek("d_x"), self.a.peek("d_y")
         im = self.a.screen().astype(int)[24:216, 32:352]
-        drone = im[64:72, 2 * (dx - 2):2 * (dx + 10)]
+        drone = im[dy - 2:dy + 10, 2 * (dx - 2):2 * (dx + 10)]
         reds = [c for c in drone.reshape(-1, 3) if c[0] > 2 * c[2] and c[0] > 60]
         self.assertGreater(len(reds), 20)                 # a rust-red drone, there
         self.assertEqual(self.a.peek("nlifts"), 0)        # player 3 is the drone here
@@ -856,15 +856,17 @@ class GuardPost(RoomBase):
         self.a.run(10)
         x = int(self.s()["x"])
         self.a.run(1, fire=True)
-        self.a.run(2)
+        self.a.run(1)
         self.assertEqual(self.a.peek("s_on"), 1)
         sx, sy = self.a.peek("s_x"), self.a.peek("s_y")
-        self.assertEqual(sy, FLOOR_Y + 8)                 # gun height
-        self.assertGreater(sx, x + 6)                     # in front of him, moving right
+        self.assertEqual(sy, FLOOR_Y + 7)                 # from his outstretched hand
+        self.assertGreaterEqual(sx, x + 8)                # in front of him, moving right
+        self.assertEqual(self.a.peek("anim_f") % NFRAMES, 15)   # the arm-out pose
+        self.a.run(1)
         im = self.a.screen().astype(int)[24:216, 32:352]
         row = im[sy - 1:sy + 3, 2 * (x + 6):2 * (x + 30)]
-        suit = [c for c in row.reshape(-1, 3) if c[0] > 120 and c[2] < 90]   # his suit color
-        self.assertTrue(suit)
+        laser = [c for c in row.reshape(-1, 3) if c[0] > 150 and c[1] > 150 and c[2] < 120]
+        self.assertTrue(laser)                            # the laser yellow, not his suit
         for _ in range(40):                               # flies off (or into the tower)
             self.a.run(1)
         self.assertEqual(self.a.peek("s_on"), 0)
@@ -900,6 +902,83 @@ class GuardPost(RoomBase):
         self.a.run(2)
         self.assertEqual(self.a.peek("locked"), 0)
         self.assertNotIn(28, [self.cell(r, 39) for r in (19, 20, 21)])   # barrier gone
+
+
+class Combat(RoomBase):
+    """v20 combat details on the cartridge."""
+
+    def enter(self):
+        while self.s()["x"] < 134 and self.a.peek("room") == 0:
+            self.a.run(1, right=True, down=True)
+        for _ in range(80):
+            if self.a.peek("room") == 2 and self.a.peek("xfer") == 0:
+                return
+            self.a.run(1, right=True)
+        self.fail("never reached the guard post")
+
+    def test_up_and_fire_shoots_straight_up_from_the_raised_hand(self):
+        self.enter()
+        self.a.run(10)
+        x, y = int(self.s()["x"]), int(self.s()["y"])
+        self.a.run(1, up=True)
+        self.a.run(1, up=True, fire=True)
+        self.a.run(1)
+        self.assertEqual((self.a.peek("s_on"), self.a.peek("s_dir")), (1, 2))
+        self.assertEqual(self.a.peek("anim_f") % NFRAMES, 16)   # the arm-up pose
+
+    def test_same_laser_color_for_every_hero(self):
+        self.enter()
+        self.a.run(10)
+        cols = set()
+        for k in range(3):
+            self.a.run(1, fire=True)
+            self.a.run(2)
+            cols.add(self.a.mem(0x02C7)[0])               # PF3: the missiles' color
+            self.a.run(30)
+            self.a.run(1, key=" ")                        # next hero
+            self.a.run(10)
+        self.assertEqual(cols, {0x1E})
+
+    def test_two_hits_then_zapped_rising_into_a_cloud(self):
+        import test_physics_model as M
+        seq, hps, end = M.perch_inputs()
+        # replay up to the zap
+        p = M.Planner()
+        M.to_room_2(p)
+        M.goto_surface(p, 80, 84, 99)
+        self.replay(p.seq)
+        hits, blinked = [], False
+        for _ in range(3000):
+            self.a.run(1)
+            if self.a.peek("inv") and self.a.peek("anim_f") % NFRAMES == 22:
+                blinked = True                            # hidden: blinking after a hit
+            if self.a.peek("dead"):
+                break
+        self.assertTrue(blinked)
+        self.assertEqual((self.a.peek("dead"), self.a.peek("dtype")), (1, 1))
+        self.a.run(12)
+        self.assertIn(self.a.mem(0x02C0)[0], (0x1E,))     # the yellow cloud
+        dpy = [self.a.peek("dpy")]
+        for _ in range(30):
+            self.a.run(1)
+            dpy.append(self.a.peek("dpy"))
+        self.assertLess(dpy[-1], dpy[0])                  # drawn higher and higher
+
+    def test_barrier_dissolves(self):
+        import test_physics_model as M
+        p = M.Planner()
+        M.to_room_2(p)
+        M.fight(p)
+        self.replay(p.seq)
+        stages = []
+        for _ in range(60):
+            self.a.run(1)
+            c = self.a.mem(0x2000 + 20 * 40 + 39)[0]
+            if not stages or stages[-1] != c:
+                stages.append(c)
+            if c == 0:
+                break
+        self.assertEqual(stages[-4:], [29, 30, 31, 0])    # thinner and thinner, gone
 
 
 class JakeColors(unittest.TestCase):

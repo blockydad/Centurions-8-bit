@@ -722,4 +722,27 @@ third time, escalating per encounter) is retired.
      down in 3 hits and leaves through the opened door, and the cartridge
      matches it frame by frame; a bomb death; reachability with the drone
      down.
+   - **v20 (`dist/citadel_room_test_v20.car`, 84 tests), Josh's v19 notes:**
+     1. One laser colour for every shot, his and the enemy's (yellow $1E,
+        Claude's pick; easy to change). Done with missiles as a fifth
+        player and a per-room PF3 colour.
+     2. The drone flies a 7-point loop over the whole room (high and low,
+        both sides), so no spot is safe, the perch included. The far side
+        is now stairs (3 steps back up), so going down is no longer a trap.
+     3. Stick up + fire shoots straight up.
+     4. Shots leave from an extended arm: arm-out, arm-raised and
+        squatting-shot poses.
+     5. The drone's attacks: a bomb when he's below it, an aimed shot when
+        he's level with it, and touching it hurts. Still 3 hits. The
+        planner proves it's beatable with real moves; standing on the perch
+        gets him killed (test).
+     6. See 2: no fixed height or area.
+     7. The barrier dissolves away over half a second (3 break-up stages).
+     8. Two enemy hits (1 s blink between), then the zap death: a white
+        flash, then a yellow/orange cloud of pixels drifting up and fading.
+        Falls and lifts keep the blood-and-melt death.
+   - Still to come for this room: an incentive to go down (Josh's point 2:
+     e.g. a pickup or a switch on the far floor). Sound: Josh has ideas.
+   - **ROM nearly full** (about 1.2 KB left in the 16 KB test cartridge):
+     the next big step needs the bank-switched cartridge.
 9. Then the missions, one at a time.
