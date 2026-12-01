@@ -12,7 +12,6 @@
 .include "hw.inc"
 
 SCREEN  = $2000             ; 40 x 24 room characters (960 bytes)
-TEXT    = SCREEN + 960      ; 40-character text line under the room
 PMG     = $3000             ; player/missile area (2 KB aligned)
 P0MEM   = PMG + $400        ; single-line players: P0 $3400, P1 $3500, P2 $3600
 VOFF    = 32                ; player memory row of the first playfield line
@@ -62,11 +61,9 @@ ptr:        .res 2
 dst:        .res 2
 vptr:       .res 2          ; VBI-only pointers
 vdst:       .res 2
-suit_i:     .res 1          ; suit-color picker: current candidate
-prev_fire:  .res 1
 
 .exportzp px_f, px, py_f, py, vx_l, vx_h, vy_l, vy_h, grounded, coyote, jbuf
-.exportzp facing, anim_f, frames, held, prev_up, dir, suit_i
+.exportzp facing, anim_f, frames, held, prev_up, dir
 
 .segment "CHARSET"
 charset:
@@ -76,11 +73,9 @@ charset:
 dlist:
         .byte $70, $70, $70             ; 24 blank lines
         .byte $44, <SCREEN, >SCREEN     ; mode 4 + screen address
-        .repeat 22
+        .repeat 23
         .byte $04
         .endrepeat
-        .byte $84                       ; last room line + display list interrupt
-        .byte $42, <TEXT, >TEXT         ; text line (suit-color picker, test room)
         .byte $41, <dlist, >dlist       ; wait for vertical blank, restart
 
 .segment "RODATA"
@@ -155,13 +150,6 @@ start:
         dex
         bne @pm
 
-        ldy #39                         ; text line under the room
-@tx:    lda text_line,y
-        sta TEXT,y
-        dey
-        bpl @tx
-        jsr ShowSuit                    ; suit color 1 + its label
-
         lda #<dlist
         sta SDLSTL
         lda #>dlist
@@ -176,6 +164,8 @@ start:
         sta COLOR2
         lda #COL_BAK
         sta COLOR4
+        lda #COL_P0
+        sta PCOLR0
         lda #COL_P1
         sta PCOLR1
         lda #COL_P2
@@ -204,12 +194,6 @@ start:
         ldx #>Vbi
         ldy #<Vbi
         jsr SETVBV
-        lda #<Dli                       ; display list interrupt: font for the text line
-        sta VDSLST
-        lda #>Dli
-        sta VDSLST+1
-        lda #$C0                        ; enable DLI + vertical blank interrupts
-        sta NMIEN
         lda #$3E                        ; normal playfield, single-line PMG, DL on
         sta SDMCTL
 
@@ -221,7 +205,6 @@ Main:
 @wait:  lda vbi_done
         beq @wait
         jsr ReadInput
-        jsr SuitPicker
         jsr Physics
         jsr Animate
         inc frames
@@ -660,60 +643,6 @@ Vbi:
         lda #1
         sta vbi_done
         jmp XITVBV
-
-; ---------------------------------------------------------------------------
-; Temporary suit-color picker (test room only): each new press of fire moves
-; Jake's main suit color to the next candidate and updates the text line.
-; Fire is otherwise reserved for shooting; this goes once a color is chosen.
-SuitPicker:
-        lda STRIG0                      ; 0 = pressed
-        eor #1
-        ldx prev_fire
-        sta prev_fire
-        cmp #1
-        bne @no
-        cpx #0
-        bne @no
-        ldy suit_i
-        iny
-        cpy #NSUIT
-        bcc @ok
-        ldy #0
-@ok:    sty suit_i
-        jmp ShowSuit
-@no:    rts
-
-ShowSuit:
-        ldy suit_i
-        lda suit_colors,y
-        sta PCOLR0
-        pha
-        lsr
-        lsr
-        lsr
-        lsr
-        tax
-        lda hex_digits,x
-        sta TEXT+TEXT_HEX
-        pla
-        and #$0F
-        tax
-        lda hex_digits,x
-        sta TEXT+TEXT_HEX+1
-        ldx suit_i
-        inx
-        lda hex_digits,x
-        sta TEXT+TEXT_IDX
-        rts
-
-; Display list interrupt at the end of the room: the text line below uses
-; the built-in Atari font. (The OS restores the room font every frame.)
-Dli:    pha
-        lda #$E0
-        sta WSYNC
-        sta CHBASE
-        pla
-        rti
 
 init:   rts
 

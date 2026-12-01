@@ -276,25 +276,20 @@ class SpriteMatchesPhysics(unittest.TestCase):
             a.close()
 
 
-class SuitColorPicker(unittest.TestCase):
-    """Temporary test-room tool: fire cycles Jake's suit color candidates."""
-    COLORS = [0x2A, 0x2C, 0x2E, 0x1A, 0x1C, 0x1E]
+class JakeColors(unittest.TestCase):
+    """Jake's suit colors: orange $2A (Josh's pick), dark grey, skin. Fire
+    changes nothing (the temporary color picker is gone)."""
 
-    def test_fire_cycles_colors_and_label_then_wraps(self):
+    def test_colors_fixed_and_fire_changes_nothing(self):
         a = Atari()
         try:
             a.run(30)
-            text = a.lbl.get("TEXT", 0x2000 + 960)
-            for i in range(len(self.COLORS) + 1):
-                want = self.COLORS[i % len(self.COLORS)]
-                self.assertEqual(a.mem(0x02C0)[0], want)                 # PCOLR0
-                label = a.mem(text, 40)
-                shown = "".join(chr(b + 32) for b in label)
-                self.assertIn(f"${want:02X}  {i % len(self.COLORS) + 1}/6", shown)
-                a.run(2, fire=True)                                       # one press...
-                a.run(2)                                                  # ...released
-            y = a.state()["y"]
-            self.assertEqual(y, 156)                                     # fire never jumped
+            self.assertEqual(list(a.mem(0x02C0, 3)), [0x2A, 0x04, 0x3C])   # PCOLR0-2
+            for _ in range(5):
+                a.run(2, fire=True)
+                a.run(2)
+            self.assertEqual(list(a.mem(0x02C0, 3)), [0x2A, 0x04, 0x3C])
+            self.assertEqual(a.state()["y"], 156)                          # fire never jumped
         finally:
             a.close()
 

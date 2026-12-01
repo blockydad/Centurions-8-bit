@@ -46,7 +46,8 @@ CODES = {".": 0, "#": 1, "=": 2, "x": 3}
 SOLID = {0: 0, 1: 1, 2: 1, 3: 1}
 
 # Palette (NTSC GTIA values): citadel stone in cold purple-grays.
-# Jake: P0 orange suit, P1 dark grey (suit panels, hair, gloves, soles), P2 skin.
+# Jake: P0 orange suit ($2A, chosen by Josh in Altirra over $2C-$2E and
+# $1A-$1E), P1 dark grey (suit panels, hair, gloves, soles), P2 skin.
 COLORS = {"PF0": 0x64, "PF1": 0x6A, "PF2": 0x62, "BAK": 0x00,
           "P0": 0x2A, "P1": 0x04, "P2": 0x3C}
 
@@ -146,32 +147,6 @@ for name, v in COLORS.items():
     lines.append(f"COL_{name} = ${v:02X}")
 lines.append(f"SPAWN_X = {TEST_SPAWN[0]}")
 lines.append(f"SPAWN_Y = {TEST_SPAWN[1]}")
-lines.append("")
-
-# --------------------------------------------------------------------------
-# Temporary suit-color picker (test room only): fire cycles Jake's main
-# suit color through these candidates, from the current orange toward
-# banana yellow (NTSC hue 2 = orange, hue 1 = gold/yellow). A text line
-# under the room shows the current value.
-SUIT_COLORS = [0x2A, 0x2C, 0x2E, 0x1A, 0x1C, 0x1E]
-TEXT = f"SUIT COLOR ${SUIT_COLORS[0]:02X}  1/{len(SUIT_COLORS)}  PRESS FIRE FOR NEXT"
-assert len(TEXT) == 40, len(TEXT)
-
-
-def internal(ch):
-    """ATASCII -> ANTIC internal screen code (characters $20-$5F)."""
-    return ord(ch) - 32
-
-
-lines.append("suit_colors:")
-lines.append("  .byte " + ",".join(f"${c:02X}" for c in SUIT_COLORS))
-lines.append(f"NSUIT = {len(SUIT_COLORS)}")
-lines.append(f"TEXT_HEX = {TEXT.index('$') + 1}      ; offset of the two hex digits")
-lines.append(f"TEXT_IDX = {TEXT.index('1/')}      ; offset of the 1-based index digit")
-lines.append("text_line:")
-lines.append("  .byte " + ",".join(str(internal(c)) for c in TEXT))
-lines.append("hex_digits:")
-lines.append("  .byte " + ",".join(str(internal(c)) for c in "0123456789ABCDEF"))
 lines.append("")
 lines.append("; room map, 40 x 24 character codes")
 lines.append("room_map:")

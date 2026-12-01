@@ -335,8 +335,7 @@ plus a mission-specific twist.
    (`dist/citadel_room_test_v3.car`, 26 tests): Jake's nose pixel removed,
    grey suit accents (chest/belly/hip ports, gloves, knees, soles), reachability
    check added. Placeholder room.
-   v4 (`dist/citadel_room_test_v4.car`, 27 tests): temporary suit-color
-   picker — fire cycles Jake's main color through $2A (current orange), $2C,
-   $2E, $1A, $1C, $1E toward yellow; a text line shows the value. Josh picks
-   in Altirra (emulator palettes differ); then the picker is removed.
+   v4: temporary suit-color picker ($2A, $2C, $2E, $1A, $1C, $1E). **Josh
+   kept $2A** (Decided). v5 (`dist/citadel_room_test_v5.car`, 27 tests):
+   picker removed, fire does nothing again.
 4. Then the missions, one at a time.
