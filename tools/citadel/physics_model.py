@@ -28,7 +28,7 @@ NEG_DUCK_MAX = 0x10000 - DUCK_MAX
 DUCK_TOP = 8
 EV_W = 16
 DEAD_FRAMES = 90
-FALL_MAX = 96            # a fall longer than half the playfield kills (Josh)
+FALL_MAX = 90            # a fall longer than this kills (Josh, after v15)
 
 UP, DOWN, LEFT, RIGHT = 1, 2, 4, 8      # stick bits as pushed (active high)
 

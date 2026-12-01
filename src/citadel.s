@@ -45,8 +45,8 @@ DUCK_TOP     = 8            ; ducked box starts 8 px below the sprite top
 EV_W         = 16           ; elevator width
 ; ---- death (all Citadel deaths): squash, splat with blood, melt away ----
 DEAD_FRAMES  = 90           ; 1.5 s from death to respawn
-FALL_MAX     = 96           ; a fall (from the highest point) longer than half
-                            ; the playfield's 192 lines kills (Josh, v14)
+FALL_MAX     = 90           ; a fall (from the highest point) longer than this
+                            ; kills (Josh: half the playfield, then 90 after v15)
 ; the frames per 4-frame beat (death_seq), BLOOD_FROM and COL_BLOOD come
 ; from tools/citadel/make_assets.py
 ; SPAWN_X/Y, START_ROOM and the per-room tables (rm_..., room_lo/hi) come

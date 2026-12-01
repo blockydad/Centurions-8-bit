@@ -611,8 +611,12 @@ third time, escalating per encounter) is retired.
      wouldn't fit standing he squats; if he wouldn't fit even squatting
      there's no grace (crushed). Same check for the nudge on a rising lift.
    - **Fall damage (Decided, Josh):** a fall longer than half the
-     playfield (96 lines), measured from the highest point of the jump
+     playfield (96 lines; 90 from v16), measured from the highest point of the jump
      or drop, kills on landing (same death sequence). In the test rooms:
      ledge D to the floor (104) and ledge E to the floor (112) are fatal.
      The reachability check counts such a landing as a failed move.
+   v16 (`dist/citadel_room_test_v16.car`, 63 tests): **fall limit 90 lines
+   (Decided, Josh)**, still measured from the peak: a full jump from
+   room 1's middle walkway to the floor (93) now kills; stepping off its
+   lift at the top onto the low walkway (88) just survives.
 6. Then the missions, one at a time.

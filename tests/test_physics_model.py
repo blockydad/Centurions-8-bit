@@ -291,6 +291,23 @@ class ModelMatchesCartridge(unittest.TestCase):
         self.assertEqual((end.room, end.px, end.py), (1, 0, 156))   # back at the door
         self.check(seq, "fall from ledge E")
 
+    def test_fall_limit_is_90_lines_from_the_peak(self):
+        # model only (the planned runs above prove the model is the cartridge)
+        w = pm.World.from_rooms(ROOMS)
+        def jump_off(px, py, stick, on_ev=0, ev=(176, 0, 45), up=True, push=40):
+            s = pm.S(px=px, py=py, grounded=1, coyote=5, on_ev=on_ev, room=1, ftop=py,
+                     ev_y=ev[0], ev_s=ev[1], ev_t=ev[2])
+            top = s.py
+            for i in range(200):
+                s = pm.step(w, s, (U if up and i < 40 else 0) | (stick if i < push else 0))
+                top = min(top, s.py)
+                if s.dead or (i > 3 and s.grounded and not s.on_ev):
+                    return s.py - top, s.dead
+        # full jump from ledge F (top 112) to the floor: 93 lines from the peak
+        self.assertEqual(jump_off(106, 92, L), (93, 1))
+        # stepping off room 1's lift at the top (64) onto step G (152): 88
+        self.assertEqual(jump_off(86, 44, R, on_ev=1, ev=(64, 2, 80), up=False, push=6), (88, 0))
+
     def test_ceiling_grace(self):
         for target, dies in ((14, 0), (15, 0), (16, 1)):    # 1, 2, 3 px under the ledge
             seq, end = ceiling_grace_inputs(target)
