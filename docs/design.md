@@ -343,6 +343,13 @@ straight into the battle zone already wearing his system. The beam-in
   and icy blues, riveted plates and grating rather than brick, dark rock
   where the base meets the mountain, and one hot accent colour for
   energy, warning lights and the generators.
+  - First pass, v11 (for Josh to judge): riveted steel-blue plates
+    ($94 face, $9A ice highlight), grating walkways with a lit top edge
+    and red warning lights ($46) at each end, dark speckled rock (grey
+    $08 + steel + black) around the room's border, a faint rivet-mark
+    panel texture on the background, and the lift shaft left black.
+    Room layout and solidity unchanged; the build checks that the look
+    never changes which cells are solid.
   - Room tiles use 4 colours plus the background, so the palette is
     small. Each wing (checkpoint section) can shift it, e.g. outer ice
     caves → factory → reactor core.

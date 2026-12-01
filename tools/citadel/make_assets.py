@@ -15,7 +15,7 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from rooms import TEST_ROOM, TEST_SPAWN, TEST_ELEVATORS  # noqa: E402
+from rooms import TEST_ROOM, TEST_SPAWN, TEST_ELEVATORS, EV_W, SOLID_CELLS  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(ROOT, "build", "gen")
@@ -24,7 +24,9 @@ ROOM = TEST_ROOM
 
 
 # Mode-4 characters: 8 bytes, each byte = 4 pixels x 2 bits.
-# 0 = background, 1 = PF0 (stone), 2 = PF1 (light edge), 3 = PF2 (mortar)
+# 0 = background (black), 1 = PF0 (steel blue), 2 = PF1 (ice highlight),
+# 3 = PF2 (hot accent: warning lights) - or PF3 (grey) when the screen code
+# has its high bit set ("inverse": rock and the lift pipe).
 def char(rows):
     out = []
     for r in rows:
@@ -35,15 +37,72 @@ def char(rows):
     return out
 
 
-BLOCK = ["1113", "1113", "1113", "3333", "1311", "1311", "1311", "3333"]
-CHARS = {
-    ".": char(["0000"] * 8),
-    "#": char(BLOCK),
-    "=": char(["2222", "1111", "1113", "3333", "1311", "1311", "1311", "3333"]),
-    "x": char(BLOCK),                 # ceiling-only block: same look, own code
-}
-CODES = {".": 0, "#": 1, "=": 2, "x": 3}
-SOLID = {0: 0, 1: 1, 2: 1, 3: 1}      # everything else (incl. the pipe) is air
+# Dominion look (Josh, after v10): riveted steel plates and grating in cold
+# steel blue and ice, dark rock where the base meets the mountain, one hot
+# accent for warning lights. Same room layout and solidity as before.
+PLATE = ["2222",                 # riveted steel plate ('#', 'x')
+         "2111",
+         "2101",
+         "2111",
+         "2111",
+         "2111",
+         "2111",
+         "0000"]
+GRATE = ["2222",                 # walkway top ('='): lit edge, open grating
+         "1111",
+         "1010",
+         "1111",
+         "1010",
+         "1111",
+         "0000",
+         "0000"]
+GRATE_END_L = ["3322", "3311"] + GRATE[2:]       # red light marks each end
+GRATE_END_R = ["2233", "1133"] + GRATE[2:]
+# rock (inverse): dark, mostly black, grey and steel-blue speckle
+ROCK_A = ["0300", "3110", "0013", "1001", "0130", "1003", "3010", "0130"]
+ROCK_B = ["1003", "0130", "3001", "0310", "1000", "0131", "0300", "3011"]
+# background: faint rivet marks at the corners of 16 px x 16 line wall
+# panels - texture, but quieter than anything Jake can stand on
+BG = {(0, 0): ["0000"] * 8,
+      (1, 0): ["0000"] * 8,
+      (0, 1): ["0000"] * 8,
+      (1, 1): ["0000"] * 7 + ["0011"]}
+
+# glyph index -> char; screen code = index, or index | $80 for inverse
+GLYPHS = {0: char(["0000"] * 8),          # plain black (the lift shaft)
+          1: char(PLATE), 2: char(GRATE), 3: char(PLATE),
+          20: char(BG[(0, 0)]), 21: char(BG[(1, 0)]),
+          22: char(BG[(0, 1)]), 23: char(BG[(1, 1)]),
+          24: char(GRATE_END_L), 25: char(GRATE_END_R),
+          26: char(ROCK_A), 27: char(ROCK_B)}
+INVERSE = 0x80
+SOLID = {1: 1, 2: 1, 3: 1, 24: 1, 25: 1, INVERSE | 26: 1, INVERSE | 27: 1}
+# everything else (background, the pipe) is air
+
+
+def cell_code(r, c):
+    """Screen code for room cell (row r, col c): the look depends on the
+    neighbours; the map symbol alone decides solidity (rooms.py)."""
+    sym = ROOM[r][c]
+    ev = TEST_ELEVATORS[0]
+    if sym == ".":
+        if ev["x"] // 4 <= c <= (ev["x"] + EV_W - 1) // 4:
+            return 0                                # the lift shaft: black
+        return 20 + (c % 2) + 2 * (r % 2)
+    if sym in "#x":
+        border = r in (0, len(ROOM) - 1) or c in (0, len(ROOM[0]) - 1)
+        if border:
+            return INVERSE | (26 + (r + c) % 2)     # the mountain around the base
+        return 1 if sym == "#" else 3
+    if sym == "=":
+        left = ROOM[r][c - 1] != "="
+        right = ROOM[r][c + 1] != "="
+        if left and not right:
+            return 24
+        if right and not left:
+            return 25
+        return 2
+    raise ValueError(sym)
 
 # Lift pipe: 8 px wide = two characters (left, right half). Drawn with the
 # character's high bit set ("inverse"), which makes its '3' pixels use PF3,
@@ -60,16 +119,19 @@ PIPE_GLYPHS = {4: char([PIPE_L] * 8), 5: char(PIPE_R)}
 for k in range(1, 8):
     PIPE_GLYPHS[6 + 2 * (k - 1)] = char(["0000"] * (8 - k) + [PIPE_L] * k)
     PIPE_GLYPHS[7 + 2 * (k - 1)] = char(["0000"] * (8 - k) + PIPE_R[8 - k:])
-INVERSE = 0x80
+assert not set(PIPE_GLYPHS) & set(GLYPHS)
+GLYPHS.update(PIPE_GLYPHS)
 # screen codes for the pipe cell at fill k (0 = empty .. 8 = full), L and R
 PIPE_CODE_L = [0] + [INVERSE | (6 + 2 * (k - 1)) for k in range(1, 8)] + [INVERSE | 4]
 PIPE_CODE_R = [0] + [INVERSE | (7 + 2 * (k - 1)) for k in range(1, 8)] + [INVERSE | 5]
 
-# Palette (NTSC GTIA values): citadel stone in cold purple-grays.
+# Palette (NTSC GTIA values): Dominion steel blue, ice, hot accent; grey
+# for rock and the lift pipe. Kept darker than the lift ($0C) so it stays
+# the brightest thing in its shaft.
 # Jake: P0 orange suit ($2A, chosen by Josh in Altirra over $2C-$2E and
 # $1A-$1E), P1 dark grey (suit panels, hair, gloves, soles), P2 skin.
-COLORS = {"PF0": 0x64, "PF1": 0x6A, "PF2": 0x62, "BAK": 0x00,
-          "PF3": 0x08,                    # lift pipe: mid metal grey
+COLORS = {"PF0": 0x94, "PF1": 0x9A, "PF2": 0x46, "BAK": 0x00,
+          "PF3": 0x08,                    # rock speckle and the lift pipe: metal grey
           "P0": 0x2A, "P1": 0x04, "P2": 0x3C,
           "P3": 0x0C}                     # elevator: light metal grey
 
@@ -275,8 +337,11 @@ lines.append("  .byte " + ",".join(f"${c:02X}" for c in PIPE_CODE_R))
 lines.append("")
 lines.append("; room map, 40 x 24 character codes")
 lines.append("room_map:")
-for r in ROOM:
-    lines.append("  .byte " + ",".join(str(CODES[c]) for c in r))
+for r in range(len(ROOM)):
+    codes = [cell_code(r, c) for c in range(len(ROOM[r]))]
+    for c, code in enumerate(codes):        # the look never changes solidity
+        assert SOLID.get(code, 0) == (ROOM[r][c] in SOLID_CELLS), (r, c)
+    lines.append("  .byte " + ",".join(f"${code:02X}" for code in codes))
 lines.append("")
 lines.append("; solidity by screen code (0..255; codes with the high bit set, like")
 lines.append("; the pipe, are scenery)")
@@ -308,8 +373,7 @@ open(os.path.join(OUT, "citadel_assets.inc"), "w").write("\n".join(lines) + "\n"
 
 charset = []
 for code in range(128):
-    sym = next((s for s, c in CODES.items() if c == code), None)
-    charset += CHARS[sym] if sym else PIPE_GLYPHS.get(code, [0] * 8)
+    charset += GLYPHS.get(code, [0] * 8)
 with open(os.path.join(OUT, "citadel_charset.inc"), "w") as f:
     f.write("; generated by tools/citadel/make_assets.py - 128 mode-4 characters\n")
     for i in range(0, 1024, 16):
@@ -317,15 +381,18 @@ with open(os.path.join(OUT, "citadel_charset.inc"), "w") as f:
 
 # --------------------------------------------------------------------------
 # previews (approximate colors)
-RGB = {0: (0, 0, 0), 1: (110, 90, 130), 2: (170, 150, 190), 3: (60, 45, 75)}
+RGB = {0: (0, 0, 0), 1: (60, 90, 150), 2: (120, 160, 220), 3: (190, 60, 40),
+       "grey": (120, 120, 120)}
 img = Image.new("RGB", (160, 192))
 for ry, r in enumerate(ROOM):
-    for cx, c in enumerate(r):
-        bits = CHARS[c]
+    for cx in range(len(r)):
+        code = cell_code(ry, cx)
+        bits = GLYPHS[code & 0x7F]
         for y in range(8):
             for x in range(4):
                 v = (bits[y] >> (6 - 2 * x)) & 3
-                img.putpixel((cx * 4 + x, ry * 8 + y), RGB[v])
+                rgb = RGB["grey"] if v == 3 and code & INVERSE else RGB[v]
+                img.putpixel((cx * 4 + x, ry * 8 + y), rgb)
 img.resize((640, 384), Image.NEAREST).save(os.path.join(ROOT, "previews", "citadel_room.png"))
 SP = {"o": (232, 128, 40), "g": (72, 72, 72), "s": (240, 180, 140), ".": (0, 0, 0)}
 SP["r"] = (150, 20, 20)

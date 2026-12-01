@@ -16,6 +16,8 @@ import os
 import sys
 import unittest
 
+import numpy as np
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "harness"))
 from a8 import Atari  # noqa: E402
 
@@ -257,9 +259,12 @@ class SpriteMatchesPhysics(unittest.TestCase):
         """Jake's drawn pixels near his position (the lift is elsewhere)."""
         x = int(a.state()["x"])
         x0, x1 = max(0, x - 12), min(160, x + 20)
-        im = a.screen().astype(int)[24:216, 32 + 2 * x0:32 + 2 * x1]
-        stone = (im[..., 2] > im[..., 1] + 20) & (abs(im[..., 0] - im[..., 2]) < 60)
-        lit = (im.sum(2) > 30) & ~stone
+        full = a.screen().astype(int)[24:216, 32:352]
+        im = full[:, 2 * x0:2 * x1]
+        # scenery colours: everything drawn well away from Jake
+        away = np.concatenate([full[:, :2 * max(0, x0 - 8)], full[:, 2 * min(160, x1 + 8):]], 1)
+        scenery = {tuple(c) for c in away.reshape(-1, 3)}
+        lit = np.array([[tuple(c) not in scenery for c in row] for row in im])
         ys, xs = lit.nonzero()
         return ys.min(), ys.max(), x0 + xs.min() // 2, x0 + xs.max() // 2
 
@@ -580,11 +585,14 @@ class DuckAndLift(RoomBase):
         self.to_floor_left()
         self.until(lambda s: s["dead"] == 1)
         x = int(self.full()["x"])
-        def red_pixels():
+        def red_mask():
             im = self.a.screen().astype(int)[24:216, 32:352]
             band = im[FLOOR_Y - 12:FLOOR_Y + 20]               # around his feet
             r, g, b = band[..., 0], band[..., 1], band[..., 2]
-            ys, xs = ((r > 60) & (r > 2 * g) & (r > 2 * b)).nonzero()
+            return (r > 60) & (r > 2 * g) & (r > 2 * b)
+        scenery_red = red_mask()                               # e.g. warning lights; no blood yet
+        def red_pixels():
+            ys, xs = (red_mask() & ~scenery_red).nonzero()
             return ys + FLOOR_Y - 12, xs // 2                  # mode-4 pixels
         self.a.run(20)                                         # splat: blood spatter
         ys, xs = red_pixels()
