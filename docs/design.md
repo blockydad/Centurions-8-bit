@@ -47,11 +47,13 @@ Storyline: TBD. Mission order may later depend on the story (TBD).
 - **Decided (Josh):** each of missions 1–3 is one long level split by
   checkpoints; each section after a checkpoint is harder than the last;
   the level ends in the boss fight (Hacker). Doc Terror ends operation 4.
-- **Proposed numbers (Claude, for Josh to confirm):** 3 checkpoints, so 4
-  sections, then the boss, in every operation. The Citadel matches the
-  same count: its ~16 rooms form 4 wings of ~4 rooms, a checkpoint at the
-  start of each wing, each wing harder, Doc Terror after the 4th. Dying
-  sends you back to the last checkpoint, not the mission start.
+- **Decided (Josh): 3 checkpoints per operation.** Start → checkpoint 1
+  → checkpoint 2 → checkpoint 3, and the boss fight begins immediately on
+  reaching checkpoint 3. So: 3 sections of rising difficulty, then the
+  boss. The Citadel follows the same pattern: 3 wings (its ~16 rooms
+  split roughly 5/5/6), each harder, then Doc Terror at checkpoint 3.
+  Dying sends you back to the last checkpoint reached (a death in a boss
+  fight restarts that fight), not to the mission start.
 - What "harder" turns into differs per mission (more and faster enemies,
   denser fire, tighter lift timing in the Citadel) but always comes from
   one small per-section table, so the ramp is tunable in one place.
@@ -390,6 +392,18 @@ plus a mission-specific twist.
 ### Bosses
 - **Hacker** ends each of the first three missions, fought with that
   mission's craft; Doc Terror only at the end of the Citadel.
+- **Hacker survives twice (Decided, Josh):** after the first and second
+  Hacker fights he is critically damaged and flees; the third fight is
+  his death. Because missions 1–3 can be played in any order, this
+  follows the *encounter count*, not the mission: whichever mission is
+  played third is where he dies. Each mission's ending (and Crystal
+  Kane's next briefing) needs a "he got away" and a "he's finished"
+  version, so the story holds in every order.
+- **Hacker escalates each encounter (Direction, Josh; details TBD):** a
+  weapons upgrade or more complex attack pattern each time he's met,
+  again keyed to encounter 1 / 2 / 3. Attack patterns are data, so the
+  three versions share one boss routine per mission with a stage
+  number. This stacks with the chosen difficulty level.
 
 ## Build order (Proposed)
 
