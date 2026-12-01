@@ -43,8 +43,13 @@ DUCK_MAX     = $0080        ; 0.5 px/frame shuffle while ducked
 NEG_DUCK_MAX = $10000 - DUCK_MAX
 DUCK_TOP     = 8            ; ducked box starts 8 px below the sprite top
 EV_W         = 16           ; elevator width
-; SPAWN_X/Y, EV_X, EV_TOP, EV_BOT, EV_WAIT come from tools/citadel/rooms.py
-; via citadel_assets.inc
+; ---- squash death (first pass, for Josh to judge) ----
+DEAD_FRAMES  = 90           ; 1.5 s from squash to respawn
+DEAD_FLAT    = 8            ; frames 0-3 squash1, 4-7 squash2, then pancake
+DEAD_GONE    = 60           ; pancake flashes until here, then he's gone
+FLASH_COL    = $0E          ; white
+; SPAWN_X/Y, EV_X, EV_TOP, EV_BOT, EV_WAIT_BOT/TOP, PIPE_COL come from
+; tools/citadel/rooms.py via citadel_assets.inc
 
 .segment "ZEROPAGE"
 ; --- Jake + elevator state (this block's order is read by the model test) ---
@@ -69,6 +74,8 @@ ev_y:       .res 1          ; elevator top surface line
 ev_t:       .res 1          ; elevator pause timer
 ev_s:       .res 1          ; 0 wait at bottom, 1 rising, 2 wait at top, 3 falling
 on_ev:      .res 1          ; Jake is standing on the elevator
+dead:       .res 1          ; squashed: playing the death sequence
+dead_t:     .res 1          ; frames since death
 ; --- everything else ---
 ev_dy:      .res 1          ; elevator movement this frame ($FF up, 0, 1 down)
 anim_t:     .res 1
@@ -90,10 +97,12 @@ ptr:        .res 2
 dst:        .res 2
 vptr:       .res 2          ; VBI-only pointers
 vdst:       .res 2
+vtop:       .res 1          ; VBI: pipe top line
+vk:         .res 1          ; VBI: pipe fill of the current cell
 
 .exportzp px_f, px, py_f, py, vx_l, vx_h, vy_l, vy_h, grounded, coyote, jbuf
 .exportzp facing, anim_f, frames, held, prev_up, dir
-.exportzp down_held, ducking, ev_y, ev_t, ev_s, on_ev
+.exportzp down_held, ducking, ev_y, ev_t, ev_s, on_ev, dead, dead_t
 
 .segment "CHARSET"
 charset:
@@ -192,6 +201,8 @@ start:
         sta COLOR1
         lda #COL_PF2
         sta COLOR2
+        lda #COL_PF3                    ; lift pipe metal (inverse characters)
+        sta COLOR3
         lda #COL_BAK
         sta COLOR4
         lda #COL_P0
@@ -225,7 +236,7 @@ start:
         lda #EV_BOT                     ; elevator waits at the bottom
         sta ev_y
         sta old_ev_y
-        lda #EV_WAIT
+        lda #EV_WAIT_BOT
         sta ev_t
 
         lda #7                          ; deferred vertical blank -> Vbi
@@ -244,8 +255,13 @@ Main:
         beq @wait
         jsr ReadInput
         jsr Elevator
-        jsr Physics
-        jsr Animate
+        lda dead
+        beq @alive
+        jsr DeathStep                   ; squashed: no movement, count down
+        jmp @anim
+@alive: jsr Physics
+        jsr Squash
+@anim:  jsr Animate
         inc frames
         bne Main
         inc frames+1
@@ -303,7 +319,7 @@ Elevator:
         bne @x
         lda #0
         sta ev_s
-        lda #EV_WAIT
+        lda #EV_WAIT_BOT
         sta ev_t
         rts
 @up:    dec ev_y                        ; 1: rising
@@ -314,7 +330,7 @@ Elevator:
         bne @x
         lda #2
         sta ev_s
-        lda #EV_WAIT
+        lda #EV_WAIT_TOP
         sta ev_t
         rts
 @wb:    dec ev_t                        ; 0: waiting at the bottom
@@ -703,6 +719,73 @@ Physics:
         dec coyote
 @cd:    rts
 
+; ---------------------------------------------------------------------------
+; Squash: the lift came down this frame onto Jake while he stands on the
+; ground beneath it (not riding it, not in mid-air: jumping up through the
+; lift stays safe).
+Squash:
+        lda on_ev
+        bne @x
+        lda grounded
+        beq @x
+        lda ev_dy
+        cmp #1
+        bne @x                          ; only a descending lift crushes
+        lda px                          ; box overlaps the lift sideways?
+        clc
+        adc #6
+        cmp #EV_X
+        bcc @x
+        lda px
+        clc
+        adc #1
+        cmp #EV_X + EV_W
+        bcs @x
+        jsr BoxTop
+        sta tmp
+        lda ev_y                        ; lift's bottom line reached the box top?
+        clc
+        adc #3
+        cmp tmp
+        bcc @x
+        lda py                          ; ...and the lift isn't below his feet
+        clc
+        adc #19
+        cmp ev_y
+        bcc @x
+        lda #1
+        sta dead
+        lda #0
+        sta dead_t
+@x:     rts
+
+; DeathStep: count the death sequence; then respawn at the room's start.
+DeathStep:
+        inc dead_t
+        lda dead_t
+        cmp #DEAD_FRAMES
+        bcc @x
+        lda #0
+        sta dead
+        sta dead_t
+        sta px_f
+        sta py_f
+        sta vx_l
+        sta vx_h
+        sta vy_l
+        sta vy_h
+        sta grounded
+        sta coyote
+        sta jbuf
+        sta ducking
+        sta on_ev
+        sta facing
+        lda #SPAWN_X
+        sta px
+        lda #SPAWN_Y
+        sta py
+@x:     rts
+
 ; BoxTop: A = top line of the collision box (lower when ducked)
 BoxTop:
         lda ducking
@@ -785,9 +868,28 @@ Probe:
         rts
 
 ; ---------------------------------------------------------------------------
-; Frames per facing: 0 idle, 1 walk1, 2 walk2, 3 jump, 4 duck, 5 crawl
+; Frames per facing: 0 idle, 1 walk1, 2 walk2, 3 jump, 4 duck, 5 crawl,
+; 6 squash1, 7 squash2, 8 squash3 (pancake), 9 gone
 Animate:
-        lda ducking
+        jsr Colors
+        lda dead
+        beq @alive
+        lda dead_t
+        cmp #4
+        bcs @d2
+        lda #6
+        bne @set
+@d2:    cmp #DEAD_FLAT
+        bcs @d3
+        lda #7
+        bne @set
+@d3:    cmp #DEAD_GONE
+        bcs @d4
+        lda #8
+        bne @set
+@d4:    lda #9
+        bne @set
+@alive: lda ducking
         beq @stand
         lda vx_h
         ora vx_l
@@ -826,6 +928,31 @@ Animate:
         clc
         adc #NFRAMES
 @r:     sta anim_f
+        rts
+
+; Colors: Jake's normal colors, or all white on alternate 4-frame beats
+; while the squashed pancake flashes.
+Colors:
+        lda dead
+        beq @norm
+        lda dead_t
+        cmp #DEAD_FLAT
+        bcc @norm
+        cmp #DEAD_GONE
+        bcs @norm
+        and #4
+        beq @norm
+        lda #FLASH_COL
+        sta PCOLR0
+        sta PCOLR1
+        sta PCOLR2
+        rts
+@norm:  lda #COL_P0
+        sta PCOLR0
+        lda #COL_P1
+        sta PCOLR1
+        lda #COL_P2
+        sta PCOLR2
         rts
 
 ; ---------------------------------------------------------------------------
@@ -898,6 +1025,45 @@ Vbi:
         sta P3MEM+2,x
         lda #$7E
         sta P3MEM+3,x
+
+        ; pipe: from just under the lift (ev_y+4) down to the floor, in
+        ; cell columns PIPE_COL, PIPE_COL+1, rows 1..21. Each cell gets the
+        ; character for how many of its 8 lines the pipe fills.
+        lda ev_y
+        clc
+        adc #4
+        sta vtop
+        ldx #1
+@prow:  lda rowlo,x
+        sta vdst
+        lda rowhi,x
+        sta vdst+1
+        txa                             ; fill = (row*8 + 8) - top, 0..8
+        asl
+        asl
+        asl
+        clc
+        adc #8
+        sec
+        sbc vtop
+        bcs @pos
+        lda #0                          ; pipe starts below this cell
+        beq @have
+@pos:   cmp #9
+        bcc @have
+        lda #8                          ; whole cell
+@have:  sta vk
+        ldy vk
+        lda pipe_code_l,y
+        ldy #PIPE_COL
+        sta (vdst),y
+        ldy vk
+        lda pipe_code_r,y
+        ldy #PIPE_COL + 1
+        sta (vdst),y
+        inx
+        cpx #22
+        bne @prow
 
         lda #1
         sta vbi_done

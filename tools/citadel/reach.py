@@ -14,7 +14,8 @@ are handled because the real collision code runs.
 Timed elevators: near a lift, moves are tried after waiting different
 lengths of time (so the lift is at different points of its cycle), and once
 Jake can get onto a lift, every point of its cycle is explored from it (he
-can ride it as long as he likes).
+can ride it as long as he likes). A move that gets Jake squashed counts
+only up to the moment he dies.
 
 Cells marked 'x' in a room (ceiling/decoration only) are not required.
 
@@ -104,6 +105,8 @@ def play(room, surf, start, script):
         last = None
         for _ in range(frames):
             s = pm.step(room, s, stick)
+            if s.dead:
+                return seen                     # squashed: the move fails here
             w = where(surf, s)
             if w is not None:
                 seen.add(w)
@@ -133,7 +136,7 @@ def lift_phases(room):
 def analyze(rows, spawn, elevators):
     assert len(elevators) == 1, "one lift per room for now"
     ev = elevators[0]
-    room = pm.Room(rows, ev)
+    room = pm.Room(rows, ev, spawn)
     surf = surfaces(rows)
     phases = lift_phases(room)
     first = where(surf, pm.step(room, room.start(*spawn), 0))

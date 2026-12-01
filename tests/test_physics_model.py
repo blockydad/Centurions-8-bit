@@ -13,11 +13,11 @@ sys.path.insert(0, os.path.join(HERE, "..", "tools", "harness"))
 sys.path.insert(0, os.path.join(HERE, "..", "tools", "citadel"))
 from a8 import Atari  # noqa: E402
 import physics_model as pm  # noqa: E402
-from rooms import TEST_ROOM, TEST_ELEVATORS  # noqa: E402
+from rooms import TEST_ROOM, TEST_ELEVATORS, TEST_SPAWN  # noqa: E402
 
 FIELDS = ["px_f", "px", "py_f", "py", "vx_l", "vx_h", "vy_l", "vy_h",
           "grounded", "coyote", "jbuf", "held", "prev_up", "dir", "facing",
-          "down_held", "ducking", "ev_y", "ev_t", "ev_s", "on_ev"]
+          "down_held", "ducking", "ev_y", "ev_t", "ev_s", "on_ev", "dead", "dead_t"]
 L, R, U, D = pm.LEFT, pm.RIGHT, pm.UP, pm.DOWN
 
 
@@ -29,7 +29,8 @@ def read(a):
                 grounded=d["grounded"], coyote=d["coyote"], jbuf=d["jbuf"],
                 held=d["held"], prev_up=d["prev_up"], dir=d["dir"], facing=d["facing"],
                 down_held=d["down_held"], ducking=d["ducking"], ev_y=d["ev_y"],
-                ev_t=d["ev_t"], ev_s=d["ev_s"], on_ev=d["on_ev"])
+                ev_t=d["ev_t"], ev_s=d["ev_s"], on_ev=d["on_ev"],
+                dead=d["dead"], dead_t=d["dead_t"])
 
 
 def random_inputs(seed, n):
@@ -42,17 +43,71 @@ def random_inputs(seed, n):
     return out[:n]
 
 
-def to_lift_inputs():
-    """Guided: onto step A, off its left end onto the lift, ride up, walk
-    onto ledge D, ride back down, jump up through the lift."""
-    seq = [L] * 40                                  # to step A's side
-    seq += [U | L] * 30 + [0] * 20                  # jump onto step A
-    seq += [L] * 40 + [0] * 30                      # off its left end: floor / lift
-    seq += [0] * 200                                # ride (whatever the cycle)
-    seq += [R] * 30 + [0] * 60                      # walk right (onto D if at the top)
-    seq += [L] * 30 + [0] * 300                     # back onto the lift, ride down
-    seq += [U] * 20 + [0] * 60 + [D] * 30 + [D | R] * 40
-    return seq
+class Planner:
+    """Steers the model to build an input sequence; the cartridge then gets
+    the same inputs. (They only follow the same path if model and cartridge
+    really match - which is what these tests check.)"""
+
+    def __init__(self):
+        self.room = pm.Room(TEST_ROOM, TEST_ELEVATORS[0], TEST_SPAWN)
+        self.s = self.room.start(*TEST_SPAWN)
+        for _ in range(30):
+            self.s = pm.step(self.room, self.s, 0)
+        self.seq = []
+
+    def press(self, stick, n=1):
+        for _ in range(n):
+            self.s = pm.step(self.room, self.s, stick)
+            self.seq.append(stick)
+
+    def until(self, cond, stick=0, limit=2000):
+        for _ in range(limit):
+            if cond(self.s):
+                return
+            self.press(stick)
+        raise AssertionError("planner: condition never met")
+
+    def onto_step(self):
+        self.until(lambda s: s.px <= 58, L)
+        self.press(U | L)
+        self.until(lambda s: s.grounded, U | L)
+        self.press(0, 15)
+
+
+def lift_ride_inputs():
+    """Board the lift from step A as it sinks past, ride it to the bottom and
+    up to the top, step onto ledge D, step back on, ride down, then jump up
+    through it from below as it comes down again."""
+    p = Planner()
+    p.onto_step()
+    p.until(lambda s: s.px <= 24, L)                 # near step A's left end,
+    p.press(0, 15)                                   # but clear of the shaft (x 4..19)
+    assert p.s.px + 1 > 19, "planner: standing over the lift shaft"
+    p.until(lambda s: s.ev_s == 3 and s.ev_y == 154)  # lift sinking just below
+    p.until(lambda s: s.on_ev, L)                    # step off onto it
+    p.press(0, 5)
+    p.until(lambda s: s.ev_s == 2)                   # ride down, wait, up to the top
+    p.until(lambda s: s.px >= 24 and s.grounded and not s.on_ev, R)   # onto ledge D
+    p.press(0, 10)
+    p.until(lambda s: s.on_ev, L)                    # back onto the lift (still at the top)
+    p.press(0, 5)
+    p.until(lambda s: s.ev_s == 0)                   # ride all the way down
+    p.press(0, 20)
+    return p.seq
+
+
+def squash_inputs():
+    """Stand in the corner under the lift while it's up; it comes down and
+    squashes him; he reappears at the start; then play on."""
+    p = Planner()
+    p.until(lambda s: s.ev_s == 1 and s.ev_y < 130)  # lift on its way up
+    p.onto_step()
+    p.until(lambda s: s.px <= 8 and s.grounded and not s.on_ev, L)
+    p.press(0, 5)
+    p.until(lambda s: s.dead)                         # wait under it...
+    p.until(lambda s: not s.dead)                     # ...squashed, then respawn
+    p.press(0, 10)
+    return p.seq
 
 
 class ModelMatchesCartridge(unittest.TestCase):
@@ -61,7 +116,7 @@ class ModelMatchesCartridge(unittest.TestCase):
         try:
             for i, f in enumerate(FIELDS):
                 self.assertEqual(a.lbl[f], a.lbl["px_f"] + i, f"zero-page order changed: {f}")
-            room = pm.Room(TEST_ROOM, TEST_ELEVATORS[0])
+            room = pm.Room(TEST_ROOM, TEST_ELEVATORS[0], TEST_SPAWN)
             a.run(30)
             model = read(a)
             prev = 0                 # the game acts on input one frame late
@@ -84,11 +139,14 @@ class ModelMatchesCartridge(unittest.TestCase):
     def test_random_play_3(self):
         self.check(random_inputs(3, 1500), "seed 3")
 
-    def test_guided_lift_ride(self):
-        self.check(to_lift_inputs(), "lift ride")
+    def test_planned_lift_ride(self):
+        self.check(lift_ride_inputs(), "lift ride")
 
-    def test_guided_lift_then_random(self):
-        self.check(to_lift_inputs()[:330] + random_inputs(4, 1200), "lift + seed 4")
+    def test_planned_squash_and_respawn(self):
+        self.check(squash_inputs() + random_inputs(4, 600), "squash + seed 4")
+
+    def test_planned_lift_then_random(self):
+        self.check(lift_ride_inputs()[:400] + random_inputs(5, 1200), "lift + seed 5")
 
 
 if __name__ == "__main__":

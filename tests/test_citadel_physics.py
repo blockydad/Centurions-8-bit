@@ -306,15 +306,26 @@ class DuckAndLift(RoomBase):
 
     def full(self):
         st = self.s()
-        for k in ("ducking", "ev_y", "ev_s", "ev_t", "on_ev", "anim_f"):
+        for k in ("ducking", "ev_y", "ev_s", "ev_t", "on_ev", "anim_f", "dead", "dead_t"):
             st[k] = self.a.peek(k)
         return st
 
     def to_floor_left(self):
-        """Onto step A, then off its left end down to the floor/lift area."""
+        """Onto step A, then off its left end down into the corner under the
+        lift shaft (only safe while the lift is away - see squash tests)."""
         self.onto_step()
         self.until(lambda s: s["x"] <= 8 and s["grounded"] == 1, left=True)
-        self.a.run(10)
+        self.a.run(5)
+
+    def board_from_step(self):
+        """The safe way on: wait at step A's left end (clear of the shaft)
+        and step off onto the lift as it sinks past."""
+        self.onto_step()
+        self.until(lambda s: s["x"] <= 24, left=True)
+        self.a.run(15)
+        self.assertGreater(int(self.s()["x"]) + 1, LIFT_X1)          # not over the shaft
+        self.until(lambda s: s["ev_s"] == 3 and s["ev_y"] == 154)     # sinking just below
+        return self.until(lambda s: s["on_ev"] == 1, left=True)
 
     # ducking ------------------------------------------------------------
     def test_duck_shuffles_at_half_speed(self):
@@ -325,7 +336,7 @@ class DuckAndLift(RoomBase):
             self.a.run(1, down=True, left=True)
             speeds.append(self.s()["vx"])
         self.assertEqual(min(speeds), -0.5)       # shuffle, not walk
-        self.assertIn(self.full()["anim_f"] % 6, (4, 5))   # duck / crawl frames
+        self.assertIn(self.full()["anim_f"] % 10, (4, 5))  # duck / crawl frames
         self.a.run(10)
         self.assertEqual(self.full()["ducking"], 0)        # stands when released
         self.assertEqual(self.s()["y"], FLOOR_Y)
@@ -374,8 +385,8 @@ class DuckAndLift(RoomBase):
         self.assertEqual(tops, LIFT_WAIT + 1)     # pauses 60 frames at the top
 
     def test_ride_the_lift_up_to_ledge_d(self):
-        self.to_floor_left()
-        st = self.until(lambda s: s["on_ev"] == 1)          # the lift picks him up
+        self.board_from_step()
+        self.until(lambda s: s["ev_s"] == 1)                # ride down, then it rises
         while True:                                         # ride: feet on the lift
             st = self.full()
             if st["on_ev"]:
@@ -391,7 +402,7 @@ class DuckAndLift(RoomBase):
         self.assertGreater(st["x"], LIFT_X1)
 
     def test_jump_off_the_moving_lift(self):
-        self.to_floor_left()
+        self.board_from_step()
         self.until(lambda s: s["on_ev"] == 1 and s["ev_s"] == 1 and s["ev_y"] < 140)
         self.a.run(1, up=True)
         self.a.run(1, up=True)
@@ -421,11 +432,78 @@ class DuckAndLift(RoomBase):
         self.a.run(80)                            # lift on its way up
         ev = self.a.peek("ev_y")
         im = self.a.screen().astype(int)[24:216, 32:352]
-        grey = (abs(im[..., 0] - im[..., 1]) < 12) & (abs(im[..., 1] - im[..., 2]) < 12) & (im[..., 0] > 150)
-        ys, xs = grey[:, 2 * LIFT_X0:2 * (LIFT_X1 + 1)].nonzero()
+        region = im[ev - 3:ev + 8, 2 * LIFT_X0:2 * (LIFT_X1 + 1)]
+        lift_rgb = region.reshape(-1, 3)[region.sum(2).argmax()]   # brightest = the lift
+        same = (abs(region - lift_rgb).sum(2) < 10)
+        ys, xs = same.nonzero()
+        ys = ys + ev - 3
         self.assertIn(ys.min(), (ev - 1, ev, ev + 1))   # drawn from the previous frame
         self.assertEqual(ys.max() - ys.min(), 3)        # 4 lines tall
         self.assertEqual(xs.max() - xs.min() + 1, 32)   # 16 px wide (2 screen px each)
+
+    # pipe -----------------------------------------------------------------
+    def test_pipe_reaches_from_the_floor_to_the_lift(self):
+        pipe_col = (LIFT_X0 + 4) // 4
+        for frames in (1, 50, 30, 40, 200):              # lift at various heights
+            self.a.run(frames)
+            ev = self.a.peek("ev_y")
+            col = [self.a.mem(0x2000 + r * 40 + pipe_col, 2) for r in range(1, 22)]
+            top = ev + 4                                 # pipe starts under the lift
+            for r, (lc, rc) in zip(range(1, 22), col):
+                fill = max(0, min(8, r * 8 + 8 - top))
+                if fill == 0:
+                    self.assertEqual((lc, rc), (0, 0), f"row {r}, lift {ev}")
+                else:
+                    self.assertTrue(lc & 0x80 and rc & 0x80, f"row {r}, lift {ev}")
+
+    def test_pipe_is_scenery(self):
+        # with the lift up, Jake can stand in the corner "in front of" the pipe
+        self.until(lambda s: s["ev_s"] == 1 and s["ev_y"] < 130)
+        self.to_floor_left()
+        st = self.full()
+        self.assertEqual((st["y"], st["grounded"], st["dead"]), (FLOOR_Y, 1, 0))
+        self.assertLessEqual(st["x"], 8)
+
+    # squash death -----------------------------------------------------------
+    def test_lift_coming_down_squashes_jake_standing_under_it(self):
+        self.until(lambda s: s["ev_s"] == 1 and s["ev_y"] < 130)
+        self.to_floor_left()
+        st = self.until(lambda s: s["dead"] == 1)
+        self.assertEqual(st["ev_y"] + 3, FLOOR_Y)       # lift's underside reached his head
+        self.assertEqual(st["ev_s"], 3)
+
+    def test_ducking_only_delays_the_squash(self):
+        self.until(lambda s: s["ev_s"] == 1 and s["ev_y"] < 130)
+        self.to_floor_left()
+        st = self.until(lambda s: s["dead"] == 1, down=True)
+        self.assertEqual(st["ev_y"] + 3, FLOOR_Y + 8)   # ducked head is 8 px lower
+
+    def test_squash_sequence_then_respawn_at_the_start(self):
+        self.until(lambda s: s["ev_s"] == 1 and s["ev_y"] < 130)
+        self.to_floor_left()
+        self.until(lambda s: s["dead"] == 1)
+        frames_seen, flashed = set(), False
+        for _ in range(89):
+            self.a.run(1, right=True, up=True)          # input is ignored while dead
+            st = self.full()
+            if not st["dead"]:
+                break
+            frames_seen.add(st["anim_f"] % 10)
+            self.assertLessEqual(st["x"], 8)            # he doesn't move
+            if self.a.mem(0x02C0)[0] == 0x0E:
+                flashed = True
+        self.assertEqual(frames_seen, {6, 7, 8, 9})     # squash1/2, pancake, gone
+        self.assertTrue(flashed)                        # flashes white
+        self.a.run(2)
+        st = self.full()
+        self.assertEqual((st["dead"], st["x"], st["y"]), (0, 100.0, FLOOR_Y))   # back at the start
+        self.assertEqual(list(self.a.mem(0x02C0, 3)), [0x2A, 0x04, 0x3C])      # colors restored
+
+    def test_riding_the_lift_never_squashes(self):
+        self.board_from_step()
+        for _ in range(400):                            # a full cycle and more
+            self.a.run(1)
+            self.assertEqual(self.full()["dead"], 0)
 
 
 class JakeColors(unittest.TestCase):

@@ -304,10 +304,14 @@ plus a mission-specific twist.
 - Fire = each hero's hand weapon (signed-off physics; jump on stick up).
 - **Down = duck/squat** (Decided, Josh): collision box shrinks from 20 to
   12 px tall, so challenges can use low passages and head-height shots.
-  Built in test room v6 (for Josh to judge): ducking only on the ground;
-  slow shuffle at 0.5 px/frame (vs 1.25 walking); can't jump while ducked;
-  under a low roof he stays down after letting go and stands as soon as
-  there's room. Open: shuffle vs. stay put — Josh to judge in v6.
+  Ducking only on the ground; slow shuffle at 0.5 px/frame (vs 1.25
+  walking); can't jump while ducked; under a low roof he stays down after
+  letting go and stands as soon as there's room. **Signed off by Josh after
+  v6** (shuffle kept, speed fine): moving while ducked is meant to be a
+  required combination in some Citadel puzzles.
+  Squat art: v6's squat shrank Jake's head; v7 keeps his full-size head and
+  folds the body under it instead (Josh: head shouldn't shrink, nor take
+  over the body).
 - **Space bar = switch heroes** (Decided, Josh).
 - **Elevators run on fixed timed cycles** (Decided, Josh): challenges come
   from learning their patterns and hopping on/off at the right moment.
@@ -315,7 +319,23 @@ plus a mission-specific twist.
   — wait 60 frames, move 1 px/frame, wait 60, return; Jake rides it, steps
   or jumps off, and can jump up through it from below (one-way). The
   reachability check tries waiting for it and riding it through its whole
-  cycle. One lift per room for now.
+  cycle. **Speed and pauses signed off by Josh after v6.**
+  - **Varied timing** (Josh): lifts must not all share one pause length, to
+    make the patterns harder. Each lift has its own `wait_bottom` /
+    `wait_top` (v7); speeds/ranges per lift too.
+  - **Several lifts per room** (needed for that): only one hardware player
+    is free beside Jake, so extra lifts will be drawn as background
+    characters that move 1 px at a time (same trick as the pipe). To build
+    with the real Citadel rooms.
+  - **Hydraulic pipe** (Josh, v7): a pipe half the lift's width rises out
+    of the floor under it so the lift doesn't float; scenery drawn as
+    background characters in metal grey with shading along one edge (Josh)
+    for depth.
+  - **Squash death** (Josh, v7): standing on the ground under a descending
+    lift kills Jake; jumping up through it in mid-air is still safe.
+    First-pass animation (Claude's, for Josh to judge): squashed in three
+    steps to a pancake, flashing white, then gone; he reappears at the
+    room's start ~1½ s later. Lives/game over: TBD.
 - **Role switching — direction (Proposed; Josh asked Claude to adapt the
   genre):** not turn-based (it would replace the signed-off platforming and
   cost menus/text memory). Instead the *Lost Vikings* model: three heroes
@@ -344,5 +364,9 @@ plus a mission-specific twist.
    picker removed, fire does nothing again.
 4. Ducking + one timed elevator in the test room. v6
    (`dist/citadel_room_test_v6.car`, 38 tests): low tunnel (duck through),
-   ledge D (lift only). Awaiting Josh's feel check.
+   ledge D (lift only). Josh signed off ducking, shuffle and lift timing.
+   v7 (`dist/citadel_room_test_v7.car`, 45 tests): full-size head when
+   squatting, lift pipe with a shaded edge, squash death + respawn, separate
+   top/bottom lift pauses. Awaiting Josh's look at the squat, pipe and
+   squash animation.
 5. Then the missions, one at a time.

@@ -1,5 +1,5 @@
 """Exact Python copy of Jake's movement code and the elevator in
-src/citadel.s (ReadInput, Elevator, Physics).
+src/citadel.s (ReadInput, Elevator, Physics, Squash, DeathStep).
 
 Same integer math, same 8-bit / 16-bit wrap-around, same order of steps,
 so a planner (tools/citadel/reach.py) can try thousands of moves quickly.
@@ -27,6 +27,7 @@ DUCK_MAX = 0x0080
 NEG_DUCK_MAX = 0x10000 - DUCK_MAX
 DUCK_TOP = 8
 EV_W = 16
+DEAD_FRAMES = 90
 
 UP, DOWN, LEFT, RIGHT = 1, 2, 4, 8      # stick bits as pushed (active high)
 
@@ -52,12 +53,15 @@ class S:
     ev_t: int = 0
     ev_s: int = 0        # 0 wait bottom, 1 rising, 2 wait top, 3 sinking
     on_ev: int = 0
+    dead: int = 0        # squashed: death sequence playing
+    dead_t: int = 0
 
 
 class Room:
-    def __init__(self, rows, elevator, solid="#=x"):
+    def __init__(self, rows, elevator, spawn=(0, 0), solid="#=x"):
         self.flat = [1 if c in solid else 0 for r in rows for c in r]
-        self.ev = elevator               # dict(x, top, bottom, wait)
+        self.ev = elevator               # dict(x, top, bottom, wait_bottom, wait_top)
+        self.spawn = spawn               # where Jake reappears after dying
 
     def probe(self, y, col):
         row = (y & 0xFF) >> 3
@@ -69,7 +73,7 @@ class Room:
     def start(self, x, y):
         """State right after boot: Jake at (x, y), lift waiting at the bottom."""
         ev = self.ev
-        return S(px=x, py=y, ev_y=ev["bottom"], ev_t=ev["wait"])
+        return S(px=x, py=y, ev_y=ev["bottom"], ev_t=ev["wait_bottom"])
 
 
 def _side_hit(room, s, col):
@@ -99,7 +103,7 @@ def elevator(room, s):
     if s.ev_s == 1:
         s.ev_y = (s.ev_y - 1) & 0xFF
         if s.ev_y == ev["top"]:
-            s.ev_s, s.ev_t = 2, ev["wait"]
+            s.ev_s, s.ev_t = 2, ev["wait_top"]
         return -1
     if s.ev_s == 2:
         s.ev_t = (s.ev_t - 1) & 0xFF
@@ -108,14 +112,47 @@ def elevator(room, s):
         return 0
     s.ev_y = (s.ev_y + 1) & 0xFF
     if s.ev_y == ev["bottom"]:
-        s.ev_s, s.ev_t = 0, ev["wait"]
+        s.ev_s, s.ev_t = 0, ev["wait_bottom"]
     return 1
 
 
+def _death_step(room, s):
+    s.dead_t = (s.dead_t + 1) & 0xFF
+    if s.dead_t >= DEAD_FRAMES:
+        s.dead = s.dead_t = 0
+        s.px_f = s.py_f = s.vx = s.vy = 0
+        s.grounded = s.coyote = s.jbuf = s.ducking = s.on_ev = s.facing = 0
+        s.px, s.py = room.spawn
+
+
+def _squash(room, s, ev_dy):
+    ev = room.ev
+    if s.on_ev or not s.grounded or ev_dy != 1:
+        return
+    if not (((s.px + 6) & 0xFF) >= ev["x"] and ((s.px + 1) & 0xFF) < ev["x"] + EV_W):
+        return
+    if ((s.ev_y + 3) & 0xFF) < _box_top(s):
+        return
+    if ((s.py + 19) & 0xFF) < s.ev_y:
+        return
+    s.dead, s.dead_t = 1, 0
+
+
 def step(room, s, stick):
-    """One frame: ReadInput + Elevator + Physics, exactly as the 6502 does."""
+    """One frame: ReadInput, Elevator, then Physics + Squash (or the death
+    sequence while squashed), exactly as the 6502 does."""
     s = replace(s)
-    # ---- ReadInput ----
+    _read_input(s, stick)
+    ev_dy = elevator(room, s)
+    if s.dead:
+        _death_step(room, s)
+        return s
+    s = _physics(room, s, ev_dy)
+    _squash(room, s, ev_dy)
+    return s
+
+
+def _read_input(s, stick):
     d = 0
     if stick & LEFT:
         d = 0xFF
@@ -128,8 +165,9 @@ def step(room, s, stick):
         s.jbuf = JBUF_FR
     s.prev_up = s.held
 
-    # ---- Elevator ----
-    ev_dy = elevator(room, s)
+
+def _physics(room, s, ev_dy):
+    """Physics: exactly as the 6502 routine."""
     ev = room.ev
 
     # ---- ride the elevator ----

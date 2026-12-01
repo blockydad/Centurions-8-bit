@@ -43,12 +43,30 @@ CHARS = {
     "x": char(BLOCK),                 # ceiling-only block: same look, own code
 }
 CODES = {".": 0, "#": 1, "=": 2, "x": 3}
-SOLID = {0: 0, 1: 1, 2: 1, 3: 1}
+SOLID = {0: 0, 1: 1, 2: 1, 3: 1}      # everything else (incl. the pipe) is air
+
+# Lift pipe: 8 px wide = two characters (left, right half). Drawn with the
+# character's high bit set ("inverse"), which makes its '3' pixels use PF3,
+# a metal grey of its own; '1' = PF0, the darker stone tone, is the shadow
+# along the right edge (Josh: shading on one edge for depth).
+# Glyph 4/5 = full height; glyphs 6.. = the pipe's top end inside a cell,
+# k = 1..7 rows filled at the bottom of the cell (left, right pairs).
+PIPE_L = "3333"
+PIPE_R = "3311"
+PIPE_GLYPHS = {4: char([PIPE_L] * 8), 5: char([PIPE_R] * 8)}
+for k in range(1, 8):
+    PIPE_GLYPHS[6 + 2 * (k - 1)] = char(["0000"] * (8 - k) + [PIPE_L] * k)
+    PIPE_GLYPHS[7 + 2 * (k - 1)] = char(["0000"] * (8 - k) + [PIPE_R] * k)
+INVERSE = 0x80
+# screen codes for the pipe cell at fill k (0 = empty .. 8 = full), L and R
+PIPE_CODE_L = [0] + [INVERSE | (6 + 2 * (k - 1)) for k in range(1, 8)] + [INVERSE | 4]
+PIPE_CODE_R = [0] + [INVERSE | (7 + 2 * (k - 1)) for k in range(1, 8)] + [INVERSE | 5]
 
 # Palette (NTSC GTIA values): citadel stone in cold purple-grays.
 # Jake: P0 orange suit ($2A, chosen by Josh in Altirra over $2C-$2E and
 # $1A-$1E), P1 dark grey (suit panels, hair, gloves, soles), P2 skin.
 COLORS = {"PF0": 0x64, "PF1": 0x6A, "PF2": 0x62, "BAK": 0x00,
+          "PF3": 0x08,                    # lift pipe: mid metal grey
           "P0": 0x2A, "P1": 0x04, "P2": 0x3C,
           "P3": 0x0C}                     # elevator: light metal grey
 
@@ -126,33 +144,49 @@ FRAMES = {
              "........",
              "........",
              "........"],
-    # ducking: 12 px tall, in the bottom 12 rows (collision box py+8..py+19)
-    "duck": ["........"] * 8 + ["...ggg..",
-                                "..gssgs.",
-                                "...sss..",
-                                ".oooooo.",
-                                "o.oggo.o",
-                                "g.oooo.g",
-                                "..oggo..",
-                                "oooooooo",
-                                "oo....oo",
-                                "go....og",
-                                "oo....oo",
-                                "gg....gg"],
-    "crawl": ["........"] * 8 + ["...ggg..",
-                                 "..gssgs.",
-                                 "...sss..",
-                                 ".oooooo.",
-                                 "o.oggo.o",
-                                 "g.oooo.g",
-                                 "..oggo..",
-                                 ".oooooo.",
-                                 ".oo..oo.",
-                                 ".go..og.",
-                                 ".oo..oo.",
-                                 ".gg..gg."],
+    # ducking: 12 px tall, in the bottom 12 rows (collision box py+8..py+19).
+    # The head is the same 5 rows as standing (Josh: it mustn't shrink);
+    # the body folds into 7 rows underneath: hunched shoulders, gloves on
+    # the knees, folded thighs, bent legs.
+    "duck": ["........"] * 8 + HEAD[:5] + ["oooooooo",
+                                          "o.oggo.o",
+                                          "g.oooo.g",
+                                          "oooooooo",
+                                          "go....og",
+                                          "oo....oo",
+                                          "gg....gg"],
+    "crawl": ["........"] * 8 + HEAD[:5] + ["oooooooo",
+                                           "o.oggo.o",
+                                           "g.oooo.g",
+                                           ".oooooo.",
+                                           ".go..og.",
+                                           ".oo..oo.",
+                                           ".gg..gg."],
+    # squash death (first pass, for Josh to judge): pressed flat in three
+    # steps, eyes turn to x's, then gone; bottom-aligned on the floor
+    "squash1": ["........"] * 10 + ["..ggggg.",
+                                    ".gssssg.",
+                                    ".gsgsgs.",
+                                    "oooooooo",
+                                    "o.oggo.o",
+                                    "g.oooo.g",
+                                    "oooooooo",
+                                    "go....og",
+                                    "oo....oo",
+                                    "gg....gg"],
+    "squash2": ["........"] * 14 + [".gggggg.",
+                                    "gssgsgsg",
+                                    "oooooooo",
+                                    "ogooogoo",
+                                    "oooooooo",
+                                    "gggggggg"],
+    "squash3": ["........"] * 17 + ["gsgssgsg",
+                                    "oooooooo",
+                                    "gogogogo"],
+    "gone": ["........"] * 20,
 }
-ORDER = ["idle", "walk1", "walk2", "jump", "duck", "crawl"]
+ORDER = ["idle", "walk1", "walk2", "jump", "duck", "crawl",
+         "squash1", "squash2", "squash3", "gone"]
 for k in ORDER:
     assert len(FRAMES[k]) == 20 and all(len(r) == 8 for r in FRAMES[k]), k
 
@@ -178,16 +212,27 @@ _ev = TEST_ELEVATORS[0]
 lines.append(f"EV_X = {_ev['x']}          ; lift left edge (16 px wide)")
 lines.append(f"EV_TOP = {_ev['top']}      ; lift top surface y at its highest")
 lines.append(f"EV_BOT = {_ev['bottom']}   ; ... and at its lowest")
-lines.append(f"EV_WAIT = {_ev['wait']}    ; frames it pauses at each end")
+lines.append(f"EV_WAIT_BOT = {_ev['wait_bottom']}   ; frames it pauses at the bottom")
+lines.append(f"EV_WAIT_TOP = {_ev['wait_top']}   ; ... and at the top")
+PIPE_COL = (_ev["x"] + 4) // 4
+for r in range(1, 22):                       # the pipe's cells must be open air
+    assert ROOM[r][PIPE_COL] == "." and ROOM[r][PIPE_COL + 1] == ".", f"pipe blocked at row {r}"
+lines.append(f"PIPE_COL = {PIPE_COL}       ; left pipe column (8 px pipe, centered under the lift)")
+lines.append("pipe_code_l:")
+lines.append("  .byte " + ",".join(f"${c:02X}" for c in PIPE_CODE_L))
+lines.append("pipe_code_r:")
+lines.append("  .byte " + ",".join(f"${c:02X}" for c in PIPE_CODE_R))
 lines.append("")
 lines.append("; room map, 40 x 24 character codes")
 lines.append("room_map:")
 for r in ROOM:
     lines.append("  .byte " + ",".join(str(CODES[c]) for c in r))
 lines.append("")
-lines.append("; solidity by character code (0..127)")
+lines.append("; solidity by screen code (0..255; codes with the high bit set, like")
+lines.append("; the pipe, are scenery)")
 lines.append("solid_tab:")
-lines.append("  .byte " + ",".join(str(SOLID.get(i, 0)) for i in range(128)))
+for i in range(0, 256, 32):
+    lines.append("  .byte " + ",".join(str(SOLID.get(j, 0)) for j in range(i, i + 32)))
 lines.append("")
 lines.append(f"NFRAMES = {len(ORDER)}   ; frames per facing")
 lines.append("; Jake frames: " + ", ".join(ORDER) + "; right-facing then left-facing,")
@@ -202,7 +247,7 @@ open(os.path.join(OUT, "citadel_assets.inc"), "w").write("\n".join(lines) + "\n"
 charset = []
 for code in range(128):
     sym = next((s for s, c in CODES.items() if c == code), None)
-    charset += CHARS[sym] if sym else [0] * 8
+    charset += CHARS[sym] if sym else PIPE_GLYPHS.get(code, [0] * 8)
 with open(os.path.join(OUT, "citadel_charset.inc"), "w") as f:
     f.write("; generated by tools/citadel/make_assets.py - 128 mode-4 characters\n")
     for i in range(0, 1024, 16):
