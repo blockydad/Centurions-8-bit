@@ -583,4 +583,17 @@ third time, escalating per encounter) is retired.
    up). Josh approved the ledge behaviour and the remains sliding onto the
    lift. v10 (`dist/citadel_room_test_v10.car`, 52 tests): checkerboard
    pipe shadow (option B in `previews/pipe_shadow_options.png`).
-5. Then the missions, one at a time.
+   v11–v13: Dominion look, crush grace, rock/panel backgrounds by depth
+   (all signed off by Josh).
+5. Flip-screen rooms. v14 (`dist/citadel_room_test_v14.car`, 60 tests):
+   a door at the bottom right of the test room (room 0, "outer cave",
+   rock) leads to room 1 ("inner hall", panels: deeper in) and back.
+   Going through a door: the picture goes dark for 4 frames (1/15 s)
+   while the new room is drawn, with play paused; Jake keeps his height
+   and comes out at the other room's edge. Each room has its own lift
+   (room 1: mid-room, across the walkway from the door, short wait at
+   the bottom and long at the top). Dying respawns Jake where he came
+   into the current room. The reachability check now covers every room
+   from every way in, and every door must be reachable.
+   Awaiting Josh's look.
+6. Then the missions, one at a time.

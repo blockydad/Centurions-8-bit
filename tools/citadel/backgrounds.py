@@ -8,12 +8,12 @@ Each style gives glyphs (index -> 8 rows of 4 pixels, digits as in
 make_assets.char) and code(r, c) -> screen code for an open-air cell.
 Pixel digits: 0 black, 1 PF0 steel blue, 2 PF1 ice, 3 PF2 red - or grey
 (PF3) in glyphs used with the inverse bit ($80).
-Glyph indices 32..95 are reserved for backgrounds.
+Glyph indices: panels 32..39, rock 48..64 (fixed sets shared by all
+rooms; only the layout differs room to room, by seed).
 """
 import random
 
 INVERSE = 0x80
-BASE = 32
 E = "0000"
 
 
@@ -24,7 +24,7 @@ def _dist_to_border(room, r, c):
 # --------------------------------------------------------------------------
 # A: bulkhead panels of varied sizes, staggered row to row; faint dotted
 # seams, a rivet at each panel's top-left corner
-def panels(room, seed=7):
+def panels(room, seed=7, base=32):
     rng = random.Random(seed)
     rows, cols = len(room), len(room[0])
     right = [[False] * cols for _ in range(rows)]
@@ -53,10 +53,10 @@ def panels(room, seed=7):
             g[7] = "1010" if not rt else "1011"
         if cn:
             g[1] = "0" + "1" + g[1][2:]
-        glyphs[BASE + v] = g
+        glyphs[base + v] = g
 
     def code(r, c):
-        return BASE + right[r][c] + 2 * bottom[r][c] + 4 * corner[r][c]
+        return base + right[r][c] + 2 * bottom[r][c] + 4 * corner[r][c]
     return glyphs, code
 
 
@@ -78,11 +78,11 @@ SPECKS = {
 }
 
 
-def rock(room, seed=11):
+def rock(room, seed=11, base=48):
     rng = random.Random(seed)
-    glyphs = {BASE: [E] * 8}
+    glyphs = {base: [E] * 8}
     idx = {}
-    n = BASE + 1
+    n = base + 1
     for d, variants in SPECKS.items():
         for i, g in enumerate(variants):
             glyphs[n] = g
@@ -101,7 +101,7 @@ def rock(room, seed=11):
 
     def code(r, c):
         g = level[r, c]
-        return BASE if g is None else INVERSE | g
+        return base if g is None else INVERSE | g
     return glyphs, code
 
 

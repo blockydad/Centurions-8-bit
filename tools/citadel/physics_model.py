@@ -55,13 +55,28 @@ class S:
     on_ev: int = 0
     dead: int = 0        # squashed: death sequence playing
     dead_t: int = 0
+    room: int = 0        # current room
+    xfer: int = 0        # frames left drawing a new room (play paused)
+    ent_x: int = 0       # where Jake came into the room: he respawns here
+    ent_y: int = 0
+
+
+DOOR_RIGHT = 154         # px at or past this (and below 240) = through the right door
+DOOR_LEFT = 240          # px wrapped to here or past = through the left door
+XFER_FRAMES = 4
 
 
 class Room:
-    def __init__(self, rows, elevator, spawn=(0, 0), solid="#=x"):
+    """One room. Rooms joined by doors belong to a World; a Room made on its
+    own is a world of one (no doors)."""
+
+    def __init__(self, rows, elevator, spawn=(0, 0), solid="#=x", exits=None):
         self.flat = [1 if c in solid else 0 for r in rows for c in r]
         self.ev = elevator               # dict(x, top, bottom, wait_bottom, wait_top)
-        self.spawn = spawn               # where Jake reappears after dying
+        self.spawn = spawn               # where Jake starts (first room) / test spawn
+        self.exits = dict(exits or {})   # side -> room index
+        self.index = 0
+        self.world = World([self])
 
     def probe(self, y, col):
         row = (y & 0xFF) >> 3
@@ -71,9 +86,31 @@ class Room:
         return self.flat[i] if i < len(self.flat) else 1
 
     def start(self, x, y):
-        """State right after boot: Jake at (x, y), lift waiting at the bottom."""
-        ev = self.ev
-        return S(px=x, py=y, ev_y=ev["bottom"], ev_t=ev["wait_bottom"])
+        """State right after boot: Jake at (x, y) in this room, its lift
+        waiting at the bottom."""
+        s = S(px=x, py=y, room=self.index)
+        _set_room(self, s)
+        return s
+
+
+class World:
+    def __init__(self, rooms):
+        self.rooms = rooms
+        for i, r in enumerate(rooms):
+            r.index, r.world = i, self
+
+    @classmethod
+    def from_rooms(cls, defs, solid="#=x"):
+        """From rooms.ROOMS."""
+        return cls([Room(d["map"], d["elevator"], solid=solid, exits=d["exits"]) for d in defs])
+
+
+def _set_room(room, s):
+    """SetRoom: the room's lift reset to waiting at the bottom; Jake's
+    position becomes where he respawns."""
+    ev = room.ev
+    s.ev_y, s.ev_s, s.ev_t, s.on_ev = ev["bottom"], 0, ev["wait_bottom"], 0
+    s.ent_x, s.ent_y = s.px, s.py
 
 
 def _side_hit(room, s, col):
@@ -124,7 +161,7 @@ def _death_step(room, s):
         s.dead = s.dead_t = 0
         s.px_f = s.py_f = s.vx = s.vy = 0
         s.grounded = s.coyote = s.jbuf = s.ducking = s.on_ev = s.facing = 0
-        s.px, s.py = room.spawn
+        s.px, s.py = s.ent_x, s.ent_y
 
 
 def _lift_x(room, s):
@@ -199,17 +236,24 @@ def _squash(room, s, ev_dy):
         s.vy = 0x100
 
 
-def step(room, s, stick):
-    """One frame: ReadInput, Elevator, then Physics + Squash (or the death
-    sequence while squashed), exactly as the 6502 does."""
+def step(where, s, stick):
+    """One frame: ReadInput, then (while a new room is being drawn) just
+    the transfer, or Elevator and Physics + Squash (or the death sequence
+    while squashed), exactly as the 6502 does. 'where' is a World or any
+    Room of it; the current room is s.room."""
+    world = where if isinstance(where, World) else where.world
+    room = world.rooms[s.room]
     s = replace(s)
     _read_input(s, stick)
+    if s.xfer:
+        s.xfer -= 1
+        return s
     ev_dy = elevator(room, s)
     if s.dead:
         _death_step(room, s)
         return s
     s = _physics(room, s, ev_dy)
-    _squash(room, s, ev_dy)
+    _squash(world.rooms[s.room], s, ev_dy)
     return s
 
 
@@ -296,8 +340,16 @@ def _physics(room, s, ev_dy):
 
     # ---- move x ----
     lov = _lift_box(room, s)
-    x16 =((s.px << 8) | s.px_f) + s.vx
+    x16 = ((s.px << 8) | s.px_f) + s.vx
     s.px, s.px_f = (x16 >> 8) & 0xFF, x16 & 0xFF
+    if s.px >= DOOR_RIGHT:                       # through a door
+        side = "left" if s.px >= DOOR_LEFT else "right"
+        if side in room.exits:
+            s.room = room.exits[side]
+            s.px = (s.px + DOOR_RIGHT) & 0xFF if side == "left" else (s.px - DOOR_RIGHT) & 0xFF
+            _set_room(room.world.rooms[s.room], s)
+            s.xfer = XFER_FRAMES
+            return s
     if s.vx:
         if not s.vx & 0x8000:
             col = ((s.px + 6) & 0xFF) >> 2

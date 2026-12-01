@@ -1,65 +1,139 @@
-"""Terror Citadel room maps: the one source for the asset generator, the
+"""Dominion Descent room maps: the one source for the asset generator, the
 movement model, the reachability checker and the tests.
 
 A room is 40 x 24 cells; each cell is 4 px wide and 8 px tall.
-  '#'  stone block (solid)
-  '='  stone ledge top (solid; same as '#' with a lit top edge)
-  'x'  stone block meant only as a ceiling/decoration (solid) - the
-       reachability check does not require Jake to be able to stand on it
+  '#'  solid block (riveted steel plate; rock on the room's border)
+  '='  walkway top (solid; grating with a lit edge, red lights at its ends)
+  'x'  solid block meant only as a ceiling/decoration - the reachability
+       check does not require Jake to be able to stand on it
   '.'  open air
+
+Rooms are flip-screen: a gap in the left or right wall is a door, and
+walking through it takes Jake to the room named in 'exits' on that side
+(he keeps his height, so the two doors must line up). Every room's floor
+is row 22.
 
 Elevators are hardware sprites, not map cells: a 16 px wide lift whose top
 surface runs between 'bottom' and 'top' (y of its top line) at 1 px per
 frame, pausing 'wait_bottom' / 'wait_top' frames at each end (each lift can
-have its own timing - Josh: varied pauses make the patterns harder). Jake
-can land on it from above and jump up through it from below (one-way); if
-he stands on the ground under it as it comes down, he is squashed.
-A hydraulic pipe, half the lift's width and centered under it, rises out of
-the floor to hold it up; it is scenery (drawn as background characters in
-cell columns (x+4)/4 and (x+8)/4, which must be open air above the floor).
+have its own timing - Josh: varied pauses make the patterns harder). It is
+solid all round: Jake lands on it from above; being under it as it comes
+down is deadly. A hydraulic pipe, half the lift's width and centered under
+it, rises out of the floor to hold it up; it is scenery (drawn as
+background characters in cell columns (x+4)/4 and (x+8)/4, which must be
+open air above the floor). One lift per room for now.
+
+background: how deep into Dominion the room is (Josh): "rock" for the
+outer rooms cut into the mountain, "panels" deeper inside the base.
 """
 
-TEST_ROOM = [
-    "########################################",  # 0
-    "#......................................#",  # 1
-    "#......................................#",  # 2
-    "#......................................#",  # 3
-    "#......................................#",  # 4
-    "#......................................#",  # 5
-    "#......................................#",  # 6
-    "#......................................#",  # 7
-    "#......................................#",  # 8
-    "#....=========.........................#",  # 9   ledge D (top y = 72): only by the lift
-    "#......................................#",  # 10
-    "#......................................#",  # 11
-    "#......................................#",  # 12
-    "#..........................==========..#",  # 13  slab C (top y = 104), walk under
-    "#......................................#",  # 14
-    "#......................................#",  # 15
-    "#...............=========..............#",  # 16  slab B (top y = 128), walk under
-    "#......................................#",  # 17
-    "#..............................xxxxxx..#",  # 18  low tunnel roof (y 144..159):
-    "#....=========.................xxxxxx..#",  # 19  16 px clearance - duck to get through
-    "#....#########.........................#",  # 20  step A (top y = 152) rising from the floor
-    "#....#########.........................#",  # 21
-    "#======================================#",  # 22  floor (top y = 176)
-    "########################################",  # 23
+ROOMS = [
+    dict(name="outer cave", background="rock", exits=dict(right=1),
+         map=[
+             "########################################",  # 0
+             "#......................................#",  # 1
+             "#......................................#",  # 2
+             "#......................................#",  # 3
+             "#......................................#",  # 4
+             "#......................................#",  # 5
+             "#......................................#",  # 6
+             "#......................................#",  # 7
+             "#......................................#",  # 8
+             "#....=========.........................#",  # 9   ledge D (top y = 72): only by the lift
+             "#......................................#",  # 10
+             "#......................................#",  # 11
+             "#......................................#",  # 12
+             "#..........................==========..#",  # 13  slab C (top y = 104), walk under
+             "#......................................#",  # 14
+             "#......................................#",  # 15
+             "#...............=========..............#",  # 16  slab B (top y = 128), walk under
+             "#......................................#",  # 17
+             "#..............................xxxxxx..#",  # 18  low tunnel roof (y 144..159):
+             "#....=========.................xxxxxx...",  # 19  16 px clearance - duck through;
+             "#....#########..........................",  # 20  door to room 1 (rows 19-21)
+             "#....#########..........................",  # 21  step A (top y = 152)
+             "#======================================#",  # 22  floor (top y = 176)
+             "########################################",  # 23
+         ],
+         # one lift in the shaft at the far left (x 4..19), from the floor up
+         # to the level of ledge D
+         elevator=dict(x=4, top=72, bottom=176, wait_bottom=60, wait_top=60)),
+
+    dict(name="inner hall", background="panels", exits=dict(left=0),
+         map=[
+             "########################################",  # 0
+             "#......................................#",  # 1
+             "#......................................#",  # 2
+             "#......................................#",  # 3
+             "#......................................#",  # 4
+             "#......................................#",  # 5
+             "#......................................#",  # 6
+             "#......................................#",  # 7
+             "#...===============....................#",  # 8   ledge E (top y = 64): from the lift's top
+             "#......................................#",  # 9
+             "#......................................#",  # 10
+             "#......................................#",  # 11
+             "#......................................#",  # 12
+             "#......................................#",  # 13
+             "#.........................===========..#",  # 14  ledge F (top y = 112): jump off the lift
+             "#......................................#",  # 15
+             "#......................................#",  # 16
+             "#......................................#",  # 17
+             "#......................................#",  # 18
+             "........................=========......#",  # 19  step G (top y = 152); door to room 0
+             "...................................#####",  # 20  (rows 19-21)
+             "...................................#####",  # 21
+             "#======================================#",  # 22  floor (top y = 176): the lift's
+             "########################################",  # 23  shaft is in the walkway's path
+         ],
+         # mid-room lift (x 76..91), floor to ledge E; a short wait at the
+         # bottom and a long one at the top (Josh: vary the pauses)
+         elevator=dict(x=76, top=64, bottom=176, wait_bottom=45, wait_top=90)),
 ]
-TEST_SPAWN = (100, 156)       # sprite left edge x, top y: on the floor, clear air above
 
-# Background texture (tools/citadel/backgrounds.py), by how deep into
-# Dominion the room is (Josh): "rock" for the outer rooms cut into the
-# mountain, "panels" (bulkhead plates) deeper inside the base.
-TEST_BACKGROUND = "rock"
-
-# One lift in the shaft at the far left (x 4..19), from the floor up to the
-# level of ledge D.
-TEST_ELEVATORS = [dict(x=4, top=72, bottom=176, wait_bottom=60, wait_top=60)]
-EV_W = 16
+START_ROOM = 0
+START_SPAWN = (100, 156)      # sprite left edge x, top y: on the floor, clear air above
 
 SOLID_CELLS = "#=x"
 CEILING_ONLY = "x"
+EV_W = 16
+FLOOR_ROW = 22
+DOOR_X = {"left": 0, "right": 153}    # where Jake appears coming through a door
 
-for _r in TEST_ROOM:
-    assert len(_r) == 40
-assert len(TEST_ROOM) == 24
+
+def door_rows(room, side):
+    """Rows of the open door cells in the room's left or right wall."""
+    c = 0 if side == "left" else 39
+    return [r for r in range(len(room["map"])) if room["map"][r][c] == "."]
+
+
+def entries(i):
+    """Where Jake stands on arriving in room i: (x, y) per door with a
+    neighbour behind it (feet on the floor below the door)."""
+    out = []
+    for side in ("left", "right"):
+        if side in ROOMS[i]["exits"]:
+            rows = door_rows(ROOMS[i], side)
+            out.append((DOOR_X[side], (max(rows) + 1) * 8 - 20))
+    return out
+
+
+for _i, _room in enumerate(ROOMS):
+    _m = _room["map"]
+    assert len(_m) == 24 and all(len(r) == 40 for r in _m), _room["name"]
+    assert _m[FLOOR_ROW].strip("#=") == "", _room["name"]
+    for _side, _c in (("left", 0), ("right", 39)):
+        _open = door_rows(_room, _side)
+        assert bool(_open) == (_side in _room["exits"]), (_room["name"], _side)
+        if _open:
+            _other = ROOMS[_room["exits"][_side]]
+            _back = "right" if _side == "left" else "left"
+            assert _other["exits"].get(_back) == _i, (_room["name"], _side)
+            assert door_rows(_other, _back) == _open, ("doors don't line up", _room["name"])
+            assert max(_open) == FLOOR_ROW - 1 and len(_open) >= 3, _room["name"]
+
+# the first room, under its old names (tests and tools written for one room)
+TEST_ROOM = ROOMS[0]["map"]
+TEST_SPAWN = START_SPAWN
+TEST_ELEVATORS = [ROOMS[0]["elevator"]]
+TEST_BACKGROUND = ROOMS[0]["background"]

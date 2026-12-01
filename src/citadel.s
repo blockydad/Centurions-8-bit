@@ -1,5 +1,5 @@
-; Terror Citadel test room: Jake walks, jumps, ducks, handles ledges, and
-; rides a timed elevator. Standard 16 KB cartridge ($8000-$BFFF) for now;
+; Dominion Descent test rooms: Jake walks, jumps, ducks, handles ledges,
+; rides a timed elevator, and goes through doors from room to room. Standard 16 KB cartridge ($8000-$BFFF) for now;
 ; banking comes later.
 ;
 ; One coordinate system for everything (CLAUDE.md):
@@ -10,7 +10,7 @@
 ; Jake's sprite is 8 x 20 at (px, py). His collision box is x = px+1..px+6,
 ; y = py..py+19 standing, py+8..py+19 ducking.
 ; The elevator is player 3 (double width, 16 px): its top surface is the
-; line ev_y, x = EV_X .. EV_X+15. It is a one-way platform.
+; line ev_y, x = ev_x .. ev_x+15. It is solid all round.
 ;
 ; tools/citadel/physics_model.py mirrors ReadInput, Elevator and Physics
 ; exactly; tests/test_physics_model.py checks them byte for byte.
@@ -47,8 +47,8 @@ EV_W         = 16           ; elevator width
 DEAD_FRAMES  = 90           ; 1.5 s from death to respawn
 ; the frames per 4-frame beat (death_seq), BLOOD_FROM and COL_BLOOD come
 ; from tools/citadel/make_assets.py
-; SPAWN_X/Y, EV_X, EV_TOP, EV_BOT, EV_WAIT_BOT/TOP, PIPE_COL come from
-; tools/citadel/rooms.py via citadel_assets.inc
+; SPAWN_X/Y, START_ROOM and the per-room tables (rm_..., room_lo/hi) come
+; from tools/citadel/rooms.py via citadel_assets.inc
 
 .segment "ZEROPAGE"
 ; --- Jake + elevator state (this block's order is read by the model test) ---
@@ -75,6 +75,21 @@ ev_s:       .res 1          ; 0 wait at bottom, 1 rising, 2 wait at top, 3 falli
 on_ev:      .res 1          ; Jake is standing on the elevator
 dead:       .res 1          ; squashed: playing the death sequence
 dead_t:     .res 1          ; frames since death
+room:       .res 1          ; current room
+xfer:       .res 1          ; frames left drawing the new room (play paused)
+ent_x:      .res 1          ; where Jake came into this room: he respawns here
+ent_y:      .res 1
+; --- the current room's lift (set by SetRoom from the rm_ tables) ---
+ev_x:       .res 1          ; left edge
+ev_r:       .res 1          ; ev_x + 15: right edge
+ev_end:     .res 1          ; ev_x + 16
+ev_mid:     .res 1          ; ev_x + 8
+ev_l7:      .res 1          ; ev_x - 7: px that puts the box flush on its left
+ev_top:     .res 1
+ev_bot:     .res 1
+ev_wb:      .res 1          ; pause at the bottom
+ev_wt:      .res 1          ; pause at the top
+pipe_col:   .res 1
 ; --- everything else ---
 ev_dy:      .res 1          ; elevator movement this frame ($FF up, 0, 1 down)
 anim_t:     .res 1
@@ -103,6 +118,7 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .exportzp px_f, px, py_f, py, vx_l, vx_h, vy_l, vy_h, grounded, coyote, jbuf
 .exportzp facing, anim_f, frames, held, prev_up, dir
 .exportzp down_held, ducking, ev_y, ev_t, ev_s, on_ev, dead, dead_t
+.exportzp room, xfer, ent_x, ent_y, ev_x
 
 .segment "CHARSET"
 charset:
@@ -154,26 +170,6 @@ start:
         inx
         bne @zp
         sta SDMCTL                      ; display off while setting up
-
-        ; room map -> screen RAM (4 pages; the overrun past 960 is harmless)
-        lda #<room_map
-        sta ptr
-        lda #>room_map
-        sta ptr+1
-        lda #<SCREEN
-        sta dst
-        lda #>SCREEN
-        sta dst+1
-        ldx #4
-        ldy #0
-@cp:    lda (ptr),y
-        sta (dst),y
-        iny
-        bne @cp
-        inc ptr+1
-        inc dst+1
-        dex
-        bne @cp
 
         ; clear player/missile memory
         lda #<PMG
@@ -234,11 +230,16 @@ start:
         lda #SPAWN_Y
         sta py
         sta old_py
-        lda #EV_BOT                     ; elevator waits at the bottom
-        sta ev_y
+        lda #START_ROOM
+        sta room
+        jsr SetRoom                     ; lift waits at the bottom
+        lda ev_y
         sta old_ev_y
-        lda #EV_WAIT_BOT
-        sta ev_t
+        lda #4                          ; draw the whole room now
+        sta xfer
+@cp:    jsr Transfer
+        lda xfer
+        bne @cp
 
         lda #7                          ; deferred vertical blank -> Vbi
         ldx #>Vbi
@@ -255,7 +256,11 @@ Main:
 @wait:  lda vbi_done
         beq @wait
         jsr ReadInput
-        jsr Elevator
+        lda xfer
+        beq @play
+        jsr Transfer                    ; new room: draw it, play paused
+        jmp @anim
+@play:  jsr Elevator
         lda dead
         beq @alive
         jsr DeathStep                   ; squashed: no movement, count down
@@ -267,6 +272,84 @@ Main:
         bne Main
         inc frames+1
         jmp Main
+
+; ---------------------------------------------------------------------------
+; SetRoom: make 'room' current: its lift (reset to waiting at the bottom)
+; and pipe; Jake's position now becomes where he respawns in it.
+SetRoom:
+        ldx room
+        lda rm_ev_x,x
+        sta ev_x
+        clc
+        adc #EV_W - 1
+        sta ev_r
+        clc
+        adc #1
+        sta ev_end
+        lda ev_x
+        clc
+        adc #EV_W / 2
+        sta ev_mid
+        lda ev_x
+        sec
+        sbc #7
+        sta ev_l7
+        lda rm_ev_top,x
+        sta ev_top
+        lda rm_ev_bot,x
+        sta ev_bot
+        sta ev_y
+        lda rm_ev_wb,x
+        sta ev_wb
+        sta ev_t
+        lda rm_ev_wt,x
+        sta ev_wt
+        lda rm_pipe,x
+        sta pipe_col
+        lda #0
+        sta ev_s
+        sta on_ev
+        lda px
+        sta ent_x
+        lda py
+        sta ent_y
+        rts
+
+; Transfer: copy one page (of 4) of the current room's map to the screen;
+; when the last is done, the picture comes back on. Play is paused while
+; xfer > 0 (the main loop skips the lift and Jake's movement).
+Transfer:
+        ldx room
+        lda room_lo,x
+        sta ptr
+        lda room_hi,x
+        sta ptr+1
+        lda #<SCREEN
+        sta dst
+        lda #>SCREEN
+        sta dst+1
+        lda #4                          ; page = 4 - xfer
+        sec
+        sbc xfer
+        clc
+        adc ptr+1
+        sta ptr+1
+        lda #4
+        sec
+        sbc xfer
+        clc
+        adc dst+1
+        sta dst+1
+        ldy #0                          ; (the last page runs past the 960
+@cp:    lda (ptr),y                     ; bytes; that part is off screen)
+        sta (dst),y
+        iny
+        bne @cp
+        dec xfer
+        bne @x
+        lda #$3E                        ; picture back on
+        sta SDMCTL
+@x:     rts
 
 ; ---------------------------------------------------------------------------
 ReadInput:
@@ -316,22 +399,22 @@ Elevator:
         lda #1
         sta ev_dy
         lda ev_y
-        cmp #EV_BOT
+        cmp ev_bot
         bne @x
         lda #0
         sta ev_s
-        lda #EV_WAIT_BOT
+        lda ev_wb
         sta ev_t
         rts
 @up:    dec ev_y                        ; 1: rising
         lda #$FF
         sta ev_dy
         lda ev_y
-        cmp #EV_TOP
+        cmp ev_top
         bne @x
         lda #2
         sta ev_s
-        lda #EV_WAIT_TOP
+        lda ev_wt
         sta ev_t
         rts
 @wb:    dec ev_t                        ; 0: waiting at the bottom
@@ -375,7 +458,9 @@ Physics:
         sta vx_h
         sta vy_l
         sta vy_h
-        lda #EV_X + 4
+        lda ev_x
+        clc
+        adc #4
         sta px
         rts
 @nocarry:
@@ -591,6 +676,34 @@ Physics:
         lda px
         adc vx_h
         sta px
+        ; through a door? Past px 153 (box edge beyond the right wall) or
+        ; below 0 (wrapped to 240+) means the next room on that side.
+        cmp #154
+        bcc @inroom
+        ldx room
+        cmp #240
+        bcs @exl
+        lda rm_right,x
+        bmi @inroom                     ; no room there (can't happen: walls)
+        sta room
+        lda px                          ; arrive at its left edge
+        sec
+        sbc #154
+        jmp @enter
+@exl:   lda rm_left,x
+        bmi @inroom
+        sta room
+        lda px                          ; arrive at its right edge
+        clc
+        adc #154
+@enter: sta px
+        jsr SetRoom
+        lda #4                          ; draw it over the next 4 frames,
+        sta xfer                        ; picture off meanwhile
+        lda #0
+        sta SDMCTL
+        rts
+@inroom:
         lda vx_h
         ora vx_l
         beq @xd
@@ -645,12 +758,12 @@ Physics:
         beq @lxd
         lda vx_h
         bmi @lxl
-        lda #<(EV_X - 7)                ; flush with its left side: px+6 = EV_X-1
+        lda ev_l7                       ; flush with its left side: px+6 = ev_x-1
         sta px
         lda #$FF
         sta px_f
         bne @lxs
-@lxl:   lda #EV_X + EV_W - 1            ; flush with its right side: px+1 = EV_X+16
+@lxl:   lda ev_r                        ; flush with its right side: px+1 = ev_x+16
         sta px
         lda #0
         sta px_f
@@ -831,22 +944,24 @@ LiftGrace:
         lda px                          ; which side of the lift is he on?
         clc
         adc #3
-        cmp #EV_X + EV_W / 2
+        cmp ev_mid
         bcc @left
-        lda #EV_X + EV_W - 1            ; right side: overlap = lift right - box left + 1
+        lda ev_r                        ; right side: overlap = lift right - box left + 1
         sec
         sbc px
         cmp #GRACE + 1
         bcs @no
-        lda #EV_X + EV_W - 1            ; box left edge (px + 1) just right of it
+        lda ev_r                        ; box left edge (px + 1) just right of it
         sta px
         bne @ok
 @left:  lda px                          ; left side: overlap = box right - lift left + 1
         clc
-        adc #7 - EV_X
+        adc #7
+        sec
+        sbc ev_x
         cmp #GRACE + 1
         bcs @no
-        lda #<(EV_X - 7)                ; box right edge (px + 6) just left of it
+        lda ev_l7                       ; box right edge (px + 6) just left of it
         sta px
 @ok:    lda #0
         sta px_f
@@ -913,12 +1028,12 @@ LiftX:
         lda px
         clc
         adc #6
-        cmp #EV_X
+        cmp ev_x
         bcc @no                         ; box right edge left of the lift
         lda px
         clc
         adc #1
-        cmp #EV_X + EV_W
+        cmp ev_end
         bcs @no                         ; box left edge right of the lift
         lda #1
         rts
@@ -973,9 +1088,9 @@ DeathStep:
         sta ducking
         sta on_ev
         sta facing
-        lda #SPAWN_X
+        lda ent_x                       ; back where he came into the room
         sta px
-        lda #SPAWN_Y
+        lda ent_y
         sta py
 @x:     rts
 
@@ -1196,7 +1311,9 @@ Vbi:
         lda py
         sta old_py
 
-        lda #48 + EV_X                  ; elevator: 4 lines tall, top at ev_y
+        lda ev_x                        ; elevator: 4 lines tall, top at ev_y
+        clc
+        adc #48
         sta HPOSP3
         lda old_ev_y
         clc
@@ -1220,7 +1337,7 @@ Vbi:
         sta P3MEM+3,x
 
         ; pipe: from just under the lift (ev_y+4) down to the floor, in
-        ; cell columns PIPE_COL, PIPE_COL+1, rows 1..21. Each cell gets the
+        ; cell columns pipe_col, pipe_col+1, rows 1..21. Each cell gets the
         ; character for how many of its 8 lines the pipe fills.
         lda ev_y
         clc
@@ -1248,11 +1365,12 @@ Vbi:
 @have:  sta vk
         ldy vk
         lda pipe_code_l,y
-        ldy #PIPE_COL
+        ldy pipe_col
         sta (vdst),y
         ldy vk
         lda pipe_code_r,y
-        ldy #PIPE_COL + 1
+        ldy pipe_col
+        iny
         sta (vdst),y
         inx
         cpx #22

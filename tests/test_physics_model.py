@@ -13,11 +13,12 @@ sys.path.insert(0, os.path.join(HERE, "..", "tools", "harness"))
 sys.path.insert(0, os.path.join(HERE, "..", "tools", "citadel"))
 from a8 import Atari  # noqa: E402
 import physics_model as pm  # noqa: E402
-from rooms import TEST_ROOM, TEST_ELEVATORS, TEST_SPAWN  # noqa: E402
+from rooms import ROOMS, START_ROOM, START_SPAWN  # noqa: E402
 
 FIELDS = ["px_f", "px", "py_f", "py", "vx_l", "vx_h", "vy_l", "vy_h",
           "grounded", "coyote", "jbuf", "held", "prev_up", "dir", "facing",
-          "down_held", "ducking", "ev_y", "ev_t", "ev_s", "on_ev", "dead", "dead_t"]
+          "down_held", "ducking", "ev_y", "ev_t", "ev_s", "on_ev", "dead", "dead_t",
+          "room", "xfer", "ent_x", "ent_y"]
 L, R, U, D = pm.LEFT, pm.RIGHT, pm.UP, pm.DOWN
 LEDGE_D_TOP = 72
 
@@ -31,7 +32,8 @@ def read(a):
                 held=d["held"], prev_up=d["prev_up"], dir=d["dir"], facing=d["facing"],
                 down_held=d["down_held"], ducking=d["ducking"], ev_y=d["ev_y"],
                 ev_t=d["ev_t"], ev_s=d["ev_s"], on_ev=d["on_ev"],
-                dead=d["dead"], dead_t=d["dead_t"])
+                dead=d["dead"], dead_t=d["dead_t"], room=d["room"], xfer=d["xfer"],
+                ent_x=d["ent_x"], ent_y=d["ent_y"])
 
 
 def random_inputs(seed, n):
@@ -50,8 +52,8 @@ class Planner:
     really match - which is what these tests check.)"""
 
     def __init__(self):
-        self.room = pm.Room(TEST_ROOM, TEST_ELEVATORS[0], TEST_SPAWN)
-        self.s = self.room.start(*TEST_SPAWN)
+        self.room = pm.World.from_rooms(ROOMS)
+        self.s = self.room.rooms[START_ROOM].start(*START_SPAWN)
         for _ in range(30):
             self.s = pm.step(self.room, self.s, 0)
         self.seq = []
@@ -176,13 +178,30 @@ def lift_grace_inputs(target):
     return p.seq, p.s
 
 
+def door_inputs():
+    """Duck through the tunnel and out of the right door into room 1, get
+    crushed under its lift (respawn at the door), then back to room 0."""
+    p = Planner()
+    p.until(lambda s: s.px >= 112, R)
+    p.until(lambda s: s.px >= 146 or s.room == 1, D | R)
+    p.until(lambda s: s.room == 1 and s.xfer == 0, R)
+    assert (p.s.px, p.s.ent_x, p.s.ent_y) == (0, 0, 156)
+    p.until(lambda s: s.px >= 80 and s.ev_s == 1, R)    # under the lift as it rises
+    p.until(lambda s: s.dead, 0)                         # ...and stay there
+    p.until(lambda s: not s.dead, 0)
+    assert (p.s.room, p.s.px, p.s.py) == (1, 0, 156), "respawn at the door"
+    p.until(lambda s: s.room == 0 and s.xfer == 0, L)
+    p.press(0, 10)
+    return p.seq
+
+
 class ModelMatchesCartridge(unittest.TestCase):
     def check(self, inputs, label):
         a = Atari()
         try:
             for i, f in enumerate(FIELDS):
                 self.assertEqual(a.lbl[f], a.lbl["px_f"] + i, f"zero-page order changed: {f}")
-            room = pm.Room(TEST_ROOM, TEST_ELEVATORS[0], TEST_SPAWN)
+            room = pm.World.from_rooms(ROOMS)
             a.run(30)
             model = read(a)
             prev = 0                 # the game acts on input one frame late
@@ -216,6 +235,9 @@ class ModelMatchesCartridge(unittest.TestCase):
 
     def test_planned_crush_against_ledge(self):
         self.check(crush_inputs() + random_inputs(6, 300), "crush + seed 6")
+
+    def test_planned_doors_and_respawn_in_room_1(self):
+        self.check(door_inputs() + random_inputs(7, 600), "doors + seed 7")
 
     def test_ceiling_grace(self):
         for target, dies in ((14, 0), (15, 0), (16, 1)):    # 1, 2, 3 px under the ledge

@@ -19,7 +19,12 @@ only up to the moment he dies.
 
 Cells marked 'x' in a room (ceiling/decoration only) are not required.
 
-Usage: python3 tools/citadel/reach.py      (report for the test room)
+Rooms are checked one at a time, from every way into them (the start
+spot, and each door with a room behind it); every door must be reachable
+too, so Jake can always go on and come back. A move that takes Jake
+through a door counts as reaching that door.
+
+Usage: python3 tools/citadel/reach.py      (report for every room)
 """
 import os
 import sys
@@ -27,7 +32,7 @@ from dataclasses import replace
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import physics_model as pm  # noqa: E402
-from rooms import TEST_ROOM, TEST_SPAWN, TEST_ELEVATORS, SOLID_CELLS, CEILING_ONLY  # noqa: E402
+from rooms import ROOMS, START_ROOM, START_SPAWN, SOLID_CELLS, CEILING_ONLY, entries  # noqa: E402
 
 HEIGHT_PX = 20       # Jake's height
 MAX_FRAMES = 150     # longest move tried
@@ -99,7 +104,8 @@ def quick_moves():
 
 
 def play(room, surf, start, script):
-    """Run a script; return the set of places Jake stood on along the way."""
+    """Run a script; return the set of places Jake stood on along the way
+    (a door he went through counts, as "door-left" / "door-right")."""
     s, seen = start, set()
     for frames, stick in script:
         last = None
@@ -107,6 +113,9 @@ def play(room, surf, start, script):
             s = pm.step(room, s, stick)
             if s.dead:
                 return seen                     # squashed: the move fails here
+            if s.room != room.index:
+                seen.add("door-left" if s.px >= 100 else "door-right")
+                return seen
             w = where(surf, s)
             if w is not None:
                 seen.add(w)
@@ -133,15 +142,27 @@ def lift_phases(room):
             return out
 
 
-def analyze(rows, spawn, elevators):
-    assert len(elevators) == 1, "one lift per room for now"
-    ev = elevators[0]
-    room = pm.Room(rows, ev, spawn)
+def analyze(i=START_ROOM, starts=None, elevator=None, defs=ROOMS):
+    """Check room i of defs, starting from 'starts' (default: every way in).
+    'elevator' replaces the room's lift (for control tests).
+    Returns (surfaces with 'reachable', lift reachable, doors reached)."""
+    defs = [dict(d) for d in defs]
+    if elevator is not None:
+        defs[i]["elevator"] = elevator
+    world = pm.World.from_rooms(defs)
+    room = world.rooms[i]
+    rows, ev = defs[i]["map"], defs[i]["elevator"]
+    if starts is None:
+        starts = ([START_SPAWN] if i == START_ROOM else []) + entries(i)
     surf = surfaces(rows)
     phases = lift_phases(room)
-    first = where(surf, pm.step(room, room.start(*spawn), 0))
-    assert first not in (None, LIFT), "spawn is not on a surface"
-    seen, todo = {first}, [first]
+    seen, todo = set(), []
+    for sx, sy in starts:
+        first = where(surf, pm.step(room, room.start(sx, sy), 0))
+        assert first not in (None, LIFT), f"start {sx, sy} is not on a surface"
+        if first not in seen:
+            seen.add(first)
+            todo.append(first)
     fm, qm = full_moves(), quick_moves()
 
     def at_phase(st, ph):
@@ -151,19 +172,22 @@ def analyze(rows, spawn, elevators):
 
     while todo:
         node = todo.pop()
+        if isinstance(node, str) and node.startswith("door"):
+            continue                                  # leads out of this room
         found = set()
         if node == LIFT:
             # standing on the lift anywhere along it, at every point of its cycle
             for ph in phases[::4]:
                 for x in range(ev["x"] - 5, ev["x"] + pm.EV_W, 3):
                     st = at_phase(pm.S(px=x & 0xFF, py=(ph[0] - HEIGHT_PX) & 0xFF, grounded=1,
-                                       coyote=pm.COYOTE_FR, on_ev=1), ph)
+                                       coyote=pm.COYOTE_FR, on_ev=1, room=i), ph)
                     for sc in qm:
                         found |= play(room, surf, st, sc)
         else:
             t = surf[node]
             for x in range(t["x0"] - 5, t["x1"] + 1, 2):
-                base = pm.S(px=x & 0xFF, py=t["y"] - HEIGHT_PX, grounded=1, coyote=pm.COYOTE_FR)
+                base = pm.S(px=x & 0xFF, py=t["y"] - HEIGHT_PX, grounded=1, coyote=pm.COYOTE_FR,
+                        room=i)
                 st0 = at_phase(base, phases[0])
                 if where(surf, pm.step(room, st0, 0)) != node:
                     continue                          # not a real standing spot
@@ -185,22 +209,23 @@ def analyze(rows, spawn, elevators):
             if n not in seen:
                 seen.add(n)
                 todo.append(n)
-    for i, t in enumerate(surf):
-        t["reachable"] = i in seen
-    return surf, LIFT in seen
-
-
-def unreachable(rows, spawn, elevators):
-    surf, _ = analyze(rows, spawn, elevators)
-    return [t for t in surf if not t["reachable"] and not t["ceiling_only"]]
+    for k, t in enumerate(surf):
+        t["reachable"] = k in seen
+    doors = {n.split("-")[1] for n in seen if isinstance(n, str) and n.startswith("door")}
+    return surf, LIFT in seen, doors
 
 
 if __name__ == "__main__":
-    surf, lift = analyze(TEST_ROOM, TEST_SPAWN, TEST_ELEVATORS)
-    for t in surf:
-        tag = "ok" if t["reachable"] else ("not reachable (ceiling only, allowed)" if t["ceiling_only"] else "UNREACHABLE")
-        print(f"top y={t['y']:3d}  x {t['x0']:3d}..{t['x1']:3d}  {tag}")
-    print("elevator:", "reachable" if lift else "UNREACHABLE")
-    bad = [t for t in surf if not t["reachable"] and not t["ceiling_only"]]
-    print("all needed surfaces reachable" if not bad else f"{len(bad)} unreachable surface(s)")
-    sys.exit(1 if bad else 0)
+    bad_any = False
+    for i, d in enumerate(ROOMS):
+        surf, lift, doors = analyze(i)
+        print(f"room {i} ({d['name']})")
+        for t in surf:
+            tag = "ok" if t["reachable"] else ("not reachable (ceiling only, allowed)" if t["ceiling_only"] else "UNREACHABLE")
+            print(f"  top y={t['y']:3d}  x {t['x0']:3d}..{t['x1']:3d}  {tag}")
+        print("  elevator:", "reachable" if lift else "UNREACHABLE")
+        missing = set(d["exits"]) - doors
+        print("  doors:", "all reachable" if not missing else f"UNREACHABLE: {sorted(missing)}")
+        bad = [t for t in surf if not t["reachable"] and not t["ceiling_only"]]
+        bad_any |= bool(bad) or bool(missing) or not lift
+    sys.exit(1 if bad_any else 0)
