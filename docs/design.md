@@ -218,16 +218,40 @@ filtered through two hard limits: **one fire button** (CX40) and roughly
 than every gadget: a **main gun**, one **special**, and one **defense**,
 plus a mission-specific twist.
 
-### Controls shared by all three missions (Proposed)
-- **Fire, tap or hold:** main gun (rapid fire while held).
-- **Special:** the stick can't spare a direction in every mission, so
-  either (A) hold fire ~½ s then release to launch the special (a charge
-  meter in the status bar shows it), or (B) the **space bar** fires the
-  special, as many 8-bit shooters did. A keeps everything on the joystick;
-  B is faster in a pinch. **Josh to pick.**
-- **Specials are limited** (shown as icons in the status bar) and refilled
-  by **supply drops beamed down from Sky Vault** — a small reuse of the
-  Power Xtreme beam effect, so Crystal Kane stays present during play.
+### Controls shared by all three missions (Decided, Josh)
+- **Tap fire:** one main-gun shot per press (no auto-fire — holding fire is
+  reserved for charging, as in R-Type).
+- **Hold fire, then release:** a charge meter fills; releasing launches the
+  **mid special**.
+- **Space bar:** the **heavy special**.
+- Pairings (Proposed): Ace — heat-seeking missiles (mid), Galactic
+  Missiles (heavy); Max — Hydro Mine dropped behind (mid), Aqua Cannon
+  spread (heavy); Jake — radar-guided Sonic Ray (mid), Splicer Missiles that
+  clear the screen (heavy).
+- **Specials are limited** (icons in the status bar).
+
+### Sky Vault supply capsules (Decided, Josh)
+- A short beam comes down from the top of the screen (reusing the Power
+  Xtreme beam effect) and leaves a capsule; flying/walking into it
+  collects it — no button.
+- Capsules either **refill specials** or hold a **defense** that switches on
+  at once and lasts a fixed time (~8 s, shrinking bar in the status line):
+  Ace's cloak (enemy shots pass through), Jake's Sonic Screen shield, a
+  shield-type defense for Max (TBD).
+- **Rule (Josh): drops must never feel random.** Each one is placed by
+  hand at a set point and framed as a moment of heightened danger, so the
+  player understands that grabbing it is critical:
+  - **Telegraphed:** Kane's warning on the status line and a distinct
+    sound a few seconds ahead ("Incoming from Sky Vault — grab it!").
+  - **Contested:** the capsule lands where it's dangerous to reach —
+    under fire, guarded, or drifting toward the edge of the screen and
+    gone if ignored.
+  - **Needed right after:** the section that follows is built around it —
+    a dense flak barrage right after a cloak, a minefield after a shield, a
+    heavy wave or mini-boss after a refill.
+  - **No dead ends:** missing one makes the next stretch much harder, not
+    impossible (a second, riskier chance or a costly route through), so a
+    player is never stuck.
 
 ### Stratosphere Strike — Ace in Sky Bolt (vertical shooter, 1942)
 - **Main gun:** pulse laser, straight ahead.
@@ -278,9 +302,25 @@ plus a mission-specific twist.
 
 ### Terror Citadel — all three on foot (platformer)
 - Fire = each hero's hand weapon (signed-off physics; jump on stick up).
-- Ideas for "all three": switch heroes at elevator stations, each with a
-  trait — Ace jumps a little higher, Jake hits hardest, Max fits narrow
-  water channels. TBD.
+- **Down = duck/squat** (Decided, Josh): collision box shrinks from 20 to
+  ~12 px tall, so challenges can use low passages and head-height shots.
+  Open: whether a ducking hero can shuffle forward slowly (allows "crawl
+  through the gap" challenges) or stays put (pure dodge) — test build to
+  decide; Claude leans to a slow shuffle.
+- **Space bar = switch heroes** (Decided, Josh).
+- **Elevators run on fixed timed cycles** (Decided, Josh): challenges come
+  from learning their patterns and hopping on/off at the right moment.
+  Engine needs: riding moving platforms; the reachability check must
+  simulate elevator timing to prove every timed route is doable.
+- **Role switching — direction (Proposed; Josh asked Claude to adapt the
+  genre):** not turn-based (it would replace the signed-off platforming and
+  cost menus/text memory). Instead the *Lost Vikings* model: three heroes
+  in the room at once, switch anytime, rooms are puzzles needing all
+  three: Ace (air) jumps higher / glides briefly, Jake (land) pushes heavy
+  blocks and breaks weak walls, Max (sea) swims flooded channels. Light
+  RPG flavor: health per hero, keys/items carried between rooms, upgrades.
+  Hardware note: waiting heroes stand still, so they're drawn into the
+  background cheaply; only the active hero is a full sprite.
 
 ### Bosses
 - **Hacker** ends each of the first three missions, fought with that
