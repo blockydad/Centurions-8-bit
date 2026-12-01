@@ -147,6 +147,32 @@ for name, v in COLORS.items():
 lines.append(f"SPAWN_X = {TEST_SPAWN[0]}")
 lines.append(f"SPAWN_Y = {TEST_SPAWN[1]}")
 lines.append("")
+
+# --------------------------------------------------------------------------
+# Temporary suit-color picker (test room only): fire cycles Jake's main
+# suit color through these candidates, from the current orange toward
+# banana yellow (NTSC hue 2 = orange, hue 1 = gold/yellow). A text line
+# under the room shows the current value.
+SUIT_COLORS = [0x2A, 0x2C, 0x2E, 0x1A, 0x1C, 0x1E]
+TEXT = f"SUIT COLOR ${SUIT_COLORS[0]:02X}  1/{len(SUIT_COLORS)}  PRESS FIRE FOR NEXT"
+assert len(TEXT) == 40, len(TEXT)
+
+
+def internal(ch):
+    """ATASCII -> ANTIC internal screen code (characters $20-$5F)."""
+    return ord(ch) - 32
+
+
+lines.append("suit_colors:")
+lines.append("  .byte " + ",".join(f"${c:02X}" for c in SUIT_COLORS))
+lines.append(f"NSUIT = {len(SUIT_COLORS)}")
+lines.append(f"TEXT_HEX = {TEXT.index('$') + 1}      ; offset of the two hex digits")
+lines.append(f"TEXT_IDX = {TEXT.index('1/')}      ; offset of the 1-based index digit")
+lines.append("text_line:")
+lines.append("  .byte " + ",".join(str(internal(c)) for c in TEXT))
+lines.append("hex_digits:")
+lines.append("  .byte " + ",".join(str(internal(c)) for c in "0123456789ABCDEF"))
+lines.append("")
 lines.append("; room map, 40 x 24 character codes")
 lines.append("room_map:")
 for r in ROOM:

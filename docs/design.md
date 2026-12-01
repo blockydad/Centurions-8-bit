@@ -174,6 +174,16 @@ Hardware-friendly approach (Proposed, to refine once reference art arrives):
 
 **Action item (Josh):** pictures of each hero from the original cartoon
 with his weapon upgrades attached, for reference.
+- ✅ Ace — **Sky Bolt** (`docs/reference/ace_skybolt.png`): back-mounted
+  flight system; big white swept wings, red missile pods on top and on the
+  wings, blue fins/engines with yellow stripes at the base; Ace in blue and
+  lavender at the center. Josh: "perfect for a high-octane scrolling
+  shoot-'em-up" → Stratosphere Strike's player craft.
+  Proposed: seen from above as a ~12–16 px wide sprite (white wings, blue
+  Ace at the center, red pods), built from 2–3 hardware players; forward
+  fire plus red missiles. The Power Xtreme beam-in plays at the start of
+  the mission (after Kane's briefing), then the scrolling begins.
+- ⏳ Max's and Jake's upgrades: pictures coming from Josh.
 
 ## Build order (Proposed)
 
@@ -184,4 +194,8 @@ with his weapon upgrades attached, for reference.
    (`dist/citadel_room_test_v3.car`, 26 tests): Jake's nose pixel removed,
    grey suit accents (chest/belly/hip ports, gloves, knees, soles), reachability
    check added. Placeholder room.
+   v4 (`dist/citadel_room_test_v4.car`, 27 tests): temporary suit-color
+   picker — fire cycles Jake's main color through $2A (current orange), $2C,
+   $2E, $1A, $1C, $1E toward yellow; a text line shows the value. Josh picks
+   in Altirra (emulator palettes differ); then the picker is removed.
 4. Then the missions, one at a time.

@@ -1,5 +1,8 @@
 ; Atari 800XL hardware and OS locations used by the engine.
 
+; --- OS vectors in RAM ---
+VDSLST   = $0200    ; display list interrupt vector
+
 ; --- OS shadow registers (copied to hardware by the OS vertical blank) ---
 RTCLOK2  = $14      ; frame counter, low byte
 SDMCTL   = $022F    ; DMA control shadow
@@ -32,6 +35,9 @@ GRACTL   = $D01D
 
 ; --- ANTIC ---
 PMBASE   = $D407
+CHBASE   = $D409
+WSYNC    = $D40A
+NMIEN    = $D40E
 
 ; --- OS vectors ---
 SETVBV   = $E45C    ; A=7 deferred VBI, X=hi, Y=lo

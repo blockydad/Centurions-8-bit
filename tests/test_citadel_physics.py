@@ -276,5 +276,28 @@ class SpriteMatchesPhysics(unittest.TestCase):
             a.close()
 
 
+class SuitColorPicker(unittest.TestCase):
+    """Temporary test-room tool: fire cycles Jake's suit color candidates."""
+    COLORS = [0x2A, 0x2C, 0x2E, 0x1A, 0x1C, 0x1E]
+
+    def test_fire_cycles_colors_and_label_then_wraps(self):
+        a = Atari()
+        try:
+            a.run(30)
+            text = a.lbl.get("TEXT", 0x2000 + 960)
+            for i in range(len(self.COLORS) + 1):
+                want = self.COLORS[i % len(self.COLORS)]
+                self.assertEqual(a.mem(0x02C0)[0], want)                 # PCOLR0
+                label = a.mem(text, 40)
+                shown = "".join(chr(b + 32) for b in label)
+                self.assertIn(f"${want:02X}  {i % len(self.COLORS) + 1}/6", shown)
+                a.run(2, fire=True)                                       # one press...
+                a.run(2)                                                  # ...released
+            y = a.state()["y"]
+            self.assertEqual(y, 156)                                     # fire never jumped
+        finally:
+            a.close()
+
+
 if __name__ == "__main__":
     unittest.main()
