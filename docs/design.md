@@ -199,6 +199,15 @@ Villains: Doc Terror (final boss), Hacker (preliminary boss, Dominion
 Descent only), Doc Terror's robot forces (common enemies and the bosses
 of missions 1–3).
 
+### Villain size (Decided, Josh)
+Hacker and Doc Terror are bigger than the Centurions, with a looming
+presence, but smaller than the robot bosses of missions 1–3 (they are
+still part human). Proposed (Claude): about 1.5x Jake's height (~30 px
+tall vs his 20) and up to twice his width. Hardware note: Jake already
+uses 3 of the 4 sprites and the lift the 4th, so the boss rooms have no
+lift, and a villain is built from double-width sprites and/or parts drawn
+into the room's own graphics. To work out when the boss fights are built.
+
 ### Doc Terror look (Decided, Josh; refs `docs/reference/doc_terror_toy_*.png`)
 - Toy reference: dark brick-red / maroon armour with black panel
   inserts; one side human, one side machine (bulky mechanical arm and
