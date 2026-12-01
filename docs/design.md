@@ -271,11 +271,40 @@ straight into the battle zone already wearing his system. The beam-in
 - Cost: one shared routine with a per-hero art and sound table.
 - After this, Sky Vault's only role in the mission is the supply
   capsules, which already reuse the beam.
-- **Terror Citadel (narrative hook, Proposed):** Doc Terror's fortress
+- **Final operation on foot (Decided, Josh):** Doc Terror's fortress
   jams the transporter. Kane can only put the three heroes down outside
   it, without their weapon systems. That explains why the finale is on
   foot (the platformer). It also gives a payoff later, if wanted: a
   system restored for the Doc Terror fight.
+
+### Final operation: Dominion (Josh, after v10)
+- **The fortress is Dominion**, Doc Terror's HQ in the show: underground,
+  hidden beneath the Arctic (the fan wiki places it under the mountains
+  of Greenland). It has a manufacturing facility that builds his robot
+  troops, power generators, an energy shaft, and an escape tunnel (D-46).
+  In "To Dare Dominion" (parts 1–2) the Centurions finally break in.
+  These are all ready-made room ideas.
+- **Rename (Open):** "Terror Citadel" is to change to a name with
+  Dominion in it. Candidates:
+  - Dominion Descent (Josh)
+  - To Dare Dominion
+  - Dominion Breach
+  - Dominion Down
+  Until Josh picks, code and tests keep the working name "citadel".
+- **Look (Open):** the purple brick of the test room was a placeholder
+  and is not the final look (Josh).
+  - No text source found describes Dominion's colours or textures, so the
+    look needs reference.
+  - **Action item (Josh):** a few screenshots of Dominion's interior from
+    the show (the "To Dare Dominion" episodes are the best bet).
+  - Proposed direction until those arrive, from what the sources do say
+    (Arctic, underground, a factory): cold steel greys and icy blues,
+    riveted plates and grating rather than brick, dark rock where the
+    base meets the mountain, and one hot accent colour for energy,
+    warning lights and the generators.
+  - Room tiles use 4 colours plus the background, so the palette is
+    small. Each wing (checkpoint section) can shift it, e.g. outer ice
+    caves → factory → reactor core.
 
 **Art rule (Decided, Josh):** at sprite sizes, keep only the parts of each
 vehicle that read at that size; drop the rest.
