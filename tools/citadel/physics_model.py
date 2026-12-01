@@ -28,6 +28,7 @@ NEG_DUCK_MAX = 0x10000 - DUCK_MAX
 DUCK_TOP = 8
 EV_W = 16
 DEAD_FRAMES = 90
+FALL_MAX = 96            # a fall longer than half the playfield kills (Josh)
 
 UP, DOWN, LEFT, RIGHT = 1, 2, 4, 8      # stick bits as pushed (active high)
 
@@ -59,6 +60,7 @@ class S:
     xfer: int = 0        # frames left drawing a new room (play paused)
     ent_x: int = 0       # where Jake came into the room: he respawns here
     ent_y: int = 0
+    ftop: int = 0        # highest point (smallest py) since last on the ground
 
 
 DOOR_RIGHT = 154         # px at or past this (and below 240) = through the right door
@@ -88,7 +90,7 @@ class Room:
     def start(self, x, y):
         """State right after boot: Jake at (x, y) in this room, its lift
         waiting at the bottom."""
-        s = S(px=x, py=y, room=self.index)
+        s = S(px=x, py=y, room=self.index, ftop=y)
         _set_room(self, s)
         return s
 
@@ -162,6 +164,7 @@ def _death_step(room, s):
         s.px_f = s.py_f = s.vx = s.vy = 0
         s.grounded = s.coyote = s.jbuf = s.ducking = s.on_ev = s.facing = 0
         s.px, s.py = s.ent_x, s.ent_y
+        s.ftop = s.py
 
 
 def _lift_x(room, s):
@@ -187,6 +190,7 @@ GRACE = 2   # px of a box edge a crush may catch before it counts (Josh)
 def _lift_grace(room, s):
     """LiftGrace: lift over at most GRACE px of the box edge -> nudge clear."""
     ev = room.ev
+    saved = s.px
     if ((s.px + 3) & 0xFF) >= ev["x"] + EV_W // 2:
         if ((ev["x"] + EV_W - 1 - s.px) & 0xFF) > GRACE:
             return False
@@ -195,6 +199,9 @@ def _lift_grace(room, s):
         if ((s.px + 7 - ev["x"]) & 0xFF) > GRACE:
             return False
         s.px = (ev["x"] - 7) & 0xFF
+    if not _fit_or_duck(room, s):            # no room there: no grace (Josh, v14)
+        s.px = saved
+        return False
     s.px_f = 0
     return True
 
@@ -202,6 +209,7 @@ def _lift_grace(room, s):
 def _ceil_grace(room, s, top):
     """CeilGrace: the ceiling catches one box edge by at most GRACE px ->
     nudge clear under the open side."""
+    saved = s.px
     left = room.probe(top, ((s.px + 1) & 0xFF) >> 2)
     right = room.probe(top, ((s.px + 6) & 0xFF) >> 2)
     if left and right:
@@ -216,8 +224,30 @@ def _ceil_grace(room, s, top):
         if ov > GRACE:
             return False
         s.px = (s.px - ov) & 0xFF
+    if not _box_clear(room, s):              # nudged into another tile: no grace
+        s.px = saved
+        return False
     s.px_f = 0
     return True
+
+
+def _box_clear(room, s):
+    """BoxClear: neither edge column of the box touches a tile."""
+    return not (_side_hit(room, s, ((s.px + 1) & 0xFF) >> 2)
+                or _side_hit(room, s, ((s.px + 6) & 0xFF) >> 2))
+
+
+def _fit_or_duck(room, s):
+    """FitOrDuck: clear standing, or else squatting (stays squatting)."""
+    if _box_clear(room, s):
+        return True
+    if s.ducking:
+        return False
+    s.ducking = 1
+    if _box_clear(room, s):
+        return True
+    s.ducking = 0
+    return False
 
 
 def _squash(room, s, ev_dy):
@@ -274,6 +304,7 @@ def _read_input(s, stick):
 def _physics(room, s, ev_dy):
     """Physics: exactly as the 6502 routine."""
     ev = room.ev
+    wasg = s.grounded
 
     # ---- ride the elevator ----
     if s.on_ev and ev_dy:
@@ -412,9 +443,15 @@ def _physics(room, s, ev_dy):
                 s.py_f = 0
                 s.vy = 0
 
-    # ---- coyote ----
+    # ---- fall damage, coyote ----
     if s.grounded:
+        if not wasg and s.py >= s.ftop and s.py - s.ftop > FALL_MAX:
+            s.dead, s.dead_t = 1, 0                # killed by the fall
+        s.ftop = s.py
         s.coyote = COYOTE_FR
-    elif s.coyote:
-        s.coyote -= 1
+    else:
+        if s.py < s.ftop:
+            s.ftop = s.py
+        if s.coyote:
+            s.coyote -= 1
     return s

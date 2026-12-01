@@ -604,5 +604,15 @@ third time, escalating per encounter) is retired.
    the bottom and long at the top). Dying respawns Jake where he came
    into the current room. The reachability check now covers every room
    from every way in, and every door must be reachable.
-   Awaiting Josh's look.
+   Josh: loves how fast the next room draws; lift timing fine.
+   v15 (`dist/citadel_room_test_v15.car`, 62 tests):
+   - **Grace nudge needs room (Josh, v14):** the nudge out from under a
+     lift no longer pushes Jake's head into a low walkway: where he
+     wouldn't fit standing he squats; if he wouldn't fit even squatting
+     there's no grace (crushed). Same check for the nudge on a rising lift.
+   - **Fall damage (Decided, Josh):** a fall longer than half the
+     playfield (96 lines), measured from the highest point of the jump
+     or drop, kills on landing (same death sequence). In the test rooms:
+     ledge D to the floor (104) and ledge E to the floor (112) are fatal.
+     The reachability check counts such a landing as a failed move.
 6. Then the missions, one at a time.

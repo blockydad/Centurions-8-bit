@@ -18,7 +18,7 @@ from rooms import ROOMS, START_ROOM, START_SPAWN  # noqa: E402
 FIELDS = ["px_f", "px", "py_f", "py", "vx_l", "vx_h", "vy_l", "vy_h",
           "grounded", "coyote", "jbuf", "held", "prev_up", "dir", "facing",
           "down_held", "ducking", "ev_y", "ev_t", "ev_s", "on_ev", "dead", "dead_t",
-          "room", "xfer", "ent_x", "ent_y"]
+          "room", "xfer", "ent_x", "ent_y", "ftop"]
 L, R, U, D = pm.LEFT, pm.RIGHT, pm.UP, pm.DOWN
 LEDGE_D_TOP = 72
 
@@ -33,7 +33,7 @@ def read(a):
                 down_held=d["down_held"], ducking=d["ducking"], ev_y=d["ev_y"],
                 ev_t=d["ev_t"], ev_s=d["ev_s"], on_ev=d["on_ev"],
                 dead=d["dead"], dead_t=d["dead_t"], room=d["room"], xfer=d["xfer"],
-                ent_x=d["ent_x"], ent_y=d["ent_y"])
+                ent_x=d["ent_x"], ent_y=d["ent_y"], ftop=d["ftop"])
 
 
 def random_inputs(seed, n):
@@ -195,6 +195,47 @@ def door_inputs():
     return p.seq
 
 
+def to_room_1(p):
+    p.until(lambda s: s.px >= 112, R)
+    p.until(lambda s: s.px >= 146 or s.room == 1, D | R)
+    p.until(lambda s: s.room == 1 and s.xfer == 0, R)
+
+
+def grace_under_walkway_inputs():
+    """Josh's v14 case: standing between room 1's lift and the low walkway
+    (step G), 2 px under the lift as it comes down. The nudge away from the
+    lift would put his head in the walkway, so he squats instead."""
+    p = Planner()
+    to_room_1(p)
+    p.until(lambda s: s.ev_s == 2)                    # lift waiting at the top
+    p.until(lambda s: s.px >= 89 and s.vx == 0, R)    # pinned against step G
+    p.press(0, 3)
+    assert p.s.px == 89 and not p.s.ducking
+    p.until(lambda s: s.dead or (s.ev_s == 0 and s.ev_y == 176))
+    p.press(0, 5)
+    return p.seq, p.s
+
+
+def fall_inputs():
+    """Room 1: ride the lift up to ledge E and walk off its left end - a
+    112 px drop to the floor (more than half the playfield) kills; respawn
+    at the door."""
+    p = Planner()
+    to_room_1(p)
+    p.until(lambda s: s.ev_s == 3 and s.ev_y >= 120)  # lift coming down: set off
+    p.until(lambda s: s.px >= 60, R)
+    p.until(lambda s: s.ev_s == 0, 0)                 # it's down: step on
+    p.until(lambda s: s.on_ev and s.px >= 78, R)
+    p.press(0, 10)
+    p.until(lambda s: s.ev_s == 2)                    # at the top, level with ledge E
+    p.until(lambda s: not s.grounded, L)              # off ledge E's left end
+    p.until(lambda s: s.grounded or s.dead)
+    died, landed_y = p.s.dead, p.s.py
+    p.until(lambda s: not s.dead)
+    p.press(0, 5)
+    return p.seq, died, landed_y, p.s
+
+
 class ModelMatchesCartridge(unittest.TestCase):
     def check(self, inputs, label):
         a = Atari()
@@ -238,6 +279,17 @@ class ModelMatchesCartridge(unittest.TestCase):
 
     def test_planned_doors_and_respawn_in_room_1(self):
         self.check(door_inputs() + random_inputs(7, 600), "doors + seed 7")
+
+    def test_grace_nudge_squats_under_a_low_walkway(self):
+        seq, end = grace_under_walkway_inputs()
+        self.assertEqual((end.dead, end.px, end.ducking), (0, 91, 1))   # alive, squatting
+        self.check(seq, "grace under step G")
+
+    def test_long_fall_kills(self):
+        seq, died, landed_y, end = fall_inputs()
+        self.assertEqual((died, landed_y), (1, 156))      # 112 px from ledge E (py 44)
+        self.assertEqual((end.room, end.px, end.py), (1, 0, 156))   # back at the door
+        self.check(seq, "fall from ledge E")
 
     def test_ceiling_grace(self):
         for target, dies in ((14, 0), (15, 0), (16, 1)):    # 1, 2, 3 px under the ledge

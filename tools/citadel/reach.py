@@ -180,14 +180,15 @@ def analyze(i=START_ROOM, starts=None, elevator=None, defs=ROOMS):
             for ph in phases[::4]:
                 for x in range(ev["x"] - 5, ev["x"] + pm.EV_W, 3):
                     st = at_phase(pm.S(px=x & 0xFF, py=(ph[0] - HEIGHT_PX) & 0xFF, grounded=1,
-                                       coyote=pm.COYOTE_FR, on_ev=1, room=i), ph)
+                                       coyote=pm.COYOTE_FR, on_ev=1, room=i,
+                                       ftop=(ph[0] - HEIGHT_PX) & 0xFF), ph)
                     for sc in qm:
                         found |= play(room, surf, st, sc)
         else:
             t = surf[node]
             for x in range(t["x0"] - 5, t["x1"] + 1, 2):
                 base = pm.S(px=x & 0xFF, py=t["y"] - HEIGHT_PX, grounded=1, coyote=pm.COYOTE_FR,
-                        room=i)
+                        room=i, ftop=t["y"] - HEIGHT_PX)
                 st0 = at_phase(base, phases[0])
                 if where(surf, pm.step(room, st0, 0)) != node:
                     continue                          # not a real standing spot

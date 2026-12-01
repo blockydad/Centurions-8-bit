@@ -45,6 +45,8 @@ DUCK_TOP     = 8            ; ducked box starts 8 px below the sprite top
 EV_W         = 16           ; elevator width
 ; ---- death (all Citadel deaths): squash, splat with blood, melt away ----
 DEAD_FRAMES  = 90           ; 1.5 s from death to respawn
+FALL_MAX     = 96           ; a fall (from the highest point) longer than half
+                            ; the playfield's 192 lines kills (Josh, v14)
 ; the frames per 4-frame beat (death_seq), BLOOD_FROM and COL_BLOOD come
 ; from tools/citadel/make_assets.py
 ; SPAWN_X/Y, START_ROOM and the per-room tables (rm_..., room_lo/hi) come
@@ -79,6 +81,7 @@ room:       .res 1          ; current room
 xfer:       .res 1          ; frames left drawing the new room (play paused)
 ent_x:      .res 1          ; where Jake came into this room: he respawns here
 ent_y:      .res 1
+ftop:       .res 1          ; highest point (smallest py) since last on the ground
 ; --- the current room's lift (set by SetRoom from the rm_ tables) ---
 ev_x:       .res 1          ; left edge
 ev_r:       .res 1          ; ev_x + 15: right edge
@@ -106,6 +109,8 @@ negmax_l:   .res 1
 negmax_h:   .res 1
 pfeet:      .res 1          ; feet line before this frame's vertical move
 lov:        .res 1          ; box overlapped the lift before the horizontal move
+gsave:      .res 1          ; px before a grace nudge (to undo it)
+wasg:       .res 1          ; grounded at the start of this physics step
 col:        .res 1
 tmp:        .res 1
 ptr:        .res 2
@@ -118,7 +123,7 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .exportzp px_f, px, py_f, py, vx_l, vx_h, vy_l, vy_h, grounded, coyote, jbuf
 .exportzp facing, anim_f, frames, held, prev_up, dir
 .exportzp down_held, ducking, ev_y, ev_t, ev_s, on_ev, dead, dead_t
-.exportzp room, xfer, ent_x, ent_y, ev_x
+.exportzp room, xfer, ent_x, ent_y, ftop, ev_x
 
 .segment "CHARSET"
 charset:
@@ -230,6 +235,7 @@ start:
         lda #SPAWN_Y
         sta py
         sta old_py
+        sta ftop
         lda #START_ROOM
         sta room
         jsr SetRoom                     ; lift waits at the bottom
@@ -430,6 +436,8 @@ Elevator:
 
 ; ---------------------------------------------------------------------------
 Physics:
+        lda grounded                    ; (for fall damage: did he land now?)
+        sta wasg
         ; ---- ride the elevator: move with it ----
         lda on_ev
         beq @nocarry
@@ -886,12 +894,31 @@ Physics:
         sta vy_h
 @yd:
 
-        ; ---- coyote time ----
+        ; ---- fall damage, coyote time ----
         lda grounded
-        beq @nc
+        beq @falling
+        lda wasg
+        bne @gtop
+        lda py                          ; just landed: fell how far from the top?
+        sec
+        sbc ftop
+        bcc @gtop
+        cmp #FALL_MAX + 1
+        bcc @gtop
+        lda #1                          ; too far: killed by the fall
+        sta dead
+        lda #0
+        sta dead_t
+@gtop:  lda py                          ; on the ground: the fall starts here
+        sta ftop
         lda #COYOTE_FR
         sta coyote
         rts
+@falling:
+        lda py                          ; in the air: keep the highest point
+        cmp ftop
+        bcs @nc
+        sta ftop
 @nc:    lda coyote
         beq @cd
         dec coyote
@@ -941,8 +968,9 @@ GRACE = 2
 ; LiftGrace: the descending lift overlaps the standing box sideways by at
 ; most GRACE px? Then nudge him out from under it: A = 0. Else A = 1.
 LiftGrace:
-        lda px                          ; which side of the lift is he on?
-        clc
+        lda px
+        sta gsave
+        clc                             ; which side of the lift is he on?
         adc #3
         cmp ev_mid
         bcc @left
@@ -963,16 +991,61 @@ LiftGrace:
         bcs @no
         lda ev_l7                       ; box right edge (px + 6) just left of it
         sta px
-@ok:    lda #0
+@ok:    jsr FitOrDuck                   ; room there? (Josh, v14: not into a
+        bne @undo                       ; low walkway - squat, or no grace)
+        lda #0
         sta px_f
         rts
+@undo:  lda gsave
+        sta px
 @no:    lda #1
         rts
+
+; FitOrDuck: is the box clear of tiles where it is now? If not standing,
+; try it squatting (and stay squatting). A = 0 fits, 1 doesn't (ducking
+; left as it was).
+FitOrDuck:
+        jsr BoxClear
+        beq @y
+        lda ducking
+        bne @n
+        lda #1
+        sta ducking
+        jsr BoxClear
+        beq @y
+        lda #0
+        sta ducking
+@n:     lda #1
+        rts
+@y:     lda #0
+        rts
+
+; BoxClear: A = 0 if neither edge column of the box touches a tile along
+; its height, else non-zero.
+BoxClear:
+        lda px
+        clc
+        adc #1
+        lsr
+        lsr
+        sta col
+        jsr SideHit
+        bne @x
+        lda px
+        clc
+        adc #6
+        lsr
+        lsr
+        sta col
+        jsr SideHit
+@x:     rts
 
 ; CeilGrace: riding up, the ceiling (line tmp) catches only one edge of the
 ; box, by at most GRACE px? Then nudge him clear under the open side:
 ; A = 0. Else A = 1.
 CeilGrace:
+        lda px
+        sta gsave
         lda px                          ; left edge column solid?
         clc
         adc #1
@@ -1017,9 +1090,13 @@ CeilGrace:
         sec
         sbc tmp
         sta px
-@ok:    lda #0
+@ok:    jsr BoxClear                    ; nudged into another tile? no grace
+        bne @undo
+        lda #0
         sta px_f
         rts
+@undo:  lda gsave
+        sta px
 @no:    lda #1
         rts
 
@@ -1092,6 +1169,7 @@ DeathStep:
         sta px
         lda ent_y
         sta py
+        sta ftop
 @x:     rts
 
 ; BoxTop: A = top line of the collision box (lower when ducked)
