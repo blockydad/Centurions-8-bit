@@ -350,6 +350,14 @@ straight into the battle zone already wearing his system. The beam-in
     panel texture on the background, and the lift shaft left black.
     Room layout and solidity unchanged; the build checks that the look
     never changes which cells are solid.
+  - Josh on v11: likes the rock border, the walkways and their lights.
+    The background's regular grid of specks was too uniform ("what is
+    this surface?"). **Background must be irregular (Decided, Josh).**
+    Options in `previews/dominion_background_options.png` (code:
+    `tools/citadel/backgrounds.py`): A bulkhead panels of varied sizes,
+    B raw rock thinning towards the middle, C rock near the walls giving
+    way to panels (in v12 for now). Conduits were tried and dropped:
+    long horizontal pipes read as platforms. Awaiting Josh's pick.
   - Room tiles use 4 colours plus the background, so the palette is
     small. Each wing (checkpoint section) can shift it, e.g. outer ice
     caves → factory → reactor core.
@@ -473,7 +481,12 @@ plus a mission-specific twist.
   ledge holds him when the lift sinks (he never sinks into brick); the lift
   coming back up picks him up again. Carried up with his head under a
   ledge, he is crushed against it; his remains are squeezed onto the lift
-  (centred, clear of the brick) and ride it until he respawns. The
+  (centred, clear of the brick) and ride it until he respawns.
+  **Crush grace (Josh, v12):** if a crush (descending lift onto him, or
+  a ledge's underside on the way up) would catch only 1–2 px of his
+  edge, he is nudged clear instead (out from under the lift, or onto
+  the lift's open side); 3 px or more still kills. A pixel-perfect kill
+  looked like a glitch. The
   reachability check tries waiting for it and riding it through its whole
   cycle. **Speed and pauses signed off by Josh after v6.**
   - **Varied timing** (Josh): lifts must not all share one pause length, to

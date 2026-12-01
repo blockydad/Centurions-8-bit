@@ -361,6 +361,8 @@ Physics:
         sta tmp
         jsr RowHit
         beq @nocarry
+        jsr CeilGrace                   ; only an edge or two under it?
+        beq @nocarry                    ; nudged clear: carry on riding
         ; blocked: the lift crushes him against the ceiling. His remains
         ; are squeezed onto the lift (centred: the blood spans its 16 px
         ; exactly, clear of the brick) and ride it (DeathStep).
@@ -797,6 +799,8 @@ Squash:
         beq @x
         lda grounded
         beq @knock
+        jsr LiftGrace                   ; only an edge or two under it?
+        beq @x                          ; brushed aside, not crushed
         lda #1
         sta dead
         lda #0
@@ -815,6 +819,93 @@ Squash:
         sta vy_l
         lda #1
         sta vy_h
+        rts
+
+; Grace (Josh, after v11): a crush that catches only GRACE px or less of
+; the box's edge looks like a glitch, so instead the edge is nudged clear.
+GRACE = 2
+
+; LiftGrace: the descending lift overlaps the standing box sideways by at
+; most GRACE px? Then nudge him out from under it: A = 0. Else A = 1.
+LiftGrace:
+        lda px                          ; which side of the lift is he on?
+        clc
+        adc #3
+        cmp #EV_X + EV_W / 2
+        bcc @left
+        lda #EV_X + EV_W - 1            ; right side: overlap = lift right - box left + 1
+        sec
+        sbc px
+        cmp #GRACE + 1
+        bcs @no
+        lda #EV_X + EV_W - 1            ; box left edge (px + 1) just right of it
+        sta px
+        bne @ok
+@left:  lda px                          ; left side: overlap = box right - lift left + 1
+        clc
+        adc #7 - EV_X
+        cmp #GRACE + 1
+        bcs @no
+        lda #<(EV_X - 7)                ; box right edge (px + 6) just left of it
+        sta px
+@ok:    lda #0
+        sta px_f
+        rts
+@no:    lda #1
+        rts
+
+; CeilGrace: riding up, the ceiling (line tmp) catches only one edge of the
+; box, by at most GRACE px? Then nudge him clear under the open side:
+; A = 0. Else A = 1.
+CeilGrace:
+        lda px                          ; left edge column solid?
+        clc
+        adc #1
+        lsr
+        lsr
+        sta col
+        lda tmp
+        jsr Probe
+        beq @lok
+        lda px                          ; both edges caught: crushed
+        clc
+        adc #6
+        lsr
+        lsr
+        sta col
+        lda tmp
+        jsr Probe
+        bne @no
+        lda px                          ; left edge only: overlap = 4 - ((px+1) & 3)
+        clc
+        adc #1
+        and #3
+        eor #$FF
+        sec
+        adc #4
+        cmp #GRACE + 1
+        bcs @no
+        clc
+        adc px                          ; nudge right by the overlap
+        sta px
+        jmp @ok
+@lok:   lda px                          ; right edge only: overlap = ((px+6) & 3) + 1
+        clc
+        adc #6
+        and #3
+        clc
+        adc #1
+        cmp #GRACE + 1
+        bcs @no
+        sta tmp
+        lda px                          ; nudge left by the overlap
+        sec
+        sbc tmp
+        sta px
+@ok:    lda #0
+        sta px_f
+        rts
+@no:    lda #1
         rts
 
 ; LiftX: A = 1 if the box overlaps the lift sideways (x), else 0.

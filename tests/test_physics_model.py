@@ -19,6 +19,7 @@ FIELDS = ["px_f", "px", "py_f", "py", "vx_l", "vx_h", "vy_l", "vy_h",
           "grounded", "coyote", "jbuf", "held", "prev_up", "dir", "facing",
           "down_held", "ducking", "ev_y", "ev_t", "ev_s", "on_ev", "dead", "dead_t"]
 L, R, U, D = pm.LEFT, pm.RIGHT, pm.UP, pm.DOWN
+LEDGE_D_TOP = 72
 
 
 def read(a):
@@ -147,6 +148,34 @@ def crush_inputs():
     return p.seq
 
 
+def ceiling_grace_inputs(target):
+    """Ride up with the box's right edge (target - 13) px under ledge D:
+    1-2 px is nudged clear, 3 px is crushed (Josh: GRACE)."""
+    p = Planner()
+    board_lift(p)
+    p.until(lambda s: s.ev_s == 1 and s.ev_y < 150)
+    p.until(lambda s: s.px >= target, D | R)          # duck-shuffle: exact pixels
+    p.press(0, 3)
+    assert p.s.px == target and p.s.on_ev
+    p.until(lambda s: s.dead or s.ev_s == 2)
+    return p.seq, p.s
+
+
+def lift_grace_inputs(target):
+    """Stand on step A with the box's left edge (20 - target - 1) px under the
+    shaft as the lift comes down: 1-2 px is brushed aside, 3 px is crushed."""
+    p = Planner()
+    p.onto_step()
+    p.until(lambda s: s.px <= 24, L)
+    p.press(0, 15)
+    p.until(lambda s: s.ev_s == 2)                    # lift at the top: safe
+    p.until(lambda s: s.px <= target, D | L)
+    p.press(0, 3)
+    assert p.s.px == target and p.s.grounded
+    p.until(lambda s: s.dead or s.ev_s == 0)
+    return p.seq, p.s
+
+
 class ModelMatchesCartridge(unittest.TestCase):
     def check(self, inputs, label):
         a = Atari()
@@ -187,6 +216,22 @@ class ModelMatchesCartridge(unittest.TestCase):
 
     def test_planned_crush_against_ledge(self):
         self.check(crush_inputs() + random_inputs(6, 300), "crush + seed 6")
+
+    def test_ceiling_grace(self):
+        for target, dies in ((14, 0), (15, 0), (16, 1)):    # 1, 2, 3 px under the ledge
+            seq, end = ceiling_grace_inputs(target)
+            self.assertEqual(end.dead, dies, target)
+            if not dies:
+                self.assertEqual((end.px, end.py), (13, LEDGE_D_TOP - 20))   # nudged, rode up
+            self.check(seq, f"ceiling grace {target}")
+
+    def test_lift_grace(self):
+        for target, dies in ((18, 0), (17, 0), (16, 1)):    # 1, 2, 3 px under the lift
+            seq, end = lift_grace_inputs(target)
+            self.assertEqual(end.dead, dies, target)
+            if not dies:
+                self.assertEqual((end.px, end.grounded), (19, 1))    # brushed onto the step
+            self.check(seq, f"lift grace {target}")
 
     def test_planned_lift_then_random(self):
         self.check(lift_ride_inputs()[:400] + random_inputs(5, 1200), "lift + seed 5")

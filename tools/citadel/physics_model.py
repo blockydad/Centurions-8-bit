@@ -144,12 +144,53 @@ def _lift_box(room, s):
     return True
 
 
+GRACE = 2   # px of a box edge a crush may catch before it counts (Josh)
+
+
+def _lift_grace(room, s):
+    """LiftGrace: lift over at most GRACE px of the box edge -> nudge clear."""
+    ev = room.ev
+    if ((s.px + 3) & 0xFF) >= ev["x"] + EV_W // 2:
+        if ((ev["x"] + EV_W - 1 - s.px) & 0xFF) > GRACE:
+            return False
+        s.px = (ev["x"] + EV_W - 1) & 0xFF
+    else:
+        if ((s.px + 7 - ev["x"]) & 0xFF) > GRACE:
+            return False
+        s.px = (ev["x"] - 7) & 0xFF
+    s.px_f = 0
+    return True
+
+
+def _ceil_grace(room, s, top):
+    """CeilGrace: the ceiling catches one box edge by at most GRACE px ->
+    nudge clear under the open side."""
+    left = room.probe(top, ((s.px + 1) & 0xFF) >> 2)
+    right = room.probe(top, ((s.px + 6) & 0xFF) >> 2)
+    if left and right:
+        return False
+    if left:
+        ov = (4 - ((s.px + 1) & 3)) & 0xFF
+        if ov > GRACE:
+            return False
+        s.px = (s.px + ov) & 0xFF
+    else:
+        ov = ((s.px + 6) & 3) + 1
+        if ov > GRACE:
+            return False
+        s.px = (s.px - ov) & 0xFF
+    s.px_f = 0
+    return True
+
+
 def _squash(room, s, ev_dy):
     """A descending lift crushes Jake on the ground; in mid-air it knocks
     him down ahead of it."""
     if s.on_ev or ev_dy != 1 or not _lift_box(room, s):
         return
     if s.grounded:
+        if _lift_grace(room, s):
+            return
         s.dead, s.dead_t = 1, 0
         return
     s.py = (s.ev_y + 4) & 0xFF
@@ -193,7 +234,7 @@ def _physics(room, s, ev_dy):
     # ---- ride the elevator ----
     if s.on_ev and ev_dy:
         s.py = (s.py + ev_dy) & 0xFF
-        if ev_dy < 0 and _row_hit(room, s, _box_top(s)):
+        if ev_dy < 0 and _row_hit(room, s, _box_top(s)) and not _ceil_grace(room, s, _box_top(s)):
             # crushed against the ceiling; remains squeezed onto the lift
             s.dead, s.dead_t = 1, 0
             s.px, s.px_f = (ev["x"] + 4) & 0xFF, 0

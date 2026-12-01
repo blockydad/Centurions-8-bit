@@ -437,7 +437,9 @@ class DuckAndLift(RoomBase):
     def test_lift_crushes_him_against_a_ledge_underside(self):
         self.board_from_step()
         self.until(lambda s: s["ev_s"] == 1 and s["ev_y"] < 140)
-        self.until(lambda s: s["x"] >= 14, right=True)     # head under ledge D
+        self.until(lambda s: s["x"] >= 16, right=True, down=True)   # shuffle: 3 px under ledge D
+        self.a.run(3)
+        self.assertIn(int(self.full()["x"]), (16, 17))      # 3-4 px: past the grace
         st = self.until(lambda s: s["dead"] == 1)
         self.assertEqual(st["ev_y"] - 20, LEDGE_D_Y + 27)  # head pressed into ledge D's underside
         for _ in range(85):                                # remains ride the lift,

@@ -16,6 +16,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from rooms import TEST_ROOM, TEST_SPAWN, TEST_ELEVATORS, EV_W, SOLID_CELLS  # noqa: E402
+import backgrounds  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(ROOT, "build", "gen")
@@ -61,20 +62,19 @@ GRATE_END_R = ["2233", "1133"] + GRATE[2:]
 # rock (inverse): dark, mostly black, grey and steel-blue speckle
 ROCK_A = ["0300", "3110", "0013", "1001", "0130", "1003", "3010", "0130"]
 ROCK_B = ["1003", "0130", "3001", "0310", "1000", "0131", "0300", "3011"]
-# background: faint rivet marks at the corners of 16 px x 16 line wall
-# panels - texture, but quieter than anything Jake can stand on
-BG = {(0, 0): ["0000"] * 8,
-      (1, 0): ["0000"] * 8,
-      (0, 1): ["0000"] * 8,
-      (1, 1): ["0000"] * 7 + ["0011"]}
+# background texture: irregular styles in backgrounds.py (Josh, after v11:
+# the regular grid read as "what is this surface?"). Being explored:
+# CITADEL_BG picks one for a build.
+BG_STYLE = os.environ.get("CITADEL_BG", "mixed")
+BG_GLYPHS, bg_code = backgrounds.STYLES[BG_STYLE](ROOM)
+assert all(32 <= i < 96 for i in BG_GLYPHS)
 
 # glyph index -> char; screen code = index, or index | $80 for inverse
 GLYPHS = {0: char(["0000"] * 8),          # plain black (the lift shaft)
           1: char(PLATE), 2: char(GRATE), 3: char(PLATE),
-          20: char(BG[(0, 0)]), 21: char(BG[(1, 0)]),
-          22: char(BG[(0, 1)]), 23: char(BG[(1, 1)]),
           24: char(GRATE_END_L), 25: char(GRATE_END_R),
           26: char(ROCK_A), 27: char(ROCK_B)}
+GLYPHS.update({i: char(g) for i, g in BG_GLYPHS.items()})
 INVERSE = 0x80
 SOLID = {1: 1, 2: 1, 3: 1, 24: 1, 25: 1, INVERSE | 26: 1, INVERSE | 27: 1}
 # everything else (background, the pipe) is air
@@ -88,7 +88,7 @@ def cell_code(r, c):
     if sym == ".":
         if ev["x"] // 4 <= c <= (ev["x"] + EV_W - 1) // 4:
             return 0                                # the lift shaft: black
-        return 20 + (c % 2) + 2 * (r % 2)
+        return bg_code(r, c)
     if sym in "#x":
         border = r in (0, len(ROOM) - 1) or c in (0, len(ROOM[0]) - 1)
         if border:
