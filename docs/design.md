@@ -207,7 +207,19 @@ Doom Drones (common enemies).
   pincer claw (second reference) as his signature weapon.
 - At sprite size, keep what reads (art rule): maroon body, black panels,
   the half-and-half face, the grey claw arm.
-- Hacker references: coming from Josh.
+
+### Hacker look (refs `docs/reference/hacker_toy_*.png`)
+- Toy reference: slate/steel-blue armour; the machine half is a bulky
+  block body with an orange cap on the shoulder, a grey mechanical arm,
+  and a mechanical leg with a splayed foot; the human half shows a bare
+  muscular chest and arm (skin) and a black trouser leg.
+- Weapons on the toy: a spiked grey mace head on the mechanical arm, and
+  a grey triangular grappling tool. Both are candidates for his
+  escalating attacks (encounter 1 / 2 / 3).
+- Head: bald with a grimace (first ref), or a blue face-guard helmet
+  (second ref). **Open: helmet or bare head (Josh).**
+- At sprite size, keep what reads: blue body, skin chest and arm, orange
+  shoulder cap, grey weapon arm.
 
 ## Power Xtreme transformations (Decided: required; look TBD)
 
