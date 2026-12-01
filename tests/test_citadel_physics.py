@@ -506,7 +506,7 @@ class DuckAndLift(RoomBase):
                 else:
                     self.assertTrue(lc & 0x80 and rc & 0x80, f"row {r}, lift {ev}")
 
-    def test_pipe_is_grey_with_a_striated_shadow_edge(self):
+    def test_pipe_is_grey_with_a_checkered_shadow_edge(self):
         self.a.run(80)
         ev = self.a.peek("ev_y")
         im = self.a.screen().astype(int)[24:216, 32:352]
@@ -518,10 +518,12 @@ class DuckAndLift(RoomBase):
         self.assertTrue(max(grey) - min(grey) < 12)           # grey, not purple
         lit = (pipe.sum(2) > 30)
         self.assertTrue(lit[:, :12].all())                    # lit face: solid grey
-        shade = lit[:, 12:].all(1)                            # shadow edge: grey line,
-        self.assertFalse(lit[:, 12:].any(1)[~shade].any())     # or black line...
-        self.assertTrue(all(shade[i] != shade[i + 1]           # ...alternating
-                            for i in range(len(shade) - 1)))
+        a, b = lit[:, 12:14].all(1), lit[:, 14:16].all(1)   # the 2 shade pixels
+        self.assertFalse((lit[:, 12:14].any(1) & ~a).any())  # each pixel whole
+        self.assertFalse((lit[:, 14:16].any(1) & ~b).any())
+        self.assertTrue((a != b).all())                       # one grey, one black...
+        self.assertTrue(all(a[i] != a[i + 1]                  # ...swapping every line
+                            for i in range(len(a) - 1)))
 
     def test_pipe_is_scenery(self):
         # with the lift up, Jake can stand in the corner "in front of" the pipe

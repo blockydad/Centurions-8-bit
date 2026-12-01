@@ -52,9 +52,10 @@ SOLID = {0: 0, 1: 1, 2: 1, 3: 1}      # everything else (incl. the pipe) is air
 # Glyph 4/5 = full height; glyphs 6.. = the pipe's top end inside a cell,
 # k = 1..7 rows filled at the bottom of the cell (left, right pairs).
 PIPE_L = "3333"
-# right half: the shaded edge is striated grey (grey and black lines, like
-# a cast shadow), not a second colour (Josh, v7 feedback)
-PIPE_R = ["3333" if i % 2 == 0 else "3300" for i in range(8)]
+# right half: the shaded edge (its 2 right pixels) is a grey/black
+# checkerboard, the nearest thing to tiny X's that fits 2 px (Josh chose
+# option B after v9; v8 had grey/black lines)
+PIPE_R = ["3303" if i % 2 == 0 else "3330" for i in range(8)]
 PIPE_GLYPHS = {4: char([PIPE_L] * 8), 5: char(PIPE_R)}
 for k in range(1, 8):
     PIPE_GLYPHS[6 + 2 * (k - 1)] = char(["0000"] * (8 - k) + [PIPE_L] * k)

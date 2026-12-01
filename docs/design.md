@@ -336,8 +336,10 @@ plus a mission-specific twist.
   - **Hydraulic pipe** (Josh, v7): a pipe half the lift's width rises out
     of the floor under it so the lift doesn't float; scenery drawn as
     background characters in metal grey with shading along one edge (Josh)
-    for depth. v8: the shaded edge is striated grey (alternating grey and
-    black lines, like a cast shadow), no purple (Josh).
+    for depth. No purple (Josh, v8). **Shaded edge = grey/black
+    checkerboard over the pipe's right 2 px (Decided, Josh after v9)**: he
+    asked for tiny X's; a 3x3 X doesn't fit 2 px, and he chose the checker
+    over widening the shade.
   - **Squash death** (Josh, v7/v8): standing on the ground under a
     descending lift kills Jake. In mid-air he is knocked down ahead of it
     and then crushed on landing: being under a lift is deadly; only
@@ -385,6 +387,7 @@ plus a mission-specific twist.
    checks out; blood colour stays.
    v9 (`dist/citadel_room_test_v9.car`, 52 tests): straddling a ledge on
    the lift (held by the ledge going down, picked up again, crushed going
-   up). Pipe shadow as tiny X's: open — the shaded strip is 2 px wide and
-   the smallest X is 3x3; options in `previews/pipe_shadow_options.png`.
+   up). Josh approved the ledge behaviour and the remains sliding onto the
+   lift. v10 (`dist/citadel_room_test_v10.car`, 52 tests): checkerboard
+   pipe shadow (option B in `previews/pipe_shadow_options.png`).
 5. Then the missions, one at a time.
