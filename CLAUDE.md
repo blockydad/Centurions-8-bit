@@ -22,10 +22,11 @@ numbered, linear instructions whenever something is needed from him.
   copy of Jake's 6502 movement code; `tests/test_physics_model.py` proves it
   byte for byte against the cartridge. Any change to movement in
   `src/citadel.s` must be mirrored there (the test fails otherwise).
-- **Rooms:** maps live in `tools/citadel/rooms.py`. Every surface needed in
-  play must be reachable (Josh's rule): `tools/citadel/reach.py` plays out
-  real jumps with the model; `tests/test_room_reachability.py` enforces it.
-  Mark ceiling/decoration-only blocks `x`.
+- **Rooms:** maps (and elevators, spawn) live in `tools/citadel/rooms.py`.
+  Every surface needed in play must be reachable (Josh's rule):
+  `tools/citadel/reach.py` plays out real moves with the model — jumps,
+  ducking, waiting for and riding lifts; `tests/test_room_reachability.py`
+  enforces it (~30–40 s per room). Mark ceiling/decoration-only blocks `x`.
 - **Physics/controls are signed off by Josh:** don't retune unless asked.
   Jump = stick up; fire is reserved for shooting; no ladders (elevators).
 - **Test before Josh:** every gameplay behavior (movement, collision, timing)

@@ -2,13 +2,15 @@
 
 Run:  python3 -m unittest discover -s tests -v      (after tools/build.sh)
 
-Room landmarks (tools/citadel/make_assets.py):
+Room landmarks (tools/citadel/rooms.py):
   spawn x=100 on the floor, clear air above
   floor top y=176 -> standing py=156; walls: x 0..3 and 156..159
   step A: x 20..55, top y=152 (standing py=132), rises from the floor
   slab B: x 64..99, top y=128, bottom y=135; slab C: x 108..147, top y=104
-  low ceiling: x 124..143, y 144..151
-Jake's box: x = px+1 .. px+6, y = py .. py+19.
+  low tunnel: roof x 124..147, y 144..159 (16 px over the floor: duck)
+  ledge D: x 20..55, top y=72 (standing py=52): only by the lift
+  lift: x 4..19, top line between y=176 and y=72, 1 px/frame, waits 60
+Jake's box: x = px+1 .. px+6, y = py .. py+19 (py+8 .. py+19 ducked).
 """
 import os
 import sys
@@ -22,7 +24,9 @@ STEP_Y = 132
 WALK_MAX = 1.25
 
 
-class Citadel(unittest.TestCase):
+class RoomBase(unittest.TestCase):
+    """Boots the cartridge; shared helpers (no tests here)."""
+
     def setUp(self):
         self.a = Atari()
         self.a.run(30)                       # boot and settle
@@ -63,7 +67,11 @@ class Citadel(unittest.TestCase):
             ys.append(self.s()["y"])
         return ys
 
-    # tests ------------------------------------------------------------------
+
+
+class Citadel(RoomBase):
+    """Walking, jumping, walls and ledges."""
+
     def test_spawn_standing_on_floor(self):
         st = self.s()
         self.assertEqual(st["y"], FLOOR_Y)
@@ -80,8 +88,8 @@ class Citadel(unittest.TestCase):
         self.assertTrue(all(v <= WALK_MAX for v in speeds))
 
     def test_stops_within_5_frames_of_release(self):
-        self.a.run(20, right=True)
-        self.assertEqual(self.s()["vx"], WALK_MAX)
+        self.a.run(20, left=True)                 # open floor that way
+        self.assertEqual(self.s()["vx"], -WALK_MAX)
         for i in range(7):
             self.a.run(1)
             if self.s()["vx"] == 0:
@@ -102,7 +110,8 @@ class Citadel(unittest.TestCase):
         self.assertEqual(r, l_)
 
     def test_right_wall_stops_flush(self):
-        self.a.run(120, right=True)
+        self.a.run(220, right=True, down=True)   # shuffle through the tunnel
+        self.a.run(20, right=True)
         xs = []
         for _ in range(20):
             self.a.run(1, right=True)
@@ -217,9 +226,9 @@ class Citadel(unittest.TestCase):
         self.assertLess(st["vy"], 0)
 
     def test_head_bumps_low_ceiling(self):
-        self.walk_to(130)
+        self.walk_to(70)                          # under slab B
         ys = self.jump_track(hold=40, frames=50)
-        self.assertEqual(min(ys), 152)            # head stops at the ceiling's bottom (151)
+        self.assertEqual(min(ys), 136)            # head stops at the slab's bottom (135)
         self.a.run(20)
         self.assertEqual(self.s()["y"], FLOOR_Y)
 
@@ -244,11 +253,14 @@ class SpriteMatchesPhysics(unittest.TestCase):
     """The drawn sprite and the collision box come from the same numbers."""
 
     def bbox(self, a):
-        im = a.screen().astype(int)[24:216, 32:352]       # playfield only
+        """Jake's drawn pixels near his position (the lift is elsewhere)."""
+        x = int(a.state()["x"])
+        x0, x1 = max(0, x - 12), min(160, x + 20)
+        im = a.screen().astype(int)[24:216, 32 + 2 * x0:32 + 2 * x1]
         stone = (im[..., 2] > im[..., 1] + 20) & (abs(im[..., 0] - im[..., 2]) < 60)
         lit = (im.sum(2) > 30) & ~stone
         ys, xs = lit.nonzero()
-        return ys.min(), ys.max(), xs.min() // 2, xs.max() // 2
+        return ys.min(), ys.max(), x0 + xs.min() // 2, x0 + xs.max() // 2
 
     def test_standing_and_jumping(self):
         a = Atari()
@@ -274,6 +286,146 @@ class SpriteMatchesPhysics(unittest.TestCase):
             self.assertLessEqual(right, int(s["x"]) + 7)
         finally:
             a.close()
+
+
+TUNNEL_X0, TUNNEL_X1 = 124, 147
+LIFT_X0, LIFT_X1 = 4, 19
+LIFT_TOP, LIFT_BOT, LIFT_WAIT = 72, 176, 60
+LEDGE_D_Y = 52
+
+
+class DuckAndLift(RoomBase):
+    """Ducking (down) and the timed elevator."""
+
+    def until(self, cond, limit=1000, **stick):
+        for _ in range(limit):
+            if cond(self.full()):
+                return self.full()
+            self.a.run(1, **stick)
+        self.fail("condition never met")
+
+    def full(self):
+        st = self.s()
+        for k in ("ducking", "ev_y", "ev_s", "ev_t", "on_ev", "anim_f"):
+            st[k] = self.a.peek(k)
+        return st
+
+    def to_floor_left(self):
+        """Onto step A, then off its left end down to the floor/lift area."""
+        self.onto_step()
+        self.until(lambda s: s["x"] <= 8 and s["grounded"] == 1, left=True)
+        self.a.run(10)
+
+    # ducking ------------------------------------------------------------
+    def test_duck_shuffles_at_half_speed(self):
+        self.a.run(5, down=True)
+        self.assertEqual(self.full()["ducking"], 1)
+        speeds = []
+        for _ in range(30):
+            self.a.run(1, down=True, left=True)
+            speeds.append(self.s()["vx"])
+        self.assertEqual(min(speeds), -0.5)       # shuffle, not walk
+        self.assertIn(self.full()["anim_f"] % 6, (4, 5))   # duck / crawl frames
+        self.a.run(10)
+        self.assertEqual(self.full()["ducking"], 0)        # stands when released
+        self.assertEqual(self.s()["y"], FLOOR_Y)
+
+    def test_standing_jake_cannot_enter_the_tunnel(self):
+        self.a.run(120, right=True)
+        st = self.s()
+        self.assertEqual(int(st["x"]) + 6, TUNNEL_X0 - 1)   # flush with its side
+        self.assertEqual(st["y"], FLOOR_Y)
+
+    def test_ducked_jake_crawls_through_and_stays_down_underneath(self):
+        self.until(lambda s: s["x"] >= TUNNEL_X0 + 4, down=True, right=True)
+        self.a.run(30)                            # let go of everything under the roof
+        st = self.full()
+        self.assertEqual(st["ducking"], 1)        # no room to stand
+        self.a.run(1, up=True)
+        self.a.run(10, up=True)
+        self.assertEqual(self.s()["y"], FLOOR_Y)  # can't jump while ducked
+        # keep shuffling right; he stands as soon as the roof is behind him
+        st = self.until(lambda s: s["ducking"] == 0, right=True)
+        self.assertGreaterEqual(int(st["x"]) + 1, TUNNEL_X1 + 1)
+        self.assertEqual(st["y"], FLOOR_Y)
+
+    def test_no_ducking_in_the_air(self):
+        self.a.run(6, up=True)
+        for _ in range(10):
+            self.a.run(1, down=True)
+            self.assertEqual(self.full()["ducking"], 0)
+        st = self.until(lambda s: s["grounded"] == 1, down=True)
+        self.a.run(2, down=True)
+        self.assertEqual(self.full()["ducking"], 1)   # ducks once he lands
+
+    # elevator ----------------------------------------------------------
+    def test_lift_runs_a_fixed_cycle(self):
+        ys = []
+        for _ in range(800):
+            self.a.run(1)
+            ys.append(self.a.peek("ev_y"))
+        self.assertEqual((min(ys), max(ys)), (LIFT_TOP, LIFT_BOT))
+        steps = {abs(b - a) for a, b in zip(ys, ys[1:])}
+        self.assertEqual(steps, {0, 1})           # 1 px per frame, or paused
+        travel = LIFT_BOT - LIFT_TOP
+        period = 2 * (travel + LIFT_WAIT)
+        self.assertEqual(ys[100:100 + period], ys[100 + period:100 + 2 * period])
+        tops = sum(1 for y in ys[:period] if y == LIFT_TOP)
+        self.assertEqual(tops, LIFT_WAIT + 1)     # pauses 60 frames at the top
+
+    def test_ride_the_lift_up_to_ledge_d(self):
+        self.to_floor_left()
+        st = self.until(lambda s: s["on_ev"] == 1)          # the lift picks him up
+        while True:                                         # ride: feet on the lift
+            st = self.full()
+            if st["on_ev"]:
+                self.assertEqual(int(st["y"]) + 20, st["ev_y"])
+            if st["ev_s"] == 2:                             # waiting at the top
+                break
+            self.a.run(1)
+        self.assertEqual(int(st["y"]), LEDGE_D_Y)
+        self.a.run(30, right=True)                          # step off onto ledge D
+        self.a.run(20)
+        st = self.full()
+        self.assertEqual((st["y"], st["grounded"], st["on_ev"]), (LEDGE_D_Y, 1, 0))
+        self.assertGreater(st["x"], LIFT_X1)
+
+    def test_jump_off_the_moving_lift(self):
+        self.to_floor_left()
+        self.until(lambda s: s["on_ev"] == 1 and s["ev_s"] == 1 and s["ev_y"] < 140)
+        self.a.run(1, up=True)
+        self.a.run(1, up=True)
+        st = self.full()
+        self.assertEqual(st["on_ev"], 0)
+        self.assertLess(st["vy"], -2)
+
+    def test_jump_up_through_the_lift_from_below(self):
+        # arrive under the lift while it's away at the top...
+        self.until(lambda s: s["ev_s"] == 1 and s["ev_y"] < 130)
+        self.to_floor_left()
+        self.assertEqual(self.full()["on_ev"], 0)
+        # ...and jump as it comes down to just above his head
+        self.until(lambda s: s["ev_s"] == 3 and 140 <= s["ev_y"] <= 146 and s["grounded"] == 1)
+        passed = False
+        for _ in range(60):
+            self.a.run(1, up=True)
+            st = self.full()
+            if int(st["y"]) + 20 < st["ev_y"]:
+                passed = True                     # feet went above the lift's top
+            if st["on_ev"]:
+                break
+        self.assertTrue(passed)
+        self.assertEqual(st["on_ev"], 1)          # and he landed on it from above
+
+    def test_lift_is_drawn_where_it_is(self):
+        self.a.run(80)                            # lift on its way up
+        ev = self.a.peek("ev_y")
+        im = self.a.screen().astype(int)[24:216, 32:352]
+        grey = (abs(im[..., 0] - im[..., 1]) < 12) & (abs(im[..., 1] - im[..., 2]) < 12) & (im[..., 0] > 150)
+        ys, xs = grey[:, 2 * LIFT_X0:2 * (LIFT_X1 + 1)].nonzero()
+        self.assertIn(ys.min(), (ev - 1, ev, ev + 1))   # drawn from the previous frame
+        self.assertEqual(ys.max() - ys.min(), 3)        # 4 lines tall
+        self.assertEqual(xs.max() - xs.min() + 1, 32)   # 16 px wide (2 screen px each)
 
 
 class JakeColors(unittest.TestCase):

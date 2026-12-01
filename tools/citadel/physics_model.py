@@ -1,7 +1,8 @@
-"""Exact Python copy of Jake's movement code in src/citadel.s.
+"""Exact Python copy of Jake's movement code and the elevator in
+src/citadel.s (ReadInput, Elevator, Physics).
 
 Same integer math, same 8-bit / 16-bit wrap-around, same order of steps,
-so a planner (tools/citadel/reach.py) can try thousands of jumps quickly.
+so a planner (tools/citadel/reach.py) can try thousands of moves quickly.
 tests/test_physics_model.py runs random input through this model and the
 real cartridge side by side and fails on any difference - if you change
 src/citadel.s, change this file to match.
@@ -22,6 +23,10 @@ G_FALL = 0x50
 MAX_FALL = 0x0400
 COYOTE_FR = 5
 JBUF_FR = 6
+DUCK_MAX = 0x0080
+NEG_DUCK_MAX = 0x10000 - DUCK_MAX
+DUCK_TOP = 8
+EV_W = 16
 
 UP, DOWN, LEFT, RIGHT = 1, 2, 4, 8      # stick bits as pushed (active high)
 
@@ -41,15 +46,18 @@ class S:
     prev_up: int = 0
     dir: int = 0         # 0xFF left, 0 none, 1 right
     facing: int = 0
-
-
-def standing(x, y):
-    return S(px=x, py=y, grounded=1, coyote=COYOTE_FR)
+    down_held: int = 0
+    ducking: int = 0
+    ev_y: int = 0
+    ev_t: int = 0
+    ev_s: int = 0        # 0 wait bottom, 1 rising, 2 wait top, 3 sinking
+    on_ev: int = 0
 
 
 class Room:
-    def __init__(self, rows, solid="#=x"):
+    def __init__(self, rows, elevator, solid="#=x"):
         self.flat = [1 if c in solid else 0 for r in rows for c in r]
+        self.ev = elevator               # dict(x, top, bottom, wait)
 
     def probe(self, y, col):
         row = (y & 0xFF) >> 3
@@ -58,9 +66,15 @@ class Room:
         i = row * 40 + col
         return self.flat[i] if i < len(self.flat) else 1
 
+    def start(self, x, y):
+        """State right after boot: Jake at (x, y), lift waiting at the bottom."""
+        ev = self.ev
+        return S(px=x, py=y, ev_y=ev["bottom"], ev_t=ev["wait"])
+
 
 def _side_hit(room, s, col):
-    for dy in (0, 6, 13, 19):
+    probes = (DUCK_TOP, 13, 19) if s.ducking else (0, 6, 13, 19)
+    for dy in probes:
         if room.probe((s.py + dy) & 0xFF, col):
             return True
     return False
@@ -70,8 +84,36 @@ def _row_hit(room, s, y):
     return room.probe(y, ((s.px + 1) & 0xFF) >> 2) or room.probe(y, ((s.px + 6) & 0xFF) >> 2)
 
 
+def _box_top(s):
+    return (s.py + DUCK_TOP) & 0xFF if s.ducking else s.py
+
+
+def elevator(room, s):
+    """Advance the lift one frame; returns its movement (-1, 0, +1)."""
+    ev = room.ev
+    if s.ev_s == 0:
+        s.ev_t = (s.ev_t - 1) & 0xFF
+        if s.ev_t == 0:
+            s.ev_s = 1
+        return 0
+    if s.ev_s == 1:
+        s.ev_y = (s.ev_y - 1) & 0xFF
+        if s.ev_y == ev["top"]:
+            s.ev_s, s.ev_t = 2, ev["wait"]
+        return -1
+    if s.ev_s == 2:
+        s.ev_t = (s.ev_t - 1) & 0xFF
+        if s.ev_t == 0:
+            s.ev_s = 3
+        return 0
+    s.ev_y = (s.ev_y + 1) & 0xFF
+    if s.ev_y == ev["bottom"]:
+        s.ev_s, s.ev_t = 0, ev["wait"]
+    return 1
+
+
 def step(room, s, stick):
-    """One frame: ReadInput + Physics, exactly as the 6502 code does."""
+    """One frame: ReadInput + Elevator + Physics, exactly as the 6502 does."""
     s = replace(s)
     # ---- ReadInput ----
     d = 0
@@ -80,10 +122,31 @@ def step(room, s, stick):
     if stick & RIGHT:
         d = 1
     s.dir = d
+    s.down_held = 1 if stick & DOWN else 0
     s.held = 1 if stick & UP else 0
     if s.held and not s.prev_up:
         s.jbuf = JBUF_FR
     s.prev_up = s.held
+
+    # ---- Elevator ----
+    ev_dy = elevator(room, s)
+    ev = room.ev
+
+    # ---- ride the elevator ----
+    if s.on_ev and ev_dy:
+        s.py = (s.py + ev_dy) & 0xFF
+        if ev_dy < 0 and _row_hit(room, s, _box_top(s)):
+            s.py = (s.py + 1) & 0xFF
+            s.on_ev = 0
+
+    # ---- duck ----
+    if s.ducking:
+        if not (s.down_held and s.grounded):
+            if not _row_hit(room, s, s.py) and not _row_hit(room, s, (s.py + 7) & 0xFF):
+                s.ducking = 0
+    else:
+        s.ducking = 1 if (s.down_held and s.grounded) else 0
+    maxv, negmax = (DUCK_MAX, NEG_DUCK_MAX) if s.ducking else (WALK_MAX, NEG_WALK_MAX)
 
     # ---- horizontal velocity ----
     acc, dec = (GROUND_ACCEL, GROUND_DECEL) if s.grounded else (AIR_ACCEL, AIR_DECEL)
@@ -93,15 +156,15 @@ def step(room, s, stick):
         if vx & 0x8000:
             vx = (vx + dec) & 0xFFFF
         vx = (vx + acc) & 0xFFFF
-        if not vx & 0x8000 and vx >= WALK_MAX:
-            vx = WALK_MAX
+        if not vx & 0x8000 and vx >= maxv:
+            vx = maxv
     elif s.dir == 0xFF:
         s.facing = 1
         if not vx & 0x8000 and vx != 0:
             vx = (vx - dec) & 0xFFFF
         vx = (vx - acc) & 0xFFFF
-        if vx & 0x8000 and vx < NEG_WALK_MAX:
-            vx = NEG_WALK_MAX
+        if vx & 0x8000 and vx < negmax:
+            vx = negmax
     else:
         if vx & 0x8000:
             vx = (vx + dec) & 0xFFFF
@@ -114,7 +177,7 @@ def step(room, s, stick):
     s.vx = vx
 
     # ---- jump ----
-    if s.jbuf and (s.grounded or s.coyote):
+    if s.jbuf and not s.ducking and (s.grounded or s.coyote):
         s.vy = JUMP_V
         s.grounded = s.coyote = s.jbuf = 0
     if s.jbuf:
@@ -147,19 +210,32 @@ def step(room, s, stick):
                 s.vx = 0
 
     # ---- move y ----
+    pfeet = (s.py + 20) & 0xFF
     y16 = ((s.py << 8) | s.py_f) + s.vy
     s.py, s.py_f = (y16 >> 8) & 0xFF, y16 & 0xFF
     if not s.vy & 0x8000:
-        t = (s.py + 20) & 0xFF
-        if _row_hit(room, s, t):
-            s.py = ((t & 0xF8) - 20) & 0xFF
+        feet = (s.py + 20) & 0xFF
+        on_lift = (((s.px + 6) & 0xFF) >= ev["x"] and ((s.px + 1) & 0xFF) < ev["x"] + EV_W
+                   and s.ev_y >= pfeet and feet >= s.ev_y)
+        if on_lift:
+            s.py = (s.ev_y - 20) & 0xFF
             s.py_f = 0
             s.vy = 0
             s.grounded = 1
+            s.on_ev = 1
         else:
-            s.grounded = 0
+            s.on_ev = 0
+            t = feet
+            if _row_hit(room, s, t):
+                s.py = ((t & 0xF8) - 20) & 0xFF
+                s.py_f = 0
+                s.vy = 0
+                s.grounded = 1
+            else:
+                s.grounded = 0
     else:
         s.grounded = 0
+        s.on_ev = 0
         t = s.py
         if _row_hit(room, s, t):
             s.py = ((t & 0xF8) + 8) & 0xFF

@@ -5,26 +5,33 @@ Josh's rule (design.md): nothing needed in normal play may be out of reach.
 How it works: starting from Jake's spawn surface, it plays out a wide set of
 real moves from every standing spot - walking off edges, short/medium/full
 jumps, from a standstill or a running start, steering left/right/not at all
-and letting go of the stick mid-air - using tools/citadel/physics_model.py,
-which tests/test_physics_model.py proves matches the cartridge byte for
-byte. Wherever Jake actually lands becomes reachable, and the search repeats
-from there. Obstacles in the way of a jump (like a slab overhead) are
-handled because the real collision code runs.
+and letting go of the stick mid-air, ducking and shuffling - using
+tools/citadel/physics_model.py, which tests/test_physics_model.py proves
+matches the cartridge byte for byte. Wherever Jake actually ends up standing
+becomes reachable, and the search repeats from there. Obstacles in the way
+are handled because the real collision code runs.
 
-Cells marked 'x' in a room (ceiling/decoration only) are not required to be
-reachable.
+Timed elevators: near a lift, moves are tried after waiting different
+lengths of time (so the lift is at different points of its cycle), and once
+Jake can get onto a lift, every point of its cycle is explored from it (he
+can ride it as long as he likes).
+
+Cells marked 'x' in a room (ceiling/decoration only) are not required.
 
 Usage: python3 tools/citadel/reach.py      (report for the test room)
 """
 import os
 import sys
+from dataclasses import replace
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import physics_model as pm  # noqa: E402
-from rooms import TEST_ROOM, TEST_SPAWN, SOLID_CELLS, CEILING_ONLY  # noqa: E402
+from rooms import TEST_ROOM, TEST_SPAWN, TEST_ELEVATORS, SOLID_CELLS, CEILING_ONLY  # noqa: E402
 
 HEIGHT_PX = 20       # Jake's height
 MAX_FRAMES = 150     # longest move tried
+NEAR_LIFT = 48       # px: spots this close to a lift also try waiting for it
+LIFT = "lift"        # node name for "standing on the elevator"
 
 
 def surfaces(room):
@@ -50,7 +57,12 @@ def surfaces(room):
     return out
 
 
-def surface_at(surf, s):
+def where(surf, s):
+    """Which surface Jake is standing on (index, LIFT, or None)."""
+    if not s.grounded:
+        return None
+    if s.on_ev:
+        return LIFT
     feet = s.py + HEIGHT_PX
     for i, t in enumerate(surf):
         if t["y"] == feet and t["x0"] <= s.px + 6 and t["x1"] >= s.px + 1:
@@ -58,9 +70,8 @@ def surface_at(surf, s):
     return None
 
 
-def moves():
-    """Input scripts: list of (frames, stick) segments."""
-    L, R, U = pm.LEFT, pm.RIGHT, pm.UP
+def full_moves():
+    L, R, U, D = pm.LEFT, pm.RIGHT, pm.UP, pm.DOWN
     out = []
     for d in (L, R, 0):
         for hold in (1, 6, 12, 40):                          # jump strength
@@ -69,70 +80,124 @@ def moves():
                     out.append([(min(hold, steer_frames), U | d),
                                 (max(0, steer_frames - hold), d),
                                 (MAX_FRAMES, after)])
-        out.append([(MAX_FRAMES, d)])                          # walk off an edge
+        out.append([(MAX_FRAMES, d)])                          # walk (off an edge)
+        out.append([(MAX_FRAMES, D | d)])                      # duck and shuffle
+        out.append([(60, D | d), (MAX_FRAMES, d)])             # duck through, then walk
     return out
 
 
-def play(room, start, script):
-    """Run a script from a standing state; return the landing state or None."""
-    s, left_ground = start, False
+def quick_moves():
+    """Smaller set for timed tries (waiting for / riding a lift)."""
+    L, R, U, D = pm.LEFT, pm.RIGHT, pm.UP, pm.DOWN
+    out = []
+    for d in (L, R, 0):
+        out.append([(MAX_FRAMES, d)])
+        for hold in (6, 40):
+            out.append([(hold, U | d), (MAX_FRAMES, d)])
+    return out
+
+
+def play(room, surf, start, script):
+    """Run a script; return the set of places Jake stood on along the way."""
+    s, seen = start, set()
     for frames, stick in script:
+        last = None
         for _ in range(frames):
             s = pm.step(room, s, stick)
-            if not s.grounded:
-                left_ground = True
-            elif left_ground:
-                return s
-    return None
+            w = where(surf, s)
+            if w is not None:
+                seen.add(w)
+                # Jake stopped changing (settled, or pushing against a wall):
+                # nothing new can happen in this segment. Lift rides and
+                # waiting for the lift are explored separately (LIFT node,
+                # timed tries near it).
+                me = (s.px, s.px_f, s.py, s.py_f, s.vx, s.vy, s.ducking, s.on_ev)
+                if me == last and not s.on_ev:
+                    break
+                last = me
+    return seen
 
 
-def starts(t):
-    """Standing spots on surface t: every 2 px, standing still or running."""
+def lift_phases(room):
+    """Every elevator state over one full cycle, starting from boot."""
+    s = room.start(0, 0)
     out = []
-    for x in range(t["x0"] - 5, t["x1"] + 1, 2):
-        st = pm.standing(x & 0xFF, t["y"] - HEIGHT_PX)
-        out.append(st)
-        for v, need in ((pm.WALK_MAX, -8), (pm.NEG_WALK_MAX, 8)):   # room to have run up
-            if t["x0"] - 5 <= x + need <= t["x1"]:
-                r = pm.standing(x & 0xFF, t["y"] - HEIGHT_PX)
-                r.vx = v
-                out.append(r)
-    return out
+    while True:
+        out.append((s.ev_y, s.ev_t, s.ev_s))
+        s = replace(s)
+        pm.elevator(room, s)
+        if (s.ev_y, s.ev_t, s.ev_s) == out[0]:
+            return out
 
 
-def analyze(rows, spawn):
-    room = pm.Room(rows)
+def analyze(rows, spawn, elevators):
+    assert len(elevators) == 1, "one lift per room for now"
+    ev = elevators[0]
+    room = pm.Room(rows, ev)
     surf = surfaces(rows)
-    first = surface_at(surf, pm.standing(*spawn))
-    assert first is not None, "spawn is not on a surface"
+    phases = lift_phases(room)
+    first = where(surf, pm.step(room, room.start(*spawn), 0))
+    assert first not in (None, LIFT), "spawn is not on a surface"
     seen, todo = {first}, [first]
-    scripts = moves()
+    fm, qm = full_moves(), quick_moves()
+
+    def at_phase(st, ph):
+        st = replace(st)
+        st.ev_y, st.ev_t, st.ev_s = ph
+        return st
+
     while todo:
-        i = todo.pop()
-        for st in starts(surf[i]):
-            if surface_at(surf, pm.step(room, st, 0)) != i:
-                continue                              # not a real standing spot
-            for sc in scripts:
-                land = play(room, st, sc)
-                if land is None:
-                    continue
-                j = surface_at(surf, land)
-                if j is not None and j not in seen:
-                    seen.add(j)
-                    todo.append(j)
+        node = todo.pop()
+        found = set()
+        if node == LIFT:
+            # standing on the lift anywhere along it, at every point of its cycle
+            for ph in phases[::4]:
+                for x in range(ev["x"] - 5, ev["x"] + pm.EV_W, 3):
+                    st = at_phase(pm.S(px=x & 0xFF, py=(ph[0] - HEIGHT_PX) & 0xFF, grounded=1,
+                                       coyote=pm.COYOTE_FR, on_ev=1), ph)
+                    for sc in qm:
+                        found |= play(room, surf, st, sc)
+        else:
+            t = surf[node]
+            for x in range(t["x0"] - 5, t["x1"] + 1, 2):
+                base = pm.S(px=x & 0xFF, py=t["y"] - HEIGHT_PX, grounded=1, coyote=pm.COYOTE_FR)
+                st0 = at_phase(base, phases[0])
+                if where(surf, pm.step(room, st0, 0)) != node:
+                    continue                          # not a real standing spot
+                starts = [st0]
+                for v, need in ((pm.WALK_MAX, -8), (pm.NEG_WALK_MAX, 8)):   # room to run up
+                    if t["x0"] - 5 <= x + need <= t["x1"]:
+                        r = replace(st0)
+                        r.vx = v
+                        starts.append(r)
+                for st in starts:
+                    for sc in fm:
+                        found |= play(room, surf, st, sc)
+                near = (x + 6 >= ev["x"] - NEAR_LIFT and x + 1 <= ev["x"] + pm.EV_W + NEAR_LIFT)
+                if near:                              # wait for the lift: other phases
+                    for ph in phases[8::8]:
+                        for sc in qm:
+                            found |= play(room, surf, at_phase(base, ph), sc)
+        for n in found:
+            if n not in seen:
+                seen.add(n)
+                todo.append(n)
     for i, t in enumerate(surf):
         t["reachable"] = i in seen
-    return surf
+    return surf, LIFT in seen
 
 
-def unreachable(rows, spawn):
-    return [t for t in analyze(rows, spawn) if not t["reachable"] and not t["ceiling_only"]]
+def unreachable(rows, spawn, elevators):
+    surf, _ = analyze(rows, spawn, elevators)
+    return [t for t in surf if not t["reachable"] and not t["ceiling_only"]]
 
 
 if __name__ == "__main__":
-    for t in analyze(TEST_ROOM, TEST_SPAWN):
+    surf, lift = analyze(TEST_ROOM, TEST_SPAWN, TEST_ELEVATORS)
+    for t in surf:
         tag = "ok" if t["reachable"] else ("not reachable (ceiling only, allowed)" if t["ceiling_only"] else "UNREACHABLE")
         print(f"top y={t['y']:3d}  x {t['x0']:3d}..{t['x1']:3d}  {tag}")
-    bad = unreachable(TEST_ROOM, TEST_SPAWN)
+    print("elevator:", "reachable" if lift else "UNREACHABLE")
+    bad = [t for t in surf if not t["reachable"] and not t["ceiling_only"]]
     print("all needed surfaces reachable" if not bad else f"{len(bad)} unreachable surface(s)")
     sys.exit(1 if bad else 0)

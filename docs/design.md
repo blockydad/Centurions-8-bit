@@ -303,15 +303,19 @@ plus a mission-specific twist.
 ### Terror Citadel — all three on foot (platformer)
 - Fire = each hero's hand weapon (signed-off physics; jump on stick up).
 - **Down = duck/squat** (Decided, Josh): collision box shrinks from 20 to
-  ~12 px tall, so challenges can use low passages and head-height shots.
-  Open: whether a ducking hero can shuffle forward slowly (allows "crawl
-  through the gap" challenges) or stays put (pure dodge) — test build to
-  decide; Claude leans to a slow shuffle.
+  12 px tall, so challenges can use low passages and head-height shots.
+  Built in test room v6 (for Josh to judge): ducking only on the ground;
+  slow shuffle at 0.5 px/frame (vs 1.25 walking); can't jump while ducked;
+  under a low roof he stays down after letting go and stands as soon as
+  there's room. Open: shuffle vs. stay put — Josh to judge in v6.
 - **Space bar = switch heroes** (Decided, Josh).
 - **Elevators run on fixed timed cycles** (Decided, Josh): challenges come
   from learning their patterns and hopping on/off at the right moment.
-  Engine needs: riding moving platforms; the reachability check must
-  simulate elevator timing to prove every timed route is doable.
+  Built in test room v6: a 16 px lift (hardware player 3) on a fixed cycle
+  — wait 60 frames, move 1 px/frame, wait 60, return; Jake rides it, steps
+  or jumps off, and can jump up through it from below (one-way). The
+  reachability check tries waiting for it and riding it through its whole
+  cycle. One lift per room for now.
 - **Role switching — direction (Proposed; Josh asked Claude to adapt the
   genre):** not turn-based (it would replace the signed-off platforming and
   cost menus/text memory). Instead the *Lost Vikings* model: three heroes
@@ -338,4 +342,7 @@ plus a mission-specific twist.
    v4: temporary suit-color picker ($2A, $2C, $2E, $1A, $1C, $1E). **Josh
    kept $2A** (Decided). v5 (`dist/citadel_room_test_v5.car`, 27 tests):
    picker removed, fire does nothing again.
-4. Then the missions, one at a time.
+4. Ducking + one timed elevator in the test room. v6
+   (`dist/citadel_room_test_v6.car`, 38 tests): low tunnel (duck through),
+   ledge D (lift only). Awaiting Josh's feel check.
+5. Then the missions, one at a time.

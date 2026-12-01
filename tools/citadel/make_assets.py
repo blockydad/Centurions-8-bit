@@ -15,7 +15,7 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from rooms import TEST_ROOM, TEST_SPAWN  # noqa: E402
+from rooms import TEST_ROOM, TEST_SPAWN, TEST_ELEVATORS  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(ROOT, "build", "gen")
@@ -49,7 +49,8 @@ SOLID = {0: 0, 1: 1, 2: 1, 3: 1}
 # Jake: P0 orange suit ($2A, chosen by Josh in Altirra over $2C-$2E and
 # $1A-$1E), P1 dark grey (suit panels, hair, gloves, soles), P2 skin.
 COLORS = {"PF0": 0x64, "PF1": 0x6A, "PF2": 0x62, "BAK": 0x00,
-          "P0": 0x2A, "P1": 0x04, "P2": 0x3C}
+          "P0": 0x2A, "P1": 0x04, "P2": 0x3C,
+          "P3": 0x0C}                     # elevator: light metal grey
 
 # --------------------------------------------------------------------------
 # Jake: 8 px wide, 20 px tall, three hardware players overlaid:
@@ -125,8 +126,33 @@ FRAMES = {
              "........",
              "........",
              "........"],
+    # ducking: 12 px tall, in the bottom 12 rows (collision box py+8..py+19)
+    "duck": ["........"] * 8 + ["...ggg..",
+                                "..gssgs.",
+                                "...sss..",
+                                ".oooooo.",
+                                "o.oggo.o",
+                                "g.oooo.g",
+                                "..oggo..",
+                                "oooooooo",
+                                "oo....oo",
+                                "go....og",
+                                "oo....oo",
+                                "gg....gg"],
+    "crawl": ["........"] * 8 + ["...ggg..",
+                                 "..gssgs.",
+                                 "...sss..",
+                                 ".oooooo.",
+                                 "o.oggo.o",
+                                 "g.oooo.g",
+                                 "..oggo..",
+                                 ".oooooo.",
+                                 ".oo..oo.",
+                                 ".go..og.",
+                                 ".oo..oo.",
+                                 ".gg..gg."],
 }
-ORDER = ["idle", "walk1", "walk2", "jump"]
+ORDER = ["idle", "walk1", "walk2", "jump", "duck", "crawl"]
 for k in ORDER:
     assert len(FRAMES[k]) == 20 and all(len(r) == 8 for r in FRAMES[k]), k
 
@@ -147,6 +173,12 @@ for name, v in COLORS.items():
     lines.append(f"COL_{name} = ${v:02X}")
 lines.append(f"SPAWN_X = {TEST_SPAWN[0]}")
 lines.append(f"SPAWN_Y = {TEST_SPAWN[1]}")
+assert len(TEST_ELEVATORS) == 1, "the engine handles one lift for now"
+_ev = TEST_ELEVATORS[0]
+lines.append(f"EV_X = {_ev['x']}          ; lift left edge (16 px wide)")
+lines.append(f"EV_TOP = {_ev['top']}      ; lift top surface y at its highest")
+lines.append(f"EV_BOT = {_ev['bottom']}   ; ... and at its lowest")
+lines.append(f"EV_WAIT = {_ev['wait']}    ; frames it pauses at each end")
 lines.append("")
 lines.append("; room map, 40 x 24 character codes")
 lines.append("room_map:")
@@ -157,7 +189,8 @@ lines.append("; solidity by character code (0..127)")
 lines.append("solid_tab:")
 lines.append("  .byte " + ",".join(str(SOLID.get(i, 0)) for i in range(128)))
 lines.append("")
-lines.append("; Jake frames: 8 frames (idle, walk1, walk2, jump; right then left),")
+lines.append(f"NFRAMES = {len(ORDER)}   ; frames per facing")
+lines.append("; Jake frames: " + ", ".join(ORDER) + "; right-facing then left-facing,")
 lines.append("; each 60 bytes = P0 (20 rows), P1 (20 rows), P2 (20 rows)")
 lines.append("jake_frames:")
 for mirror in (False, True):
@@ -188,7 +221,7 @@ for ry, r in enumerate(ROOM):
                 img.putpixel((cx * 4 + x, ry * 8 + y), RGB[v])
 img.resize((640, 384), Image.NEAREST).save(os.path.join(ROOT, "previews", "citadel_room.png"))
 SP = {"o": (232, 128, 40), "g": (72, 72, 72), "s": (240, 180, 140), ".": (0, 0, 0)}
-sheet = Image.new("RGB", (4 * 12 - 4, 20), (40, 40, 60))
+sheet = Image.new("RGB", (len(ORDER) * 12 - 4, 20), (40, 40, 60))
 for i, k in enumerate(ORDER):
     for y, r in enumerate(FRAMES[k]):
         for x, c in enumerate(r):

@@ -1,22 +1,30 @@
-; Terror Citadel test room: Jake walks, jumps and handles ledges.
-; Standard 16 KB cartridge ($8000-$BFFF) for now; banking comes later.
+; Terror Citadel test room: Jake walks, jumps, ducks, handles ledges, and
+; rides a timed elevator. Standard 16 KB cartridge ($8000-$BFFF) for now;
+; banking comes later.
 ;
 ; One coordinate system for everything (CLAUDE.md):
 ;   px  0..159  ANTIC mode-4 pixels (1 color clock each); HPOS = 48 + px
 ;   py  0..191  scanlines from the top of the playfield;
 ;               player memory row = VOFF + py
 ;   room cell (col, row) = (x / 4, y / 8)
-; Jake's sprite is 8 x 20 at (px, py); his collision box is the 6 x 20
-; area x = px+1 .. px+6, y = py .. py+19.
+; Jake's sprite is 8 x 20 at (px, py). His collision box is x = px+1..px+6,
+; y = py..py+19 standing, py+8..py+19 ducking.
+; The elevator is player 3 (double width, 16 px): its top surface is the
+; line ev_y, x = EV_X .. EV_X+15. It is a one-way platform.
+;
+; tools/citadel/physics_model.py mirrors ReadInput, Elevator and Physics
+; exactly; tests/test_physics_model.py checks them byte for byte.
 
 .include "hw.inc"
 
 SCREEN  = $2000             ; 40 x 24 room characters (960 bytes)
 PMG     = $3000             ; player/missile area (2 KB aligned)
 P0MEM   = PMG + $400        ; single-line players: P0 $3400, P1 $3500, P2 $3600
+P3MEM   = PMG + $700        ; elevator
 VOFF    = 32                ; player memory row of the first playfield line
 
 ; ---- movement tuning (8.8 fixed point, pixels per frame at 60 fps) -------
+; Signed off by Josh after test room v2: change only on request.
 WALK_MAX     = $0140        ; 1.25 px/frame top walking speed
 NEG_WALK_MAX = $10000 - WALK_MAX
 GROUND_ACCEL = $28          ; reach top speed in 8 frames
@@ -30,9 +38,16 @@ G_FALL       = $50          ; gravity while falling: heavier than rising (no flo
 MAX_FALL     = $0400        ; terminal fall speed 4 px/frame (< 8 px tile)
 COYOTE_FR    = 5            ; frames after leaving a ledge when a jump still works
 JBUF_FR      = 6            ; frames a jump press is remembered before landing
-; SPAWN_X / SPAWN_Y come from tools/citadel/rooms.py via citadel_assets.inc
+; ---- ducking (new, for Josh to judge) ----
+DUCK_MAX     = $0080        ; 0.5 px/frame shuffle while ducked
+NEG_DUCK_MAX = $10000 - DUCK_MAX
+DUCK_TOP     = 8            ; ducked box starts 8 px below the sprite top
+EV_W         = 16           ; elevator width
+; SPAWN_X/Y, EV_X, EV_TOP, EV_BOT, EV_WAIT come from tools/citadel/rooms.py
+; via citadel_assets.inc
 
 .segment "ZEROPAGE"
+; --- Jake + elevator state (this block's order is read by the model test) ---
 px_f:       .res 1          ; x fraction
 px:         .res 1          ; x pixel
 py_f:       .res 1
@@ -48,13 +63,27 @@ held:       .res 1          ; stick held up this frame (jump)
 prev_up:    .res 1
 dir:        .res 1          ; stick: $FF left, 0 none, 1 right
 facing:     .res 1          ; 0 right, 1 left
+down_held:  .res 1          ; stick held down this frame
+ducking:    .res 1
+ev_y:       .res 1          ; elevator top surface line
+ev_t:       .res 1          ; elevator pause timer
+ev_s:       .res 1          ; 0 wait at bottom, 1 rising, 2 wait at top, 3 falling
+on_ev:      .res 1          ; Jake is standing on the elevator
+; --- everything else ---
+ev_dy:      .res 1          ; elevator movement this frame ($FF up, 0, 1 down)
 anim_t:     .res 1
-anim_f:     .res 1          ; sprite frame 0..7
+anim_f:     .res 1          ; sprite frame 0..11
 frames:     .res 2          ; physics steps run
 vbi_done:   .res 1
 old_py:     .res 1
+old_ev_y:   .res 1
 acc:        .res 1
 dec_:       .res 1
+maxv_l:     .res 1          ; speed limit this frame (walking or ducked)
+maxv_h:     .res 1
+negmax_l:   .res 1
+negmax_h:   .res 1
+pfeet:      .res 1          ; feet line before this frame's vertical move
 col:        .res 1
 tmp:        .res 1
 ptr:        .res 2
@@ -64,6 +93,7 @@ vdst:       .res 2
 
 .exportzp px_f, px, py_f, py, vx_l, vx_h, vy_l, vy_h, grounded, coyote, jbuf
 .exportzp facing, anim_f, frames, held, prev_up, dir
+.exportzp down_held, ducking, ev_y, ev_t, ev_s, on_ev
 
 .segment "CHARSET"
 charset:
@@ -95,10 +125,10 @@ rowhi:  .repeat 32, I
         .byte >(SCREEN + 23 * 40)
         .endif
         .endrepeat
-fr_lo:  .repeat 8, I
+fr_lo:  .repeat NFRAMES * 2, I
         .byte <(jake_frames + I * 60)
         .endrepeat
-fr_hi:  .repeat 8, I
+fr_hi:  .repeat NFRAMES * 2, I
         .byte >(jake_frames + I * 60)
         .endrepeat
 poff:   .byte 0, 20, 40
@@ -170,6 +200,8 @@ start:
         sta PCOLR1
         lda #COL_P2
         sta PCOLR2
+        lda #COL_P3
+        sta PCOLR3
 
         lda #>PMG
         sta PMBASE
@@ -177,8 +209,9 @@ start:
         sta SIZEP0
         sta SIZEP1
         sta SIZEP2
-        sta SIZEP3
         sta SIZEM
+        lda #1                          ; elevator: double width (16 px)
+        sta SIZEP3
         lda #1                          ; players in front of the playfield
         sta GPRIOR
         lda #3                          ; players + missiles on
@@ -189,6 +222,11 @@ start:
         lda #SPAWN_Y
         sta py
         sta old_py
+        lda #EV_BOT                     ; elevator waits at the bottom
+        sta ev_y
+        sta old_ev_y
+        lda #EV_WAIT
+        sta ev_t
 
         lda #7                          ; deferred vertical blank -> Vbi
         ldx #>Vbi
@@ -198,13 +236,14 @@ start:
         sta SDMCTL
 
 ; ---------------------------------------------------------------------------
-; Main loop: exactly one physics step per displayed frame.
+; Main loop: exactly one step per displayed frame.
 Main:
         lda #0
         sta vbi_done
 @wait:  lda vbi_done
         beq @wait
         jsr ReadInput
+        jsr Elevator
         jsr Physics
         jsr Animate
         inc frames
@@ -224,6 +263,11 @@ ReadInput:
         bne @nr
         ldx #1                          ; right
 @nr:    stx dir
+        lda STICK0                      ; bit 1 clear = down (duck)
+        lsr
+        and #$01
+        eor #$01
+        sta down_held
         ; Jump = stick up (straight up, up-left or up-right). The fire
         ; button stays free for shooting (Terror Citadel, design.md).
         lda STICK0                      ; bit 0 clear = up
@@ -240,7 +284,116 @@ ReadInput:
         rts
 
 ; ---------------------------------------------------------------------------
+; Elevator: fixed cycle - wait at the bottom, rise 1 px/frame, wait at the
+; top, sink 1 px/frame. ev_dy = how it moved this frame.
+Elevator:
+        lda #0
+        sta ev_dy
+        lda ev_s
+        beq @wb
+        cmp #1
+        beq @up
+        cmp #2
+        beq @wt
+        inc ev_y                        ; 3: sinking
+        lda #1
+        sta ev_dy
+        lda ev_y
+        cmp #EV_BOT
+        bne @x
+        lda #0
+        sta ev_s
+        lda #EV_WAIT
+        sta ev_t
+        rts
+@up:    dec ev_y                        ; 1: rising
+        lda #$FF
+        sta ev_dy
+        lda ev_y
+        cmp #EV_TOP
+        bne @x
+        lda #2
+        sta ev_s
+        lda #EV_WAIT
+        sta ev_t
+        rts
+@wb:    dec ev_t                        ; 0: waiting at the bottom
+        bne @x
+        lda #1
+        sta ev_s
+        rts
+@wt:    dec ev_t                        ; 2: waiting at the top
+        bne @x
+        lda #3
+        sta ev_s
+@x:     rts
+
+; ---------------------------------------------------------------------------
 Physics:
+        ; ---- ride the elevator: move with it ----
+        lda on_ev
+        beq @nocarry
+        lda ev_dy
+        beq @nocarry
+        clc
+        adc py
+        sta py
+        lda ev_dy
+        bpl @nocarry
+        jsr BoxTop                      ; carried up: is the head blocked?
+        sta tmp
+        jsr RowHit
+        beq @nocarry
+        inc py                          ; blocked: stay put, the lift passes
+        lda #0
+        sta on_ev
+@nocarry:
+
+        ; ---- duck: down on the ground; stand up only where there's room ----
+        lda ducking
+        beq @nduck
+        lda down_held
+        and grounded
+        bne @dd                         ; still holding down on the ground
+        lda py                          ; room to stand? (8 lines above the box)
+        sta tmp
+        jsr RowHit
+        bne @dd
+        lda py
+        clc
+        adc #7
+        sta tmp
+        jsr RowHit
+        bne @dd
+        lda #0
+        sta ducking
+        beq @dd
+@nduck: lda down_held
+        and grounded
+        sta ducking
+@dd:
+        lda ducking                     ; speed limit: walking or shuffling
+        beq @fullspd
+        lda #<DUCK_MAX
+        sta maxv_l
+        lda #>DUCK_MAX
+        sta maxv_h
+        lda #<NEG_DUCK_MAX
+        sta negmax_l
+        lda #>NEG_DUCK_MAX
+        sta negmax_h
+        jmp @spd
+@fullspd:
+        lda #<WALK_MAX
+        sta maxv_l
+        lda #>WALK_MAX
+        sta maxv_h
+        lda #<NEG_WALK_MAX
+        sta negmax_l
+        lda #>NEG_WALK_MAX
+        sta negmax_h
+@spd:
+
         ; ---- horizontal velocity ----
         lda grounded
         beq @air
@@ -276,14 +429,14 @@ Physics:
         adc #0
         sta vx_h
         bmi @hd1
-        lda vx_l                        ; clamp to +WALK_MAX
-        cmp #<WALK_MAX
+        lda vx_l                        ; clamp to +max
+        cmp maxv_l
         lda vx_h
-        sbc #>WALK_MAX
+        sbc maxv_h
         bcc @hd1
-        lda #<WALK_MAX
+        lda maxv_l
         sta vx_l
-        lda #>WALK_MAX
+        lda maxv_h
         sta vx_h
 @hd1:   jmp @hdone
 
@@ -308,14 +461,14 @@ Physics:
         sbc #0
         sta vx_h
         bpl @hdone
-        lda vx_l                        ; clamp to -WALK_MAX
-        cmp #<NEG_WALK_MAX
+        lda vx_l                        ; clamp to -max
+        cmp negmax_l
         lda vx_h
-        sbc #>NEG_WALK_MAX
+        sbc negmax_h
         bcs @hdone
-        lda #<NEG_WALK_MAX
+        lda negmax_l
         sta vx_l
-        lda #>NEG_WALK_MAX
+        lda negmax_h
         sta vx_h
         jmp @hdone
 
@@ -348,9 +501,11 @@ Physics:
         sta vx_h
 @hdone:
 
-        ; ---- jump (buffered press + coyote time) ----
+        ; ---- jump (buffered press + coyote time); not while ducked ----
         lda jbuf
         beq @nj
+        lda ducking
+        bne @nj
         lda grounded
         ora coyote
         beq @nj
@@ -449,6 +604,10 @@ Physics:
 @xd:
 
         ; ---- move vertically, then land or bump the head ----
+        lda py                          ; feet line before moving
+        clc
+        adc #20
+        sta pfeet
         clc
         lda py_f
         adc vy_l
@@ -458,6 +617,42 @@ Physics:
         sta py
         lda vy_h
         bmi @up
+
+        ; falling or standing: the elevator first (one-way platform):
+        ; land if the box overlaps it sideways and the feet reached its top
+        ; line this frame without having been below it before.
+        lda px
+        clc
+        adc #6
+        cmp #EV_X
+        bcc @noev                       ; box right edge left of the lift
+        lda px
+        clc
+        adc #1
+        cmp #EV_X + EV_W
+        bcs @noev                       ; box left edge right of the lift
+        lda ev_y
+        cmp pfeet
+        bcc @noev                       ; feet were already below its top
+        lda py
+        clc
+        adc #20
+        cmp ev_y
+        bcc @noev                       ; feet haven't reached it yet
+        lda ev_y                        ; stand on the lift
+        sec
+        sbc #20
+        sta py
+        lda #0
+        sta py_f
+        sta vy_l
+        sta vy_h
+        lda #1
+        sta grounded
+        sta on_ev
+        bne @yd
+@noev:  lda #0
+        sta on_ev
         lda py                          ; feet: the line just below the box
         clc
         adc #20
@@ -481,6 +676,7 @@ Physics:
         beq @yd
 @up:    lda #0
         sta grounded
+        sta on_ev
         lda py                          ; head: top line of the box
         sta tmp
         jsr RowHit
@@ -507,10 +703,24 @@ Physics:
         dec coyote
 @cd:    rts
 
+; BoxTop: A = top line of the collision box (lower when ducked)
+BoxTop:
+        lda ducking
+        beq @s
+        lda py
+        clc
+        adc #DUCK_TOP
+        rts
+@s:     lda py
+        rts
+
 ; SideHit: is any cell in column 'col' solid along the box's height?
-; Probes y = py, py+6, py+13, py+19 (never more than 7 px apart, so an
-; 8 px tall tile can't slip between probes).  Out: A != 0 if solid.
+; Standing probes y = py, py+6, py+13, py+19; ducked probes py+8, py+13,
+; py+19 (never more than 7 px apart, so an 8 px tile can't slip between).
+; Out: A != 0 if solid.
 SideHit:
+        lda ducking
+        bne @low
         lda py
         jsr Probe
         bne @y
@@ -519,7 +729,13 @@ SideHit:
         adc #6
         jsr Probe
         bne @y
-        lda py
+        jmp @mid
+@low:   lda py
+        clc
+        adc #DUCK_TOP
+        jsr Probe
+        bne @y
+@mid:   lda py
         clc
         adc #13
         jsr Probe
@@ -569,8 +785,26 @@ Probe:
         rts
 
 ; ---------------------------------------------------------------------------
+; Frames per facing: 0 idle, 1 walk1, 2 walk2, 3 jump, 4 duck, 5 crawl
 Animate:
-        lda grounded
+        lda ducking
+        beq @stand
+        lda vx_h
+        ora vx_l
+        beq @dstill
+        inc anim_t                      ; shuffling: duck / crawl, 8 frames each
+        lda anim_t
+        lsr
+        lsr
+        lsr
+        and #1
+        clc
+        adc #4
+        bne @set
+@dstill:
+        lda #4
+        bne @set
+@stand: lda grounded
         bne @g
         lda #3                          ; in the air: jump pose
         bne @set
@@ -590,13 +824,14 @@ Animate:
 @set:   ldx facing
         beq @r
         clc
-        adc #4
+        adc #NFRAMES
 @r:     sta anim_f
         rts
 
 ; ---------------------------------------------------------------------------
-; Deferred vertical blank: draw Jake from the last completed physics step.
-; Runs before the beam reaches the playfield, so the sprite never tears.
+; Deferred vertical blank: draw Jake and the elevator from the last
+; completed step. Runs before the beam reaches the playfield, so nothing
+; tears.
 Vbi:
         lda px
         clc
@@ -640,6 +875,30 @@ Vbi:
         bne @pl
         lda py
         sta old_py
+
+        lda #48 + EV_X                  ; elevator: 4 lines tall, top at ev_y
+        sta HPOSP3
+        lda old_ev_y
+        clc
+        adc #VOFF
+        tax
+        lda #0
+        sta P3MEM,x
+        sta P3MEM+1,x
+        sta P3MEM+2,x
+        sta P3MEM+3,x
+        lda ev_y
+        sta old_ev_y
+        clc
+        adc #VOFF
+        tax
+        lda #$FF
+        sta P3MEM,x
+        sta P3MEM+1,x
+        sta P3MEM+2,x
+        lda #$7E
+        sta P3MEM+3,x
+
         lda #1
         sta vbi_done
         jmp XITVBV
