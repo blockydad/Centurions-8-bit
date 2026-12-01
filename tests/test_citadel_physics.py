@@ -51,15 +51,15 @@ class Citadel(unittest.TestCase):
         while self.s()["x"] > 58:
             self.a.run(1, left=True)
         for i in range(30):                  # steer left only until landing
-            self.a.run(1, fire=True, left=self.s()["grounded"] == 0 or i == 0)
+            self.a.run(1, up=True, left=self.s()["grounded"] == 0 or i == 0)
         self.a.run(20)
         self.assertEqual(self.s()["y"], STEP_Y)
 
     def jump_track(self, hold, frames=70, **dirs):
-        """Press fire, hold it 'hold' frames, record y per frame."""
+        """Push the stick up (jump), hold it 'hold' frames, record y per frame."""
         ys = []
         for i in range(frames):
-            self.a.run(1, fire=i < hold, **dirs)
+            self.a.run(1, up=i < hold, **dirs)
             ys.append(self.s()["y"])
         return ys
 
@@ -129,6 +129,29 @@ class Citadel(unittest.TestCase):
         ys = self.jump_track(hold=1, frames=40)
         self.assertLess(FLOOR_Y - min(ys), 12)
 
+    def test_fire_button_does_not_jump(self):
+        # fire is reserved for shooting; only stick-up jumps
+        for _ in range(40):
+            self.a.run(1, fire=True)
+            self.assertEqual(self.s()["y"], FLOOR_Y)
+
+    def test_up_left_and_up_right_jump_in_that_direction(self):
+        x0 = self.s()["x"]
+        ys = []
+        for _ in range(20):
+            self.a.run(1, up=True, right=True)
+            ys.append(self.s()["y"])
+        self.assertLess(min(ys), FLOOR_Y - 20)
+        self.assertGreater(self.s()["x"], x0 + 10)
+        self.a.run(60)
+        x1 = self.s()["x"]
+        ys = []
+        for _ in range(20):
+            self.a.run(1, up=True, left=True)
+            ys.append(self.s()["y"])
+        self.assertLess(min(ys), FLOOR_Y - 20)
+        self.assertLess(self.s()["x"], x1 - 10)
+
     def test_jump_height_grows_with_hold(self):
         heights = []
         for hold in (1, 4, 8, 14, 40):
@@ -162,8 +185,8 @@ class Citadel(unittest.TestCase):
         while self.s()["grounded"]:
             self.a.run(1, right=True)
         self.a.run(delay, right=True)
-        self.a.run(1, right=True, fire=True)
-        self.a.run(1, right=True, fire=True)
+        self.a.run(1, right=True, up=True)
+        self.a.run(1, right=True, up=True)
         return self.s()["vy"]
 
     def test_coyote_time_allows_late_jump(self):
@@ -173,14 +196,14 @@ class Citadel(unittest.TestCase):
         self.assertGreater(self._walk_off_then_press(8), 0)   # still falling
 
     def _land_with_early_press(self, early):
-        """Jump (fire held 12 frames), then press fire again 'early' frames
+        """Jump (up held 12 frames), then push up again 'early' frames
         before the landing frame; return the state 2 frames after landing."""
         ys = self.jump_track(hold=12, frames=60)
         land = ys.index(FLOOR_Y, ys.index(min(ys)))
         self.a.run(30)
         press = land - early
         for i in range(land + 2):
-            self.a.run(1, fire=(i < 12) or (i >= press))
+            self.a.run(1, up=(i < 12) or (i >= press))
         return self.s()
 
     def test_jump_buffer_too_early_is_ignored(self):
@@ -204,7 +227,7 @@ class Citadel(unittest.TestCase):
         pattern = [dict(right=True), dict(left=True)]
         for k in range(16):
             for i in range(40):
-                self.a.run(1, fire=(i % 20) < 12, **pattern[k % 2])
+                self.a.run(1, up=(i % 20) < 12, **pattern[k % 2])
                 st = self.s()
                 self.assertLessEqual(st["y"], FLOOR_Y)
                 self.assertGreaterEqual(st["x"], 3)
@@ -212,7 +235,7 @@ class Citadel(unittest.TestCase):
 
     def test_one_physics_step_per_frame(self):
         f0 = self.s()["frames"]
-        self.a.run(300, right=True, fire=True)
+        self.a.run(300, right=True, up=True)
         self.a.run(300, left=True)
         self.assertEqual((self.s()["frames"] - f0) & 0xFFFF, 600)
 
@@ -232,10 +255,10 @@ class SpriteMatchesPhysics(unittest.TestCase):
         try:
             a.run(30)
             for label, steps in (("standing", []), ("walking", [dict(n=7, right=True)]),
-                                 ("rising", [dict(n=6, fire=True)])):
+                                 ("rising", [dict(n=6, up=True)])):
                 for st in steps:
                     a.run(**st)
-                a.run(1, fire=label == "rising")    # sprite is drawn at the next vertical blank
+                a.run(1, up=label == "rising")    # sprite is drawn at the next vertical blank
                 s = a.state()
                 # one frame later the screen shows the state from before that frame;
                 # compare against the state the sprite was drawn from

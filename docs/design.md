@@ -45,6 +45,11 @@ Storyline: TBD. Mission order may later depend on the story (TBD).
 
 ## Feel
 
+**Controls (Terror Citadel)** — Decided (Josh): **jump = stick up**
+(up-left / up-right jump in that direction); holding up longer jumps higher.
+The **fire button is reserved for shooting**. Open question (TBD): if the
+Citadel gets ladders, up at a ladder must climb instead of jump.
+
 **Platforming physics (Terror Citadel)** — Decided target: *Super Mario Bros.,
 not Moon Patrol.* Mid-air steering allowed; nothing floaty. Concrete rules,
 each one an automated test:
@@ -141,6 +146,6 @@ Doom Drones (common enemies).
 1. Toolchain + test harness. ✅ toolchain; harness next.
 2. Title screen preview → approval. ✅ poster direction approved; final art later.
 3. One Terror Citadel room: Jake walks, jumps, handles ledges; physics tests pass.
-   ✅ first build (`build/citadel.car`, 19 automated tests passing) — awaiting
+   ✅ first build (`dist/citadel_room_test_v2.car`, 21 automated tests passing; jump on stick up) — awaiting
    Josh's feel check in Altirra. Placeholder room and Jake art.
 4. Then the missions, one at a time.

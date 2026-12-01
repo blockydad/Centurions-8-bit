@@ -24,8 +24,8 @@ GROUND_DECEL = $40          ; stop within 5 frames when the stick is released
 AIR_ACCEL    = $18          ; steering in the air: weaker than on the ground
 AIR_DECEL    = $08          ; slight air drag
 JUMP_V       = $10000 - $0300   ; launch speed -3.0 px/frame (~29 px full jump)
-G_HOLD       = $26          ; gravity while rising with fire held
-G_RELEASE    = $70          ; gravity while rising after fire is released (short hop)
+G_HOLD       = $26          ; gravity while rising with the stick held up
+G_RELEASE    = $70          ; gravity while rising after up is released (short hop)
 G_FALL       = $50          ; gravity while falling: heavier than rising (no float)
 MAX_FALL     = $0400        ; terminal fall speed 4 px/frame (< 8 px tile)
 COYOTE_FR    = 5            ; frames after leaving a ledge when a jump still works
@@ -45,8 +45,8 @@ vy_h:       .res 1
 grounded:   .res 1
 coyote:     .res 1
 jbuf:       .res 1
-held:       .res 1          ; fire held this frame
-prev_trig:  .res 1
+held:       .res 1          ; stick held up this frame (jump)
+prev_up:    .res 1
 dir:        .res 1          ; stick: $FF left, 0 none, 1 right
 facing:     .res 1          ; 0 right, 1 left
 anim_t:     .res 1
@@ -225,16 +225,19 @@ ReadInput:
         bne @nr
         ldx #1                          ; right
 @nr:    stx dir
-        lda STRIG0                      ; 0 = pressed
-        eor #1
+        ; Jump = stick up (straight up, up-left or up-right). The fire
+        ; button stays free for shooting (Terror Citadel, design.md).
+        lda STICK0                      ; bit 0 clear = up
+        and #$01
+        eor #$01
         sta held
         beq @np
-        lda prev_trig
+        lda prev_up
         bne @np
-        lda #JBUF_FR                    ; new press: remember it a few frames
+        lda #JBUF_FR                    ; new push: remember it a few frames
         sta jbuf
 @np:    lda held
-        sta prev_trig
+        sta prev_up
         rts
 
 ; ---------------------------------------------------------------------------
