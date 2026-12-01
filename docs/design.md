@@ -649,4 +649,20 @@ third time, escalating per encounter) is retired.
      can't be left waiting under one.
    - Test room: the tunnel moved 3 cells left so three heroes fit by the
      door.
+   - Josh on v17: works as described. Ace's walk looked bowlegged: same
+     drawing as Jake's, but the knee pixels in the stride sit at the
+     outer edge of the legs; Jake's and Max's trim is near-black so the
+     knees vanish, Ace's is white so they show and widen the stride. To
+     settle with Ace's own art.
+   - **Standby look later (Decided, Josh):** once Ace and Max have their
+     own drawings, waiting heroes go grey, not blue (blue is confusing
+     with Ace being the blue hero). Hardware note: one grey is free (the
+     pipe/rock grey); a second shade costs one of the room's colors.
+   - **Summoning (Open, Claude's proposal):** the sprites limit how many
+     heroes can move at once, so when a room is solved the two waiting
+     heroes rally one at a time: the hero at the door is drawn into the
+     room like a waiting one, and each follower in turn takes the
+     sprites and runs a route laid down for that room (played back like
+     a recording, so no path-finding), then joins the line. The lift's
+     sprite isn't needed for this.
 7. Then the missions, one at a time.
