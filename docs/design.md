@@ -679,5 +679,20 @@ third time, escalating per encounter) is retired.
    - Every lift rule (riding, landing, solid sides, head bumps, crushing,
      grace, ceiling crush, switching clear of shafts) runs for each lift.
    - A third lift in one room would need the lift-as-background trick
-     (moving 1 px by redrawing characters); not needed so far.
+     (moving 1 px by redrawing characters). **Josh: a 3-lift room is
+     wanted if the 2-lift challenges call for it.**
+   - Josh signed off v18.
+   - **Combat in Dominion (Josh): some challenges must involve shooting,
+     not only patterns and puzzles.** Hardware budget (Open, Claude's
+     proposal): the hero in control uses players 0-2, lift 1 player 3,
+     lift 2 the missiles. Bullets can still be had (drawn as background
+     characters in any room; or the missiles reused on other screen lines
+     than lift 2's; or plain missiles in rooms with one lift). The real
+     limit is enemies (they need sprites), so rooms get a budget:
+     timing/puzzle rooms up to 2 (or 3) lifts and no enemies; combat rooms
+     at most 1 lift, freeing sprites/missiles for an enemy and shots
+     (simple enemies like turrets can also be drawn as background
+     characters); boss rooms no lifts. Hand-to-hand combat (Josh's
+     fallback idea) doesn't free enemy sprites but saves the shot budget;
+     worth having as a design choice (e.g. a melee move per hero).
 8. Then the missions, one at a time.
