@@ -216,8 +216,12 @@ Doom Drones (common enemies).
 - Weapons on the toy: a spiked grey mace head on the mechanical arm, and
   a grey triangular grappling tool. Both are candidates for his
   escalating attacks (encounter 1 / 2 / 3).
-- Head: bald with a grimace (first ref), or a blue face-guard helmet
-  (second ref). **Open: helmet or bare head (Josh).**
+- **Head depends on the mission (Decided, Josh):** helmet (blue face
+  guard, second ref) for the fights in the air (Stratosphere Strike) and
+  at sea (Tidal Siege), because of the environment; bare bald head with
+  a grimace (first ref) for the land fight (Desert Intercept). This
+  follows the mission, not the encounter number, so it holds in any
+  mission order.
 - At sprite size, keep what reads: blue body, skin chest and arm, orange
   shoulder cap, grey weapon arm.
 
