@@ -183,7 +183,19 @@ with his weapon upgrades attached, for reference.
   Ace at the center, red pods), built from 2–3 hardware players; forward
   fire plus red missiles. The Power Xtreme beam-in plays at the start of
   the mission (after Kane's briefing), then the scrolling begins.
-- ⏳ Max's and Jake's upgrades: pictures coming from Josh.
+- ✅ Max — **Depth Charger** (`docs/reference/max_depth_charger_toy.png`,
+  the toy, not the cartoon; Josh: it conveys the idea): a submersible Max
+  wears — his head under a clear dome, his green legs sticking out the
+  bottom. Orange-red hull with yellow trim, twin dark-slate torpedo noses
+  pointing forward, dark-slate pontoons below, a yellow periscope and a
+  yellow spiked sphere on top, small swept fins → Tidal Siege's player craft.
+  Proposed: seen from the side, facing the direction of travel (R-Type
+  style), ~16–20 px wide × 12–16 px tall: hull, yellow trim and dome,
+  slate torpedo noses, Max's head in the dome and green legs below, built
+  from 2–3 hardware players. Forward torpedoes as the main weapon; what the
+  spiked sphere does (mine? sonar?) is TBD with Josh. Beam-in at mission
+  start, like Ace.
+- ⏳ Jake's upgrade: picture coming from Josh.
 
 ## Build order (Proposed)
 
