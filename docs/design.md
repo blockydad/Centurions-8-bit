@@ -197,6 +197,18 @@ Heroes: Ace McCloud (air, blue/white), Jake Rockwell (land, gold), Max Ray
 Villains: Hacker (mini-boss, missions 1–3), Doc Terror (final boss),
 Doom Drones (common enemies).
 
+### Doc Terror look (Decided, Josh; refs `docs/reference/doc_terror_toy_*.png`)
+- Toy reference: dark brick-red / maroon armour with black panel
+  inserts; one side human, one side machine (bulky mechanical arm and
+  shoulder with a silver cylinder, mechanical leg, splayed foot).
+- **No helmet (Josh):** his bare cyborg face is iconic and must show,
+  however small: half human (flesh, dark swept hair), half metal.
+- **Claw (Josh):** give him the grey mechanical arm ending in a black
+  pincer claw (second reference) as his signature weapon.
+- At sprite size, keep what reads (art rule): maroon body, black panels,
+  the half-and-half face, the grey claw arm.
+- Hacker references: coming from Josh.
+
 ## Power Xtreme transformations (Decided: required; look TBD)
 
 Each hero, at points in his mission, calls down his weapon-system upgrade,
@@ -311,17 +323,11 @@ straight into the battle zone already wearing his system. The beam-in
   (classic 16-bit-style horizon layers), not see-through layers.
   Stratosphere Strike could use the same trick vertically (slow cloud
   layer) if it's wanted.
-- **Look (Open):** the purple brick of the test room was a placeholder
-  and is not the final look (Josh).
-  - No text source found describes Dominion's colours or textures, so the
-    look needs reference.
-  - **Action item (Josh):** a few screenshots of Dominion's interior from
-    the show (the two-part episode where the heroes break in is the best bet).
-  - Proposed direction until those arrive, from what the sources do say
-    (Arctic, underground, a factory): cold steel greys and icy blues,
-    riveted plates and grating rather than brick, dark rock where the
-    base meets the mountain, and one hot accent colour for energy,
-    warning lights and the generators.
+- **Look (Decided, Josh, after his own search confirmed it):** the purple
+  brick of the test room was a placeholder. Dominion is cold steel greys
+  and icy blues, riveted plates and grating rather than brick, dark rock
+  where the base meets the mountain, and one hot accent colour for
+  energy, warning lights and the generators.
   - Room tiles use 4 colours plus the background, so the palette is
     small. Each wing (checkpoint section) can shift it, e.g. outer ice
     caves → factory → reactor core.
