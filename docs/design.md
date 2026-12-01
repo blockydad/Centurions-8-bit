@@ -695,4 +695,31 @@ third time, escalating per encounter) is retired.
      characters); boss rooms no lifts. Hand-to-hand combat (Josh's
      fallback idea) doesn't free enemy sprites but saves the shot budget;
      worth having as a design choice (e.g. a melee move per hero).
-8. Then the missions, one at a time.
+   - **Decided (Josh): every hero has one gun and one melee move.**
+     Build order: a shooting challenge room first, refined with Josh;
+     melee after.
+8. First shooting room. v19 (`dist/citadel_room_test_v19.car`, 80 tests):
+   room 2, the **guard post** (panels), now sits between the cave and the
+   inner hall (cave -> guard post -> inner hall).
+   - **Fire (tap) shoots** the hero's gun: one shot at a time, 3 px/frame,
+     the way he faces, from gun height (lower when squatting); stopped by
+     walls. Shown with missile 0 in his suit color. (Hold-fire specials
+     come later.)
+   - **A Doom drone** (player 3, rust red, 8 x 8) patrols left-right at a
+     fixed height and drops a bomb every second (missile 3). A bomb kills
+     on contact (same death sequence). 3 hits destroy it (it flashes when
+     hit, then explodes).
+   - **The room's challenge gates the exit:** the right door is barred by a
+     red energy barrier until the drone is destroyed; the room stays solved
+     (drone gone, door open) when you come back.
+   - Layout: a stepped tower in the middle; its top (the perch) is level
+     with the drone; a step down on the far side (dropping straight from
+     the perch is a deadly fall). The drone's patrol is over the far
+     floor, so crossing it while the drone lives means dodging bombs.
+   - Combat budget in force: a room with a drone has no lifts; in a
+     2-lift room fire does nothing yet (the missiles are the second lift).
+   - Checks: the planned run on the movement model climbs, shoots the drone
+     down in 3 hits and leaves through the opened door, and the cartridge
+     matches it frame by frame; a bomb death; reachability with the drone
+     down.
+9. Then the missions, one at a time.

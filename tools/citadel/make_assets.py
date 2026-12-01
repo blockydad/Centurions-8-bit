@@ -81,6 +81,11 @@ GLYPHS = {0: char(["0000"] * 8),          # plain black (the lift shaft)
           24: char(GRATE_END_L), 25: char(GRATE_END_R),
           26: char(ROCK_A), 27: char(ROCK_B)}
 GLYPHS.update({i: char(g) for i, g in BG_GLYPHS.items()})
+# energy barrier across a barred door: red bars flickering between bright
+# and dark (solid while the room is unsolved; the 6502's Probe asks
+# 'locked' for this code instead of solid_tab)
+BARRIER = 28
+GLYPHS[BARRIER] = char(["0300", "0300", "3330", "0300", "0300", "0333", "0300", "0300"])
 INVERSE = 0x80
 SOLID = {1: 1, 2: 1, 3: 1, 24: 1, 25: 1, INVERSE | 26: 1, INVERSE | 27: 1}
 # everything else (background, the pipe) is air
@@ -100,6 +105,8 @@ def cell_code(i, r, c):
         if border:
             return INVERSE | (26 + (r + c) % 2)     # the mountain around the base
         return 1 if sym == "#" else 3
+    if sym == "B":
+        return BARRIER
     if sym == "=":
         left = c == 0 or room[r][c - 1] != "="
         right = c == 39 or room[r][c + 1] != "="
@@ -369,6 +376,52 @@ for h, _ in HEROES:
 lines.append("sb_lo: .byte " + ",".join(f"<{n}" for n in _sb))
 lines.append("sb_hi: .byte " + ",".join(f">{n}" for n in _sb))
 lines.append(f"NROOMS = {len(ROOMS)}")
+assert len(ROOMS) <= 8                      # rsolved has 8 slots
+lines.append(f"BARRIER = {BARRIER}")
+# the Doom drone (player 3, 8 x 8): a hovering eye-pod with stub wings,
+# two frames (rotor blur), and two explosion frames
+DRONE_FRAMES = {
+    "fly1": ["..XXXX..",
+             ".XXXXXX.",
+             "XX.XX.XX",
+             "XXXXXXXX",
+             "X.XXXX.X",
+             "..XXXX..",
+             ".X....X.",
+             "X......X"],
+    "fly2": ["..XXXX..",
+             ".XXXXXX.",
+             "XX.XX.XX",
+             "XXXXXXXX",
+             ".XXXXXX.",
+             "..XXXX..",
+             "..X..X..",
+             ".X....X."],
+    "boom1": ["...X....",
+              ".X.X.X..",
+              "..XXX...",
+              "XXX.XXX.",
+              "..XXX...",
+              ".X.X.X..",
+              "...X..X.",
+              "X......."],
+    "boom2": ["X..X..X.",
+              "........",
+              ".X...X..",
+              "...X...X",
+              "X.......",
+              "..X..X..",
+              "........",
+              "X..X...X"],
+}
+lines.append("; the drone: fly1, fly2, boom1, boom2 (8 rows each)")
+lines.append("drone_gfx:")
+for k in ("fly1", "fly2", "boom1", "boom2"):
+    rows = DRONE_FRAMES[k]
+    assert len(rows) == 8 and all(len(r) == 8 for r in rows), k
+    lines.append("  .byte " + ",".join(f"${int(r.replace('X', '1').replace('.', '0'), 2):02X}" for r in rows))
+lines.append("COL_DRONE = $34      ; rust red")
+lines.append("COL_BOOM = $2C       ; orange-yellow")
 lines.append(f"START_ROOM = {START_ROOM}")
 lines.append(f"SPAWN_X = {START_SPAWN[0]}")
 lines.append(f"SPAWN_Y = {START_SPAWN[1]}")
@@ -379,13 +432,20 @@ lines.append("  .byte " + ",".join(f"${c:02X}" for c in PIPE_CODE_R))
 lines.append("")
 lines.append("; per room (index = room number): its lifts (1 or 2: lift 0 at")
 lines.append("; [room], lift 1 at [NROOMS + room]), pipe columns, neighbours")
-cols = {"rm_nl": [], "rm_left": [], "rm_right": []}
+cols = {"rm_nl": [], "rm_left": [], "rm_right": [],
+        "rm_drone": [], "rm_dx0": [], "rm_dx1": [], "rm_dy": [], "rm_dstart": []}
 lcols = {"rm_ev_x": [], "rm_ev_top": [], "rm_ev_bot": [], "rm_ev_wb": [], "rm_ev_wt": [],
          "rm_pipe": []}
 for i, room in enumerate(ROOMS):
     cols["rm_nl"].append(len(room["elevators"]))
     cols["rm_left"].append(room["exits"].get("left", 0xFF))
     cols["rm_right"].append(room["exits"].get("right", 0xFF))
+    d = room.get("drone") or dict(x0=0, x1=0, y=0, start=0)
+    cols["rm_drone"].append(1 if room.get("drone") else 0)
+    cols["rm_dx0"].append(d["x0"])
+    cols["rm_dx1"].append(d["x1"])
+    cols["rm_dy"].append(d["y"])
+    cols["rm_dstart"].append(d["start"])
 for k in range(2):
     for i, room in enumerate(ROOMS):
         evs = room["elevators"]
@@ -409,7 +469,8 @@ for i, room in enumerate(ROOMS):
     for r in range(len(room["map"])):
         codes = [cell_code(i, r, c) for c in range(40)]
         for c, code in enumerate(codes):    # the look never changes solidity
-            assert SOLID.get(code, 0) == (room["map"][r][c] in SOLID_CELLS), (i, r, c)
+            if code != BARRIER:
+                assert SOLID.get(code, 0) == (room["map"][r][c] in SOLID_CELLS), (i, r, c)
         lines.append("  .byte " + ",".join(f"${code:02X}" for code in codes))
 lines.append("")
 lines.append("; solidity by screen code (0..255; codes with the high bit set, like")

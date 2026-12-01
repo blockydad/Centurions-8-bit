@@ -32,6 +32,8 @@ FALL_MAX = 90            # a fall longer than this kills (Josh, after v15)
 
 UP, DOWN, LEFT, RIGHT = 1, 2, 4, 8      # stick bits as pushed (active high)
 KEY = 16                                # the space bar (switch heroes)
+FIRE = 32                               # the fire button
+DRONE_HP, BOMB_EVERY, BOMB_V, SHOT_V, FLASH_FR, BOOM_FR = 3, 60, 2, 3, 8, 48
 ARRIVE = {"left": (18, 9, 0), "right": (135, 144, 153)}   # = rooms.ARRIVE
 ARRIVE_Y = 156
 
@@ -78,6 +80,31 @@ class S:
     e2_y: int = 0        # the room's second lift (if any); the first is ev_y...
     e2_t: int = 0
     e2_s: int = 0
+    # combat (the cartridge's 'cs' block, in order)
+    locked: int = 0      # the room's barred door is shut
+    d_hp: int = 0        # drone: hits left
+    d_x: int = 0
+    d_dir: int = 0
+    d_flash: int = 0
+    d_boom: int = 0
+    b_t: int = 0         # frames to the next bomb
+    b_on: int = 0
+    b_x: int = 0
+    b_y: int = 0
+    s_on: int = 0        # the hero's shot
+    s_x: int = 0
+    s_y: int = 0
+    s_dir: int = 0
+    fprev: int = 0
+    fedge: int = 0
+    rsolved0: int = 0    # per room: its challenge is done
+    rsolved1: int = 0
+    rsolved2: int = 0
+    rsolved3: int = 0
+    rsolved4: int = 0
+    rsolved5: int = 0
+    rsolved6: int = 0
+    rsolved7: int = 0
     # working values (not part of the compared state): this frame's lift
     # movements, overlap before the x move, which lift ev_* is now
     ev_dy: int = field(default=0, compare=False)
@@ -99,8 +126,11 @@ class Room:
     """One room. Rooms joined by doors belong to a World; a Room made on its
     own is a world of one (no doors)."""
 
-    def __init__(self, rows, elevators, spawn=(0, 0), solid="#=x", exits=None):
-        self.flat = [1 if c in solid else 0 for r in rows for c in r]
+    def __init__(self, rows, elevators, spawn=(0, 0), solid="#=x", exits=None, drone=None):
+        # 1 solid, 0 air, 2 a barred door's barrier (solid while locked)
+        self.flat = [1 if c in solid else 2 if c == "B" else 0 for r in rows for c in r]
+        self.drone = drone               # dict(x0, x1, y, start) or None
+        self.locked = 0
         if isinstance(elevators, dict):
             elevators = [elevators]
         # dict(x, top, bottom, wait_bottom, wait_top) each; a missing second
@@ -118,7 +148,8 @@ class Room:
         if row > 23:
             row = 23
         i = row * 40 + col
-        return self.flat[i] if i < len(self.flat) else 1
+        v = self.flat[i] if i < len(self.flat) else 1
+        return self.locked if v == 2 else v
 
     def start(self, x, y, heroes=None):
         """State right after boot: the hero in control at (x, y) in this
@@ -150,7 +181,8 @@ class World:
     @classmethod
     def from_rooms(cls, defs, solid="#=x"):
         """From rooms.ROOMS."""
-        return cls([Room(d["map"], d["elevators"], solid=solid, exits=d["exits"]) for d in defs])
+        return cls([Room(d["map"], d["elevators"], solid=solid, exits=d["exits"],
+                         drone=d.get("drone")) for d in defs])
 
 
 def _set_room(room, s):
@@ -162,6 +194,13 @@ def _set_room(room, s):
     s.on_ev = 0
     s.lcur = 0
     room.ev = room.lifts[0]
+    # combat: no shot, no bomb; the room's drone unless already destroyed
+    s.s_on = s.b_on = s.d_hp = s.d_boom = s.d_flash = s.locked = 0
+    s.d_dir, s.b_t = 1, BOMB_EVERY
+    s.d_x = room.drone["start"] if room.drone else 0
+    if room.drone and not getattr(s, f"rsolved{room.index}"):
+        s.d_hp, s.locked = DRONE_HP, 1
+    room.locked = s.locked
     s.ent_x, s.ent_y = s.px, s.py
 
 
@@ -241,6 +280,8 @@ def _death_step(room, s):
 
 def _lift_x(room, s):
     """LiftX: the box overlaps the lift sideways."""
+    if not room.nlifts:
+        return False
     ev = room.ev
     return ((s.px + 6) & 0xFF) >= ev["x"] and ((s.px + 1) & 0xFF) < ev["x"] + EV_W
 
@@ -346,18 +387,25 @@ def step(where, s, stick):
     world = where if isinstance(where, World) else where.world
     room = world.rooms[s.room]
     room.ev = room.lifts[0]
+    room.locked = s.locked
     s = replace(s)
     s.lcur = 0
     _read_input(s, stick)
     s.swreq = 1 if stick & KEY else 0
+    fire = 1 if stick & FIRE else 0
+    s.fedge = 1 if fire and not s.fprev else 0
+    s.fprev = fire
     if s.xfer:
         s.xfer -= 1
         return s
-    s.ev_dy = elevator(room, s)
-    if room.nlifts == 2:
-        _swap(room, s)
+    if room.nlifts:
         s.ev_dy = elevator(room, s)
-        _swap(room, s)
+        if room.nlifts == 2:
+            _swap(room, s)
+            s.ev_dy = elevator(room, s)
+            _swap(room, s)
+    _combat(room, s)
+    room.locked = s.locked
     if s.dead:
         _death_step(room, s)
         return s
@@ -367,8 +415,66 @@ def step(where, s, stick):
     s = _physics(room, s)
     room = world.rooms[s.room]
     room.ev = room.lifts[0]
+    room.locked = s.locked
     _both(room, s, _squash_lift)
     return s
+
+
+def _combat(room, s):
+    """Combat: the drone patrols and bombs, the shot flies, fire shoots."""
+    d = room.drone or dict(x0=0, x1=0, y=0, start=0)
+    if s.d_hp:
+        s.d_x = (s.d_x + (1 if s.d_dir == 1 else -1)) & 0xFF
+        if s.d_x == d["x1"]:
+            s.d_dir = 0xFF
+        if s.d_x == d["x0"]:
+            s.d_dir = 1
+        if s.d_flash:
+            s.d_flash -= 1
+        s.b_t = (s.b_t - 1) & 0xFF
+        if s.b_t == 0:
+            s.b_t = BOMB_EVERY
+            if not s.b_on:
+                s.b_on, s.b_x, s.b_y = 1, (s.d_x + 3) & 0xFF, (d["y"] + 8) & 0xFF
+    elif s.d_boom:
+        s.d_boom -= 1
+    if s.b_on:
+        s.b_y = (s.b_y + BOMB_V) & 0xFF
+        if s.b_y >= 192 or room.probe((s.b_y + 3) & 0xFF, s.b_x >> 2):
+            s.b_on = 0
+        elif not s.dead and _bomb_hits(s):
+            s.dead, s.dead_t = 1, 0
+            s.b_on = 0
+    if s.s_on:
+        s.s_x = (s.s_x + SHOT_V if s.s_dir == 1 else s.s_x - SHOT_V) & 0xFF
+        if s.s_x >= 159 or room.probe(s.s_y, s.s_x >> 2):
+            s.s_on = 0
+        elif _shot_hits(s, d):
+            s.d_hp -= 1
+            s.d_flash = FLASH_FR
+            if s.d_hp == 0:
+                s.d_boom = BOOM_FR
+                s.locked = 0
+                s.b_on = 0
+                setattr(s, f"rsolved{s.room}", 1)
+            s.s_on = 0
+    if s.fedge and not s.dead and not s.s_on and room.nlifts != 2:
+        s.s_on = 1
+        if s.facing == 0:
+            s.s_dir, s.s_x = 1, (s.px + 7) & 0xFF
+        else:
+            s.s_dir, s.s_x = 0xFF, (s.px - 1) & 0xFF
+        s.s_y = (s.py + (13 if s.ducking else 8)) & 0xFF
+
+
+def _bomb_hits(s):
+    return (((s.b_x + 1) & 0xFF) > s.px and ((s.px + 6) & 0xFF) >= s.b_x
+            and _box_top(s) <= ((s.b_y + 3) & 0xFF) and ((s.py + 19) & 0xFF) >= s.b_y)
+
+
+def _shot_hits(s, d):
+    return (s.d_hp and ((s.s_x + 1) & 0xFF) >= s.d_x and ((s.d_x + 7) & 0xFF) >= s.s_x
+            and ((s.s_y + 1) & 0xFF) >= d["y"] and ((d["y"] + 7) & 0xFF) >= s.s_y)
 
 
 def _switch(room, s):
@@ -388,6 +494,8 @@ def _switch(room, s):
 
 def _shaft_blocked(room, s):
     """ShaftClear (inverted): his 3 drawn cell columns overlap the lift's shaft."""
+    if not room.nlifts:
+        return False
     ev = room.ev
     cl = s.px & 0xFC
     return not (ev["x"] + EV_W - 1 < cl or ((cl + 11) & 0xFF) < ev["x"])

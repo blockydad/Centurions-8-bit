@@ -159,6 +159,8 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .exportzp room, xfer, ent_x, ent_y, ftop, ev_x, act, swreq
 .exportzp hx0, hx1, hx2, hy0, hy1, hy2, hface0, hface1, hface2
 .exportzp e2_y, e2_t, e2_s, nlifts, lcur
+.export cs, locked, d_hp, d_x, d_dir, d_flash, d_boom, b_t, b_on, b_x, b_y, s_on, s_x, s_y, s_dir
+.export fprev, fedge, rsolved
 
 .segment "BSS"             ; page 6
 ; --- drawing the waiting heroes into the room (DrawHero) ---
@@ -177,6 +179,36 @@ v0:         .res 3          ; one row of the hero, shifted into 3 cells
 m0:         .res 3          ; its mask
 gbuf:       .res 8          ; one glyph being copied
 vcol:       .res 1          ; VBI: pipe column
+; --- combat (this block's order is read by the model test, after the
+; zero-page block) ---
+cs:
+locked:     .res 1          ; the room's barred door is shut
+d_hp:       .res 1          ; drone: hits left (0 = destroyed / none)
+d_x:        .res 1          ; drone: left edge (8 px wide, 8 tall at DRONE_Y)
+d_dir:      .res 1          ; drone: 1 right, $FF left
+d_flash:    .res 1          ; drone: frames left flashing after a hit
+d_boom:     .res 1          ; drone: frames left exploding
+b_t:        .res 1          ; frames to the drone's next bomb
+b_on:       .res 1          ; a bomb is falling
+b_x:        .res 1          ; bomb: 2 px wide, 4 tall
+b_y:        .res 1
+s_on:       .res 1          ; the hero's shot is flying
+s_x:        .res 1          ; shot: 2 px wide, 2 tall
+s_y:        .res 1
+s_dir:      .res 1          ; 1 right, $FF left
+fprev:      .res 1          ; fire held last frame
+fedge:      .res 1          ; fire newly pressed this frame
+rsolved:    .res 8          ; per room: its challenge is done
+CS_LEN = * - cs
+; --- the current room's drone (SetRoom) ---
+dr_x0:      .res 1
+dr_x1:      .res 1
+dr_y:       .res 1
+; --- VBI: where the missiles were drawn ---
+os_on:      .res 1
+os_y:       .res 1
+ob_on:      .res 1
+ob_y:       .res 1
 ; --- the current room's lifts (SetRoom), [0] first, [1] second ---
 l_x:        .res 2
 l_top:      .res 2
@@ -358,13 +390,16 @@ Main:
         beq @play
         jsr Transfer                    ; new room: draw it, play paused
         jmp @anim
-@play:  jsr Elevator
+@play:  lda nlifts
+        beq @one
+        jsr Elevator
         jsr TwoLifts
         bne @one
         jsr SwapLift
         jsr Elevator
         jsr SwapLift
-@one:   lda dead
+@one:   jsr Combat
+        lda dead
         beq @alive
         jsr DeathStep                   ; squashed: no movement, count down
         jmp @anim
@@ -424,6 +459,49 @@ SetRoom:
         sta on_ev
         sta lcur
         jsr LoadLift
+        lda #0                          ; combat: no shot, no bomb
+        sta s_on
+        sta b_on
+        sta d_hp
+        sta d_boom
+        sta d_flash
+        sta locked
+        lda #1
+        sta d_dir
+        lda #BOMB_EVERY
+        sta b_t
+        ldx room
+        lda rm_dx0,x                    ; the room's drone (if any)
+        sta dr_x0
+        lda rm_dx1,x
+        sta dr_x1
+        lda rm_dy,x
+        sta dr_y
+        lda rm_dstart,x
+        sta d_x
+        lda rm_drone,x
+        beq @nod
+        lda rsolved,x
+        bne @nod                        ; already destroyed
+        lda #DRONE_HP
+        sta d_hp
+        lda #1
+        sta locked
+@nod:   lda #0                          ; player 3 and missiles start empty
+        tay
+@pm:    sta P3MEM,y
+        sta MMEM,y
+        iny
+        bne @pm
+        sta os_on
+        sta ob_on
+        lda nlifts                      ; missiles: the second lift's (as a
+        cmp #2                          ; fifth player) or shots and bombs
+        bne @p1                         ; (in the players' colors)
+        lda #$11
+        bne @p2
+@p1:    lda #$01
+@p2:    sta GPRIOR
         ldx room
         lda room_lo,x                   ; collision reads the room's map
         sec
@@ -541,7 +619,16 @@ Transfer:
         sta (dst),y
         iny
         bne @cp
-        rts
+        lda xfer                        ; last page (rows 19-23) drawn: a
+        cmp #2                          ; barred door already opened?
+        bne @x2
+        ldx room
+        lda rm_drone,x
+        beq @x2
+        lda locked
+        bne @x2
+        jmp OpenBarrier
+@x2:    rts
 @heroes:
         ldx act
         jsr NextHero
@@ -558,6 +645,229 @@ Transfer:
         lda #$3E                        ; picture back on
         sta SDMCTL
 @x:     rts
+
+; ---------------------------------------------------------------------------
+; Combat (first pass, for Josh to judge): the room's drone patrols and
+; drops bombs; the hero's shot flies; fire shoots. Runs every frame of play
+; (also while the hero is dead), before he moves.
+DRONE_HP    = 3
+BOMB_EVERY  = 60            ; frames between bombs
+BOMB_V      = 2             ; bomb falls 2 px/frame
+SHOT_V      = 3             ; shot flies 3 px/frame
+FLASH_FR    = 8
+BOOM_FR     = 48
+Combat:
+        lda d_hp                        ; ---- the drone ----
+        beq @nod
+        lda d_x                         ; patrol between dr_x0 and dr_x1
+        clc
+        adc d_dir
+        sta d_x
+        cmp dr_x1
+        bne @nr
+        lda #$FF
+        sta d_dir
+@nr:    lda d_x
+        cmp dr_x0
+        bne @nl
+        lda #1
+        sta d_dir
+@nl:    lda d_flash
+        beq @nf
+        dec d_flash
+@nf:    dec b_t                         ; time for a bomb?
+        bne @bomb
+        lda #BOMB_EVERY
+        sta b_t
+        lda b_on
+        bne @bomb
+        lda #1
+        sta b_on
+        lda d_x
+        clc
+        adc #3
+        sta b_x
+        lda dr_y
+        clc
+        adc #8
+        sta b_y
+        jmp @bomb
+@nod:   lda d_boom                      ; exploding
+        beq @bomb
+        dec d_boom
+@bomb:  lda b_on                        ; ---- the bomb ----
+        beq @shot
+        lda b_y
+        clc
+        adc #BOMB_V
+        sta b_y
+        cmp #192
+        bcs @boff                       ; off the bottom
+        lda b_x
+        lsr
+        lsr
+        sta col
+        lda b_y
+        clc
+        adc #3
+        jsr Probe
+        bne @boff                       ; hit something solid
+        lda dead
+        bne @shot
+        jsr BombHits
+        beq @shot
+        lda #1                          ; hit Jake: he dies
+        sta dead
+        lda #0
+        sta dead_t
+@boff:  lda #0
+        sta b_on
+@shot:  lda s_on                        ; ---- the shot ----
+        beq @fire
+        lda s_dir
+        bmi @sl
+        lda s_x
+        clc
+        adc #SHOT_V
+        jmp @sm
+@sl:    lda s_x
+        sec
+        sbc #SHOT_V
+@sm:    sta s_x
+        cmp #159
+        bcs @soff                       ; off the screen (either side)
+        lsr
+        lsr
+        sta col
+        lda s_y
+        jsr Probe
+        bne @soff                       ; hit something solid
+        jsr ShotHits
+        beq @fire
+        dec d_hp                        ; hit the drone
+        lda #FLASH_FR
+        sta d_flash
+        lda d_hp
+        bne @soff
+        lda #BOOM_FR                    ; destroyed: the room is done, the
+        sta d_boom                      ; door's barrier opens
+        lda #0
+        sta locked
+        sta b_on
+        ldx room
+        lda #1
+        sta rsolved,x
+        jsr OpenBarrier
+@soff:  lda #0
+        sta s_on
+@fire:  lda fedge                       ; ---- fire ----
+        beq @x
+        lda dead
+        bne @x
+        lda s_on
+        bne @x                          ; one shot at a time
+        jsr TwoLifts
+        beq @x                          ; (a 2-lift room has no missiles free)
+        lda #1
+        sta s_on
+        ldx #1                          ; out of the gun, the way he faces
+        lda px
+        clc
+        adc #7
+        ldy facing
+        beq @fr
+        ldx #$FF
+        lda px
+        sec
+        sbc #1
+@fr:    sta s_x
+        stx s_dir
+        lda ducking                     ; gun height: lower when squatting
+        beq @fs
+        lda #13
+        bne @fh
+@fs:    lda #8
+@fh:    clc
+        adc py
+        sta s_y
+@x:     rts
+
+; BombHits: A = 1 if the bomb (b_x..+1, b_y..+3) overlaps Jake's box
+BombHits:
+        lda b_x
+        clc
+        adc #1
+        cmp px                          ; bomb right >= box left (px+1)?
+        beq @no
+        bcc @no
+        lda px
+        clc
+        adc #6
+        cmp b_x                         ; box right >= bomb left?
+        bcc @no
+        lda b_y
+        clc
+        adc #3
+        sta tmp
+        jsr BoxTop
+        cmp tmp                         ; box top <= bomb bottom?
+        beq @y1
+        bcs @no
+@y1:    lda py
+        clc
+        adc #19
+        cmp b_y                         ; box bottom >= bomb top?
+        bcc @no
+        lda #1
+        rts
+@no:    lda #0
+        rts
+
+; ShotHits: A = 1 if the shot (s_x..+1, s_y..+1) overlaps the living drone
+; (d_x..+7, dr_y..+7)
+ShotHits:
+        lda d_hp
+        beq @no
+        lda s_x
+        clc
+        adc #1
+        cmp d_x
+        bcc @no
+        lda d_x
+        clc
+        adc #7
+        cmp s_x
+        bcc @no
+        lda s_y
+        clc
+        adc #1
+        cmp dr_y
+        bcc @no
+        lda dr_y
+        clc
+        adc #7
+        cmp s_y
+        bcc @no
+        lda #1
+        rts
+@no:    lda #0
+        rts
+
+; OpenBarrier: the barred door's cells (right wall, rows 19-21) become
+; open air on screen (they are already passable: locked = 0).
+OpenBarrier:
+        ldx #19
+@r:     lda rowlo,x
+        sta ptr
+        lda rowhi,x
+        sta ptr+1
+        ldy #39
+        lda #0
+        sta (ptr),y
+        inx
+        cpx #22
+        bne @r
+        rts
 
 ; ---------------------------------------------------------------------------
 ; NextHero: X = the hero after X (0 -> 1 -> 2 -> 0).
@@ -627,6 +937,8 @@ Switch:
 ; ShaftClear: A = 0 if his 3 drawn cell columns are clear of the (current)
 ; lift's shaft, else 1.
 ShaftClear:
+        lda nlifts
+        beq @ok
         lda px
         and #$FC
         sta tmp
@@ -885,7 +1197,16 @@ ReadInput:
         sta CH
         lda #1
         sta swreq
-@nk:    ldx #0
+@nk:    lda STRIG0                      ; fire: 0 = pressed
+        eor #1
+        tax
+        eor #1                          ; newly pressed = now and not before
+        and #1
+        ora fprev
+        eor #1
+        sta fedge
+        stx fprev
+        ldx #0
         lda STICK0
         and #$04
         bne @nl
@@ -1719,6 +2040,8 @@ CeilGrace:
 
 ; LiftX: A = 1 if the box overlaps the lift sideways (x), else 0.
 LiftX:
+        lda nlifts
+        beq @no
         lda px
         clc
         adc #6
@@ -1873,8 +2196,12 @@ Probe:
         sta ptr+1
         ldy col
         lda (ptr),y
+        cmp #BARRIER                    ; a barred door: solid while shut
+        beq @bar
         tay
         lda solid_tab,y
+        rts
+@bar:   lda locked
         rts
 
 ; ---------------------------------------------------------------------------
@@ -1933,6 +2260,21 @@ Animate:
 
 ; Colors: Jake's normal colors; from the splat on, P1 is blood red.
 Colors:
+        lda nlifts                      ; player 3: the lift's grey, or the drone
+        bne @lc
+        lda d_flash
+        and #2
+        beq @dn
+        lda #$0E                        ; hit: flashing white
+        bne @p3
+@dn:    lda d_hp
+        bne @dc
+        lda #COL_BOOM
+        bne @p3
+@dc:    lda #COL_DRONE
+        bne @p3
+@lc:    lda #COL_P3
+@p3:    sta PCOLR3
         ldx act                         ; the hero in control's own colors
         lda hero_c0,x
         sta PCOLR0
@@ -2015,6 +2357,12 @@ Vbi:
         lda py
         sta old_py
 
+        lda nlifts
+        bne @lift0
+        jsr VDrone                      ; no lifts: player 3 is the drone
+        jmp @lifts_done
+@lift0: lda #1                          ; lifts: player 3 double width
+        sta SIZEP3
         lda l_x                         ; first lift: player 3, 4 lines tall,
         clc                             ; top at vy0 (lift tops come from the
         adc #48                         ; main loop: never mid-swap)
@@ -2040,8 +2388,17 @@ Vbi:
         lda #$7E
         sta P3MEM+3,x
 
+@lifts_done:
         ; second lift: the four missiles side by side (double width, 4 px
-        ; each), shown as the "fifth player" in the pipes' grey
+        ; each), shown as the "fifth player" in the pipes' grey; in rooms
+        ; with fewer lifts the missiles are the hero's shot and the bomb
+        lda nlifts
+        cmp #2
+        beq @l2
+        jsr VShots
+        jmp @nol2
+@l2:    lda #$55
+        sta SIZEM
         lda old_e2_y
         clc
         adc #VOFF
@@ -2077,6 +2434,8 @@ Vbi:
         sta MMEM+3,x
 @nol2:
         ; pipes: from just under each lift (top+4) down to the floor
+        lda nlifts
+        beq @np2
         lda vy0
         ldx l_pipe
         jsr VPipe
@@ -2090,6 +2449,119 @@ Vbi:
         lda #1
         sta vbi_done
         jmp XITVBV
+
+; VDrone: player 3 shows the room's drone (8 x 8 at d_x, dr_y): flying
+; (two frames), exploding (two frames), or nothing.
+VDrone:
+        lda #0
+        sta SIZEP3
+        lda d_x
+        clc
+        adc #48
+        sta HPOSP3
+        lda dr_y
+        clc
+        adc #VOFF
+        tax
+        ldy #0                          ; which frame: Y = offset in drone_gfx
+        lda d_hp
+        beq @boom
+        lda RTCLOK2
+        and #4
+        beq @f1
+        ldy #8
+        bne @f1
+@boom:  lda d_boom
+        beq @none
+        ldy #16
+        and #8
+        beq @f1
+        ldy #24
+@f1:    lda #8
+        sta vk
+@row:   lda drone_gfx,y
+        sta P3MEM,x
+        inx
+        iny
+        dec vk
+        bne @row
+        rts
+@none:  lda #0
+        ldy #8
+@clr:   sta P3MEM,x
+        inx
+        dey
+        bne @clr
+        rts
+
+; VShots: missile 0 = the hero's shot (2 lines), missile 3 = the bomb
+; (4 lines), each in its player's color.
+VShots:
+        lda #$01                        ; M0 double width (a 4 px streak)
+        sta SIZEM
+        lda os_on                       ; erase where they were
+        beq @e1
+        lda os_y
+        clc
+        adc #VOFF
+        tax
+        lda MMEM,x
+        and #$FC
+        sta MMEM,x
+        lda MMEM+1,x
+        and #$FC
+        sta MMEM+1,x
+@e1:    lda ob_on
+        beq @e2
+        lda ob_y
+        clc
+        adc #VOFF
+        tax
+        ldy #4
+@eb:    lda MMEM,x
+        and #$3F
+        sta MMEM,x
+        inx
+        dey
+        bne @eb
+@e2:    lda s_on                        ; the shot
+        sta os_on
+        beq @d1
+        lda s_x
+        clc
+        adc #48
+        sta HPOSM0
+        lda s_y
+        sta os_y
+        clc
+        adc #VOFF
+        tax
+        lda MMEM,x
+        ora #$03
+        sta MMEM,x
+        lda MMEM+1,x
+        ora #$03
+        sta MMEM+1,x
+@d1:    lda b_on                        ; the bomb
+        sta ob_on
+        beq @d2
+        lda b_x
+        clc
+        adc #48
+        sta HPOSM3
+        lda b_y
+        sta ob_y
+        clc
+        adc #VOFF
+        tax
+        ldy #4
+@db:    lda MMEM,x
+        ora #$C0
+        sta MMEM,x
+        inx
+        dey
+        bne @db
+@d2:    rts
 
 ; VPipe: draw a lift's pipe: A = lift top, X = left pipe column. From just
 ; under the lift (top+4) down to the floor, cell columns X and X+1, rows

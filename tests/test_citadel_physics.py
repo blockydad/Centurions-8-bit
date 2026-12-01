@@ -21,6 +21,8 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "harness"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "citadel"))
 from a8 import Atari  # noqa: E402
 
 FLOOR_Y = 156
@@ -64,16 +66,24 @@ class RoomBase(unittest.TestCase):
         self.a.run(20)
         self.assertEqual(self.s()["y"], STEP_Y)
 
+    def replay(self, seq):
+        """Feed a planner's input sequence (tests/test_physics_model.py) to
+        the cartridge."""
+        import test_physics_model as M
+        for st in seq:
+            self.a.run(1, left=bool(st & M.L), right=bool(st & M.R), up=bool(st & M.U),
+                       down=bool(st & M.D), fire=bool(st & M.F), key=" " if st & M.K else None)
+
     def to_room_1(self):
-        """Duck through the tunnel and out of the right door into room 1."""
-        while self.s()["x"] < 134 and self.a.peek("room") == 0:
-            self.a.run(1, right=True, down=True)
-        for _ in range(80):
-            if self.a.peek("room") == 1 and self.a.peek("xfer") == 0:
-                self.a.run(20)
-                return
-            self.a.run(1, right=True)
-        self.fail("never reached room 1")
+        """Through the guard post (shooting its drone down) into room 1, as
+        planned on the movement model."""
+        import test_physics_model as M
+        p = M.Planner()
+        M.to_room_1(p)
+        self.replay(p.seq)
+        self.a.run(2)                     # (the cartridge acts on the stick a frame late)
+        self.assertEqual((self.a.peek("room"), self.a.peek("xfer")), (1, 0))
+        self.a.run(20)
 
     def jump_track(self, hold, frames=70, **dirs):
         """Push the stick up (jump), hold it 'hold' frames, record y per frame."""
@@ -649,7 +659,8 @@ ROOM1_LIFT_X = 76
 
 
 class Doors(RoomBase):
-    """Flip-screen rooms: room 0's right door leads to room 1 and back."""
+    """Flip-screen rooms: room 0's right door leads to room 2 (the guard
+    post) and back; room 1 is beyond it."""
 
     def through_right_door(self):
         while self.s()["x"] < 134:               # shuffle through the tunnel
@@ -660,31 +671,29 @@ class Doors(RoomBase):
             st = self.s()
             frames.append((self.a.peek("room"), self.a.peek("xfer"), int(st["x"]),
                            self.a.mem(0x022F)[0]))            # SDMCTL shadow
-            if frames[-1][0] == 1 and frames[-1][1] == 0:
+            if frames[-1][0] == 2 and frames[-1][1] == 0:
                 return frames
-        self.fail("never reached room 1")
+        self.fail("never reached room 2")
 
-    def test_right_door_leads_to_room_1(self):
+    def test_right_door_leads_to_the_guard_post(self):
         frames = self.through_right_door()
-        moving = [f for f in frames if f[0] == 1]
+        moving = [f for f in frames if f[0] == 2]
         self.assertEqual([f[1] for f in moving], [6, 5, 4, 3, 2, 1, 0])   # 6 frames drawing it
         self.assertEqual({f[2] for f in moving[:-1]}, {moving[0][2]})  # Jake waits meanwhile
         self.assertTrue(all(f[3] == 0 for f in moving[:-1]))         # picture off
         self.assertEqual(moving[-1][3], 0x3E)                       # and back on
-        self.assertEqual(moving[0][2], 18)                          # first in line at room 1's door
+        self.assertEqual(moving[0][2], 18)                          # first in line at room 2's door
         st = self.s()
         self.assertEqual((st["y"], self.a.peek("ent_x"), self.a.peek("ent_y")),
                          (FLOOR_Y, moving[0][2], FLOOR_Y))          # respawn point = door
-        # room 1 is on screen: its left door open, its ledge E walkway (row 8,
-        # cols 4..18) drawn, its right wall solid
+        # room 2 is on screen: its left door open, the perch on its tower
+        # (row 10, cols 21..24) drawn, its right door barred; no lifts
         scr = lambda r, c: self.a.mem(0x2000 + r * 40 + c)[0]
         solid = {1, 2, 3, 24, 25, 0x80 | 26, 0x80 | 27}
         self.assertFalse({scr(r, 0) for r in (19, 20, 21)} & solid)  # door open
-        self.assertTrue({scr(r, 39) for r in range(24)} <= solid)    # right wall closed
-        self.assertEqual({scr(8, c) for c in range(5, 18)}, {2})
-        self.assertEqual((scr(8, 4), scr(8, 18)), (24, 25))         # its lit ends
-        self.assertEqual(self.a.peek("ev_y"), 176)                   # its lift, at the bottom...
-        self.assertEqual(self.a.peek("ev_x"), ROOM1_LIFT_X)          # ...in its own place
+        self.assertEqual({scr(r, 39) for r in (19, 20, 21)}, {28})  # barrier
+        self.assertEqual([scr(10, c) for c in range(21, 25)], [24, 2, 2, 25])
+        self.assertEqual(self.a.peek("nlifts"), 0)
 
     def test_left_door_leads_back(self):
         self.through_right_door()
@@ -697,8 +706,8 @@ class Doors(RoomBase):
         self.assertEqual(self.a.peek("ev_x"), LIFT_X0)
 
     def test_death_in_room_1_respawns_at_its_door(self):
-        self.through_right_door()
-        x0 = int(self.s()["x"])
+        self.to_room_1()
+        x0 = int(self.a.peek("ent_x"))
         st = self.until_room1_lift_rising()
         self.a.run(1)
         for _ in range(600):                      # stand under the lift
@@ -813,14 +822,84 @@ class SecondLift(RoomBase):
                 pipe = grey[y + 8:176, 2 * 136:2 * 144]
                 self.assertGreater(pipe[:, :8].mean(), 0.9)
 
-    def to_room_1(self):
+
+
+class GuardPost(RoomBase):
+    """Room 2: the drone, its bombs, the hero's shot, the barred door."""
+
+    def enter(self):
         while self.s()["x"] < 134 and self.a.peek("room") == 0:
             self.a.run(1, right=True, down=True)
         for _ in range(80):
-            if self.a.peek("room") == 1 and self.a.peek("xfer") == 0:
+            if self.a.peek("room") == 2 and self.a.peek("xfer") == 0:
                 return
             self.a.run(1, right=True)
-        self.fail("never reached room 1")
+        self.fail("never reached the guard post")
+
+    def cell(self, r, c):
+        return self.a.mem(0x2000 + r * 40 + c)[0]
+
+    def test_door_barred_and_drone_flying(self):
+        self.enter()
+        self.assertEqual((self.a.peek("d_hp"), self.a.peek("locked")), (3, 1))
+        self.assertEqual([self.cell(r, 39) for r in (19, 20, 21)], [28] * 3)   # barrier
+        self.a.run(2)
+        dx = self.a.peek("d_x")
+        im = self.a.screen().astype(int)[24:216, 32:352]
+        drone = im[64:72, 2 * (dx - 2):2 * (dx + 10)]
+        reds = [c for c in drone.reshape(-1, 3) if c[0] > 2 * c[2] and c[0] > 60]
+        self.assertGreater(len(reds), 20)                 # a rust-red drone, there
+        self.assertEqual(self.a.peek("nlifts"), 0)        # player 3 is the drone here
+
+    def test_fire_shoots_the_way_he_faces(self):
+        self.enter()
+        self.a.run(10)
+        x = int(self.s()["x"])
+        self.a.run(1, fire=True)
+        self.a.run(2)
+        self.assertEqual(self.a.peek("s_on"), 1)
+        sx, sy = self.a.peek("s_x"), self.a.peek("s_y")
+        self.assertEqual(sy, FLOOR_Y + 8)                 # gun height
+        self.assertGreater(sx, x + 6)                     # in front of him, moving right
+        im = self.a.screen().astype(int)[24:216, 32:352]
+        row = im[sy - 1:sy + 3, 2 * (x + 6):2 * (x + 30)]
+        suit = [c for c in row.reshape(-1, 3) if c[0] > 120 and c[2] < 90]   # his suit color
+        self.assertTrue(suit)
+        for _ in range(40):                               # flies off (or into the tower)
+            self.a.run(1)
+        self.assertEqual(self.a.peek("s_on"), 0)
+
+    def test_held_fire_shoots_once(self):
+        self.enter()
+        self.a.run(1, fire=True)
+        shots = 0
+        prev = 0
+        for _ in range(80):
+            self.a.run(1, fire=True)
+            on = self.a.peek("s_on")
+            if on and not prev:
+                shots += 1
+            prev = on
+        self.assertEqual(shots, 1)
+
+    def test_shooting_the_drone_down_opens_the_door(self):
+        import test_physics_model as M
+        seq, _, _, _ = M.guard_post_inputs()
+        self.a.close()
+        self.a = M.Atari()
+        self.a.run(30)
+        for st in seq:
+            self.a.run(1, left=bool(st & M.L), right=bool(st & M.R), up=bool(st & M.U),
+                       down=bool(st & M.D), fire=bool(st & M.F))
+        self.assertEqual(self.a.peek("room"), 1)          # out the far door
+        self.assertEqual(self.a.peek("rsolved", 8)[2], 1)
+        for _ in range(60):                               # and back in: still open
+            self.a.run(1, left=True)
+            if self.a.peek("room") == 2 and self.a.peek("xfer") == 0:
+                break
+        self.a.run(2)
+        self.assertEqual(self.a.peek("locked"), 0)
+        self.assertNotIn(28, [self.cell(r, 39) for r in (19, 20, 21)])   # barrier gone
 
 
 class JakeColors(unittest.TestCase):

@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "tools", "harness"))
 sys.path.insert(0, os.path.join(HERE, "..", "tools", "citadel"))
 from a8 import Atari  # noqa: E402
 import physics_model as pm  # noqa: E402
+import reach  # noqa: E402
 from rooms import ROOMS, START_ROOM, START_SPAWN, HEROES  # noqa: E402
 
 FIELDS = ["px_f", "px", "py_f", "py", "vx_l", "vx_h", "vy_l", "vy_h",
@@ -21,13 +22,17 @@ FIELDS = ["px_f", "px", "py_f", "py", "vx_l", "vx_h", "vy_l", "vy_h",
           "room", "xfer", "ent_x", "ent_y", "ftop", "act", "swreq",
           "hx0", "hx1", "hx2", "hy0", "hy1", "hy2", "hface0", "hface1", "hface2",
           "e2_y", "e2_t", "e2_s"]
-L, R, U, D, K = pm.LEFT, pm.RIGHT, pm.UP, pm.DOWN, pm.KEY
+L, R, U, D, K, F = pm.LEFT, pm.RIGHT, pm.UP, pm.DOWN, pm.KEY, pm.FIRE
+# the combat block ('cs' in page 6), in order
+CFIELDS = ["locked", "d_hp", "d_x", "d_dir", "d_flash", "d_boom", "b_t", "b_on", "b_x", "b_y",
+           "s_on", "s_x", "s_y", "s_dir", "fprev", "fedge"] + [f"rsolved{i}" for i in range(8)]
 LEDGE_D_TOP = 72
 
 
 def read(a):
     b = a.mem(a.lbl["px_f"], len(FIELDS))
     d = dict(zip(FIELDS, b))
+    d.update(zip(CFIELDS, a.mem(a.lbl["cs"], len(CFIELDS))))
     return pm.S(px_f=d["px_f"], px=d["px"], py_f=d["py_f"], py=d["py"],
                 vx=d["vx_l"] | d["vx_h"] << 8, vy=d["vy_l"] | d["vy_h"] << 8,
                 grounded=d["grounded"], coyote=d["coyote"], jbuf=d["jbuf"],
@@ -36,7 +41,7 @@ def read(a):
                 ev_t=d["ev_t"], ev_s=d["ev_s"], on_ev=d["on_ev"],
                 dead=d["dead"], dead_t=d["dead_t"], room=d["room"], xfer=d["xfer"],
                 ent_x=d["ent_x"], ent_y=d["ent_y"], ftop=d["ftop"],
-                **{k: d[k] for k in FIELDS[FIELDS.index("act"):]})
+                **{k: d[k] for k in FIELDS[FIELDS.index("act"):] + CFIELDS})
 
 
 def random_inputs(seed, n):
@@ -45,7 +50,8 @@ def random_inputs(seed, n):
     out = []
     last_key = -99
     while len(out) < n:
-        stick = rng.choice([0, L, R, U, U | L, U | R, R, L, D, D | L, D | R, K])
+        stick = rng.choice([0, L, R, U, U | L, U | R, R, L, D, D | L, D | R, K,
+                            F, F | L, F | R, F | U])
         if stick == K:
             # the space bar: a single press, never within 8 frames of the last
             # one (the OS ignores a key pressed again too soon)
@@ -86,6 +92,51 @@ class Planner:
         self.press(U | L)
         self.until(lambda s: s.grounded, U | L)
         self.press(0, 15)
+
+    def hop(self, top, x0, x1):
+        """Find a real move (walk, jump: the reachability checker's set),
+        maybe after first walking along the current surface, that ends with
+        Jake standing on the surface with top line 'top' between x0..x1,
+        alive; play it."""
+        def on_target(s):
+            return (not s.dead and s.grounded and not s.on_ev and (s.py + 20) & 0xFF == top
+                    and x0 - 5 <= s.px <= x1)
+        starts = [(self.s, [])]
+        for d in (L, R):                     # walk first, then settle
+            s, seq = self.s, []
+            for n in range(40):
+                s = pm.step(self.room, s, d)
+                seq.append(d)
+                if n % 6 == 5:
+                    t, tq = s, list(seq)
+                    for _ in range(6):
+                        t = pm.step(self.room, t, 0)
+                        tq.append(0)
+                    if t.grounded and not t.dead and t.py == self.s.py:
+                        starts.append((t, tq))
+        for s0, pre in starts:
+            for script in reach.full_moves():
+                s, seq = s0, list(pre)
+                done = False
+                for frames, stick in script:
+                    for _ in range(min(frames, 90)):
+                        s = pm.step(self.room, s, stick)
+                        seq.append(stick)
+                        if s.dead or on_target(s):
+                            done = True
+                            break
+                    if done:
+                        break
+                if on_target(s):
+                    t, tq = s, list(seq)
+                    for _ in range(12):
+                        t = pm.step(self.room, t, 0)
+                        tq.append(0)
+                    if on_target(t):
+                        self.seq += tq
+                        self.s = t
+                        return
+        raise AssertionError(f"planner: no move reaches the surface at {top}")
 
 
 def lift_ride_inputs():
@@ -190,26 +241,53 @@ def lift_grace_inputs(target):
 
 
 def door_inputs():
-    """Duck through the tunnel and out of the right door into room 1, get
-    crushed under its lift (respawn at the door), then back to room 0."""
+    """Through the guard post (drone shot down) into room 1, get crushed
+    under its lift (respawn at the door), then back to the guard post: its
+    barrier stays open, its drone stays destroyed."""
     p = Planner()
-    p.until(lambda s: s.px >= 100, R)                    # up to the tunnel (x 112..135)
-    p.until(lambda s: s.px >= 134 or s.room == 1, D | R)
-    p.until(lambda s: s.room == 1 and s.xfer == 0, R)
+    to_room_1(p)
     assert (p.s.px, p.s.ent_x, p.s.ent_y) == (18, 18, 156)       # first of three in line
     p.until(lambda s: s.ev_s == 2)                       # lift up at the top...
     p.until(lambda s: s.px >= 80, R)                     # ...walk in under it
     p.until(lambda s: s.dead, 0)                         # ...and stay there
     p.until(lambda s: not s.dead, 0)
     assert (p.s.room, p.s.px, p.s.py) == (1, 18, 156), "respawn where he came in"
-    p.until(lambda s: s.room == 0 and s.xfer == 0, L)
+    p.until(lambda s: s.room == 2 and s.xfer == 0, L)
+    assert (p.s.px, p.s.d_hp, p.s.locked) == (135, 0, 0), "back in the guard post, still clear"
     p.press(0, 10)
     return p.seq
 
 
-def to_room_1(p):
+def to_room_2(p):
+    """From the start: duck through the tunnel, out of the right door into
+    the guard post (room 2)."""
     p.until(lambda s: s.px >= 100, R)                    # up to the tunnel (x 112..135)
-    p.until(lambda s: s.px >= 134 or s.room == 1, D | R)
+    p.until(lambda s: s.px >= 134 or s.room == 2, D | R)
+    p.until(lambda s: s.room == 2 and s.xfer == 0, R)
+
+
+def clear_guard_post(p):
+    """Room 2: up the tower to the perch, shoot the drone as it passes (fire
+    whenever no shot is flying) until it's destroyed, then down the far
+    side: the step, then the floor."""
+    p.hop(152, 32, 51)                                   # stair 1
+    p.hop(128, 52, 67)                                   # stair 2
+    p.hop(104, 68, 83)                                   # stair 3
+    p.hop(80, 84, 99)                                    # the perch
+    p.until(lambda s: s.px >= 90 or (s.vx == 0 and s.px >= 86), R)   # face right, at its edge
+    p.press(0, 8)
+    for _ in range(3000):
+        if not p.s.d_hp:
+            break
+        p.press(F if not p.s.s_on and not p.s.fprev else 0)
+    assert p.s.d_hp == 0 and p.s.locked == 0 and not p.s.dead, "planner: drone not destroyed"
+    p.hop(104, 100, 111)                                 # the step down
+    p.hop(176, 112, 155)                                 # the floor
+
+
+def to_room_1(p):
+    to_room_2(p)
+    clear_guard_post(p)
     p.until(lambda s: s.room == 1 and s.xfer == 0, R)
 
 
@@ -276,11 +354,11 @@ def switching_inputs():
     # walk back right and through the door: the others follow
     p.until(lambda s: s.px >= 60, R)
     p.until(lambda s: s.px >= 100, R)
-    p.until(lambda s: s.px >= 134 or s.room == 1, D | R)
-    p.until(lambda s: s.room == 1 and s.xfer == 0, R)
+    p.until(lambda s: s.px >= 134 or s.room == 2, D | R)
+    p.until(lambda s: s.room == 2 and s.xfer == 0, R)
     log.append((p.s.px, p.s.hx1, p.s.hx2, p.s.hy1, p.s.hy2))
     p.press(0, 3)
-    p.press(K)                                           # Ace takes over in room 1
+    p.press(K)                                           # Ace takes over in room 2
     p.press(0, 9)
     log.append((p.s.act, p.s.px, p.s.room))
     return p.seq, log, ace_x
@@ -323,19 +401,66 @@ def lift_b_squash_inputs():
     return p.seq, p.s
 
 
+def guard_post_inputs():
+    """Room 2: climb, shoot the drone down (3 hits), down the far side, out
+    through the opened door."""
+    p = Planner()
+    to_room_2(p)
+    hp = []
+    p.hop(152, 32, 51)
+    p.hop(128, 52, 67)
+    p.hop(104, 68, 83)
+    p.hop(80, 84, 99)
+    p.until(lambda s: s.px >= 90 or (s.vx == 0 and s.px >= 86), R)
+    p.press(0, 8)
+    locked_before = p.s.locked
+    for _ in range(3000):
+        if not p.s.d_hp:
+            break
+        if not hp or hp[-1] != p.s.d_hp:
+            hp.append(p.s.d_hp)
+        p.press(F if not p.s.s_on and not p.s.fprev else 0)
+    hp.append(p.s.d_hp)
+    after = (p.s.locked, p.s.rsolved2, p.s.d_boom > 0)
+    p.hop(104, 100, 111)
+    p.hop(176, 112, 155)
+    p.until(lambda s: s.room == 1 and s.xfer == 0, R)
+    return p.seq, locked_before, hp, after
+
+
+def bomb_inputs():
+    """Room 2, drone alive: over the tower to the floor under its patrol;
+    a bomb kills him; he respawns at the guard post's door."""
+    p = Planner()
+    to_room_2(p)
+    p.hop(152, 32, 51)
+    p.hop(128, 52, 67)
+    p.hop(104, 68, 83)
+    p.hop(80, 84, 99)
+    p.hop(104, 100, 111)
+    p.hop(176, 112, 155)
+    p.until(lambda s: s.dead, 0)
+    killed_by_bomb = p.s.b_on == 0
+    p.until(lambda s: not s.dead, 0)
+    p.press(0, 5)
+    return p.seq, killed_by_bomb, p.s
+
+
 class ModelMatchesCartridge(unittest.TestCase):
     def check(self, inputs, label):
         a = Atari()
         try:
             for i, f in enumerate(FIELDS):
                 self.assertEqual(a.lbl[f], a.lbl["px_f"] + i, f"zero-page order changed: {f}")
+            for i, f in enumerate(CFIELDS[:14]):
+                self.assertEqual(a.lbl[f], a.lbl["cs"] + i, f"combat block order changed: {f}")
             room = pm.World.from_rooms(ROOMS)
             a.run(30)
             model = read(a)
             prev = 0                 # the game acts on the stick one frame late,
             for i, stick in enumerate(inputs):   # on the space bar at once
-                a.run(1, left=bool(stick & L), right=bool(stick & R),
-                      up=bool(stick & U), down=bool(stick & D), key=" " if stick & K else None)
+                a.run(1, left=bool(stick & L), right=bool(stick & R), up=bool(stick & U),
+                      down=bool(stick & D), fire=bool(stick & F), key=" " if stick & K else None)
                 model = pm.step(room, model, (prev & ~K) | (stick & K))
                 prev = stick
                 real = read(a)
@@ -401,8 +526,8 @@ class ModelMatchesCartridge(unittest.TestCase):
         self.assertEqual(log[1], (2, 84, ace_x))          # Max; Ace waits where he stopped
         self.assertEqual(log[2], (0, 100))                # Jake back where he was
         self.assertEqual(log[3], 0)                       # refused under the shaft
-        self.assertEqual(log[4], (18, 9, 0, 156, 156))    # single file at room 1's door
-        self.assertEqual(log[5], (1, 9, 1))               # Ace, next in line
+        self.assertEqual(log[4], (18, 9, 0, 156, 156))    # single file at room 2's door
+        self.assertEqual(log[5], (1, 9, 2))               # Ace, next in line
         self.check(seq, "switching")
 
     def test_second_lift_ride_to_ledge_h(self):
@@ -415,6 +540,19 @@ class ModelMatchesCartridge(unittest.TestCase):
         seq, end = lift_b_squash_inputs()
         self.assertEqual((end.room, end.px, end.dead), (1, 18, 0))   # crushed, respawned
         self.check(seq, "lift B squash")
+
+    def test_guard_post_shoot_the_drone_open_the_door(self):
+        seq, locked_before, hp, after = guard_post_inputs()
+        self.assertEqual(locked_before, 1)                 # door barred while it flies
+        self.assertEqual(hp, [3, 2, 1, 0])                 # three hits
+        self.assertEqual(after, (0, 1, True))              # barrier open, room done, exploding
+        self.check(seq, "guard post")
+
+    def test_guard_post_bomb_kills(self):
+        seq, killed_by_bomb, end = bomb_inputs()
+        self.assertTrue(killed_by_bomb)
+        self.assertEqual((end.room, end.px, end.py, end.d_hp), (2, 18, 156, 3))
+        self.check(seq + random_inputs(9, 300), "bomb + seed 9")
 
     def test_ceiling_grace(self):
         for target, dies in ((14, 0), (15, 0), (16, 1)):    # 1, 2, 3 px under the ledge

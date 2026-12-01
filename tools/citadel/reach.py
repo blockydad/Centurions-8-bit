@@ -19,7 +19,9 @@ only up to the moment he dies.
 
 Cells marked 'x' in a room (ceiling/decoration only) are not required.
 
-Rooms are checked one at a time, from every way into them (the start
+A room's drone is taken as already shot down (its barred door open): the
+planned run in tests/test_physics_model.py proves it can be shot from the
+perch. Rooms are checked one at a time, from every way into them (the start
 spot, and each door with a room behind it); every door must be reachable
 too, so Jake can always go on and come back. A move that takes Jake
 through a door counts as reaching that door.
@@ -139,6 +141,8 @@ def lift_phases(room):
     out = []
     cycle = [2 * (ev["bottom"] - ev["top"]) + ev["wait_bottom"] + ev["wait_top"]
              for ev in room.lifts[:room.nlifts]]
+    if not cycle:
+        return [(s.ev_y, s.ev_t, s.ev_s, s.e2_y, s.e2_t, s.e2_s)]
     n = cycle[0] if room.nlifts == 1 else 2 * max(cycle)
     for _ in range(n):
         out.append((s.ev_y, s.ev_t, s.ev_s, s.e2_y, s.e2_t, s.e2_s))

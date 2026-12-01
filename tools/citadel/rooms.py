@@ -6,6 +6,8 @@ A room is 40 x 24 cells; each cell is 4 px wide and 8 px tall.
   '='  walkway top (solid; grating with a lit edge, red lights at its ends)
   'x'  solid block meant only as a ceiling/decoration - the reachability
        check does not require Jake to be able to stand on it
+  'B'  energy barrier across a door: solid until the room's challenge is
+       done (its drone destroyed), then open air
   '.'  open air
 
 Rooms are flip-screen: a gap in the left or right wall is a door, and
@@ -30,7 +32,7 @@ outer rooms cut into the mountain, "panels" deeper inside the base.
 """
 
 ROOMS = [
-    dict(name="outer cave", background="rock", exits=dict(right=1),
+    dict(name="outer cave", background="rock", exits=dict(right=2),
          map=[
              "########################################",  # 0
              "#......................................#",  # 1
@@ -61,7 +63,7 @@ ROOMS = [
          # to the level of ledge D
          elevators=[dict(x=4, top=72, bottom=176, wait_bottom=60, wait_top=60)]),
 
-    dict(name="inner hall", background="panels", exits=dict(left=0),
+    dict(name="inner hall", background="panels", exits=dict(left=2),
          map=[
              "########################################",  # 0
              "#......................................#",  # 1
@@ -95,6 +97,41 @@ ROOMS = [
                     dict(x=132, top=32, bottom=176, wait_bottom=30, wait_top=70)]),
 ]
 
+ROOMS.append(
+    dict(name="guard post", background="panels", exits=dict(left=0, right=1),
+         map=[
+             "########################################",  # 0
+             "#......................................#",  # 1
+             "#......................................#",  # 2
+             "#......................................#",  # 3
+             "#......................................#",  # 4
+             "#......................................#",  # 5
+             "#......................................#",  # 6
+             "#......................................#",  # 7  the drone patrols at y 64..71, x 116..151
+             "#......................................#",  # 8
+             "#......................................#",  # 9
+             "#....................====..............#",  # 10  perch (top y = 80): level with the drone
+             "#....................####..............#",  # 11
+             "#....................####..............#",  # 12
+             "#................====####===...........#",  # 13  stair 3 (top 104), and the step down (right)
+             "#................###########...........#",  # 14
+             "#................###########...........#",  # 15
+             "#............====###########...........#",  # 16  stair 2 (top 128)
+             "#............###############...........#",  # 17
+             "#............###############...........#",  # 18
+             "........=====###############...........B",  # 19  stair 1 (top 152); doors: left to
+             "........####################...........B",  # 20  room 0, right to room 1 - barred (B)
+             "........####################...........B",  # 21  until the drone is down
+             "#======================================#",  # 22  floor (top y = 176)
+             "########################################",  # 23
+         ],
+         elevators=[],
+         # a Doom drone patrolling left-right at a fixed height, dropping
+         # bombs; 3 hits destroy it and open the barred door. Climb the
+         # tower to the perch to get level with it; the far side has a step
+         # down (dropping straight from the perch is a deadly fall).
+         drone=dict(x0=116, x1=144, y=64, start=130)))
+
 START_ROOM = 0
 START_SPAWN = (100, 156)      # sprite left edge x, top y: on the floor, clear air above
 
@@ -117,7 +154,7 @@ def standing_spot_ok(room, x, y=ARRIVE_Y):
     m = room["map"]
     cols = {(x + 1) >> 2, (x + 6) >> 2}
     rows = range(y >> 3, (y + 19) // 8 + 1)
-    clear = all(m[r][c] == "." for r in rows for c in cols)
+    clear = all(m[r][c] in ".B" for r in rows for c in cols)   # (a barrier is open by then)
     floor = all(m[(y + 20) >> 3][c] in SOLID_CELLS for c in cols)
     cl = x & 0xFC
     away = all(cl > ev["x"] + EV_W - 1 or cl + 11 < ev["x"] for ev in room["elevators"])
@@ -131,9 +168,10 @@ DOOR_X = {"left": 0, "right": 153}    # where Jake appears coming through a door
 
 
 def door_rows(room, side):
-    """Rows of the open door cells in the room's left or right wall."""
+    """Rows of the door cells in the room's left or right wall (open, or
+    barred by 'B' until the room's challenge is done)."""
     c = 0 if side == "left" else 39
-    return [r for r in range(len(room["map"])) if room["map"][r][c] == "."]
+    return [r for r in range(len(room["map"])) if room["map"][r][c] in ".B"]
 
 
 def entries(i):
@@ -149,7 +187,12 @@ def entries(i):
 
 for _i, _room in enumerate(ROOMS):
     _m = _room["map"]
-    assert 1 <= len(_room["elevators"]) <= 2, _room["name"]
+    assert 0 <= len(_room["elevators"]) <= 2, _room["name"]
+    _room.setdefault("drone", None)
+    # combat budget (design.md): a room with a drone has no lifts (the
+    # drone takes player 3, its bombs and the hero's shots the missiles)
+    assert not (_room["drone"] and _room["elevators"]), _room["name"]
+    assert ("B" in "".join(_room["map"])) == bool(_room["drone"]), _room["name"]
     assert len(_m) == 24 and all(len(r) == 40 for r in _m), _room["name"]
     assert _m[FLOOR_ROW].strip("#=") == "", _room["name"]
     for _side, _c in (("left", 0), ("right", 39)):
