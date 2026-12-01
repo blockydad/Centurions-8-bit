@@ -117,6 +117,8 @@ def elevator(room, s):
 
 
 def _death_step(room, s):
+    if s.on_ev:                       # crushed on the lift: remains ride it
+        s.py = (s.ev_y - 20) & 0xFF
     s.dead_t = (s.dead_t + 1) & 0xFF
     if s.dead_t >= DEAD_FRAMES:
         s.dead = s.dead_t = 0
@@ -192,8 +194,11 @@ def _physics(room, s, ev_dy):
     if s.on_ev and ev_dy:
         s.py = (s.py + ev_dy) & 0xFF
         if ev_dy < 0 and _row_hit(room, s, _box_top(s)):
-            s.py = (s.py + 1) & 0xFF
-            s.on_ev = 0
+            # crushed against the ceiling; remains squeezed onto the lift
+            s.dead, s.dead_t = 1, 0
+            s.px, s.px_f = (ev["x"] + 4) & 0xFF, 0
+            s.vx = s.vy = 0
+            return s
 
     # ---- duck ----
     if s.ducking:
@@ -280,7 +285,8 @@ def _physics(room, s, ev_dy):
     if not s.vy & 0x8000:
         feet = (s.py + 20) & 0xFF
         on_lift = (_lift_x(room, s) and ((s.ev_y + 3) & 0xFF) >= pfeet
-                   and feet >= s.ev_y)
+                   and feet >= s.ev_y
+                   and not _row_hit(room, s, (s.ev_y - 1) & 0xFF))
         if on_lift:
             s.py = (s.ev_y - 20) & 0xFF
             s.py_f = 0

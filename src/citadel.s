@@ -361,9 +361,21 @@ Physics:
         sta tmp
         jsr RowHit
         beq @nocarry
-        inc py                          ; blocked: stay put, the lift passes
+        ; blocked: the lift crushes him against the ceiling. His remains
+        ; are squeezed onto the lift (centred: the blood spans its 16 px
+        ; exactly, clear of the brick) and ride it (DeathStep).
+        lda #1
+        sta dead
         lda #0
-        sta on_ev
+        sta dead_t
+        sta px_f
+        sta vx_l
+        sta vx_h
+        sta vy_l
+        sta vy_h
+        lda #EV_X + 4
+        sta px
+        rts
 @nocarry:
 
         ; ---- duck: down on the ground; stand up only where there's room ----
@@ -675,6 +687,11 @@ Physics:
         adc #20
         cmp ev_y
         bcc @noev                       ; feet haven't reached it yet
+        ldx ev_y                        ; standing on it would sink his feet
+        dex                             ; into a tile he straddles? then the
+        stx tmp                         ; tile holds him and the lift goes on
+        jsr RowHit
+        bne @noev
         lda ev_y                        ; stand on the lift
         sec
         sbc #20
@@ -840,7 +857,13 @@ LiftBox:
 
 ; DeathStep: count the death sequence; then respawn at the room's start.
 DeathStep:
-        inc dead_t
+        lda on_ev                       ; crushed on the lift: the remains ride it
+        beq @nr
+        lda ev_y
+        sec
+        sbc #20
+        sta py
+@nr:    inc dead_t
         lda dead_t
         cmp #DEAD_FRAMES
         bcc @x

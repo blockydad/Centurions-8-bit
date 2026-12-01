@@ -110,6 +110,43 @@ def squash_inputs():
     return p.seq
 
 
+def board_lift(p):
+    p.onto_step()
+    p.until(lambda s: s.px <= 24, L)
+    p.press(0, 15)
+    p.until(lambda s: s.ev_s == 3 and s.ev_y == 154)
+    p.until(lambda s: s.on_ev, L)
+    p.press(0, 5)
+
+
+def straddle_inputs():
+    """Ride to the top, stand half on ledge D: the lift sinks away, the
+    ledge holds him; it comes back up and picks him up."""
+    p = Planner()
+    board_lift(p)
+    p.until(lambda s: s.ev_s == 2)
+    p.until(lambda s: s.px >= 14, R)
+    p.press(0, 10)
+    assert p.s.px + 1 < 20 and p.s.on_ev, "planner: not straddling"
+    p.until(lambda s: s.ev_s == 3)
+    p.until(lambda s: s.ev_s == 2)
+    p.press(0, 20)
+    return p.seq
+
+
+def crush_inputs():
+    """Ride up with his head under ledge D: crushed, remains ride the lift,
+    respawn."""
+    p = Planner()
+    board_lift(p)
+    p.until(lambda s: s.ev_s == 1 and s.ev_y < 140)
+    p.until(lambda s: s.px >= 14, R)
+    p.until(lambda s: s.dead)
+    p.until(lambda s: not s.dead)
+    p.press(0, 10)
+    return p.seq
+
+
 class ModelMatchesCartridge(unittest.TestCase):
     def check(self, inputs, label):
         a = Atari()
@@ -144,6 +181,12 @@ class ModelMatchesCartridge(unittest.TestCase):
 
     def test_planned_squash_and_respawn(self):
         self.check(squash_inputs() + random_inputs(4, 600), "squash + seed 4")
+
+    def test_planned_straddle_ledge(self):
+        self.check(straddle_inputs(), "straddle")
+
+    def test_planned_crush_against_ledge(self):
+        self.check(crush_inputs() + random_inputs(6, 300), "crush + seed 6")
 
     def test_planned_lift_then_random(self):
         self.check(lift_ride_inputs()[:400] + random_inputs(5, 1200), "lift + seed 5")

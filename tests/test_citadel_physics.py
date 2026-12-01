@@ -411,6 +411,41 @@ class DuckAndLift(RoomBase):
         self.assertEqual(st["on_ev"], 0)
         self.assertLess(st["vy"], -2)
 
+    def ride_to_top(self):
+        self.board_from_step()
+        self.until(lambda s: s["ev_s"] == 2)               # waiting level with ledge D
+
+    def test_straddling_a_ledge_it_holds_him_as_the_lift_sinks(self):
+        self.ride_to_top()
+        self.until(lambda s: s["x"] >= 14, right=True)     # half on ledge D, half on the lift
+        self.a.run(10)
+        self.assertLess(int(self.s()["x"]) + 1, LIFT_X1 + 1)   # still straddling
+        st = self.until(lambda s: s["ev_s"] == 3 and s["ev_y"] > LIFT_TOP + 10)
+        for _ in range(60):                                # lift sinks away beneath him
+            self.a.run(1)
+            st = self.full()
+            self.assertEqual((st["y"], st["grounded"], st["on_ev"]), (LEDGE_D_Y, 1, 0))
+        # ...and the lift coming back up picks him up again
+        st = self.until(lambda s: s["ev_s"] == 2)
+        self.assertEqual((st["y"], st["on_ev"], st["dead"]), (LEDGE_D_Y, 1, 0))
+
+    def test_lift_crushes_him_against_a_ledge_underside(self):
+        self.board_from_step()
+        self.until(lambda s: s["ev_s"] == 1 and s["ev_y"] < 140)
+        self.until(lambda s: s["x"] >= 14, right=True)     # head under ledge D
+        st = self.until(lambda s: s["dead"] == 1)
+        self.assertEqual(st["ev_y"] - 20, LEDGE_D_Y + 27)  # head pressed into ledge D's underside
+        for _ in range(85):                                # remains ride the lift,
+            st = self.full()                               # squeezed onto it
+            if not st["dead"]:
+                break
+            self.assertEqual(st["x"], LIFT_X0 + 4)
+            self.assertEqual(int(st["y"]) + 20, st["ev_y"])
+            self.a.run(1)
+        self.a.run(10)
+        st = self.full()
+        self.assertEqual((st["dead"], st["x"], st["y"]), (0, 100.0, FLOOR_Y))
+
     def test_lift_underside_is_solid_and_jumping_into_it_is_fatal(self):
         # arrive under the lift while it's away at the top...
         self.until(lambda s: s["ev_s"] == 1 and s["ev_y"] < 130)

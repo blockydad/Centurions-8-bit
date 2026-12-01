@@ -318,7 +318,12 @@ plus a mission-specific twist.
   Built in test room v6: a 16 px lift (hardware player 3) on a fixed cycle
   — wait 60 frames, move 1 px/frame, wait 60, return; Jake rides it, steps
   or jumps off. **The lift is solid on all sides (Josh, v8):** walking into
-  its side stops him flush; jumping into its underside bumps his head. The
+  its side stops him flush; jumping into its underside bumps his head.
+  **Straddling (Josh, v9):** half on the lift and half on a ledge, the
+  ledge holds him when the lift sinks (he never sinks into brick); the lift
+  coming back up picks him up again. Carried up with his head under a
+  ledge, he is crushed against it; his remains are squeezed onto the lift
+  (centred, clear of the brick) and ride it until he respawns. The
   reachability check tries waiting for it and riding it through its whole
   cycle. **Speed and pauses signed off by Josh after v6.**
   - **Varied timing** (Josh): lifts must not all share one pause length, to
@@ -376,6 +381,10 @@ plus a mission-specific twist.
    squatting, lift pipe with a shaded edge, squash death + respawn, separate
    top/bottom lift pauses. Josh approved the squat.
    v8 (`dist/citadel_room_test_v8.car`, 48 tests): lift solid underneath and
-   at the sides, striated grey pipe shadow, blood-and-melt death. Awaiting
-   Josh's look.
+   at the sides, striated grey pipe shadow, blood-and-melt death. Josh: all
+   checks out; blood colour stays.
+   v9 (`dist/citadel_room_test_v9.car`, 52 tests): straddling a ledge on
+   the lift (held by the ledge going down, picked up again, crushed going
+   up). Pipe shadow as tiny X's: open — the shaded strip is 2 px wide and
+   the smallest X is 3x3; options in `previews/pipe_shadow_options.png`.
 5. Then the missions, one at a time.
