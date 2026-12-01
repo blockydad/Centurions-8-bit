@@ -21,7 +21,7 @@ Status of each item: **Decided**, **TBD** (open design question), or
    three hero missions can be played in any order.
 4. **Missions 1–3** in the player's chosen order (Decided), each ending in a
    mini-boss fight against **Hacker**.
-5. **Terror Citadel** unlocks only after all three hero missions are complete
+5. **Dominion Descent** unlocks only after all three hero missions are complete
    (Decided). Final boss: **Doc Terror** (appears nowhere else).
 6. **Victory screen.**
 
@@ -34,12 +34,12 @@ Storyline: TBD. Mission order may later depend on the story (TBD).
 | Tidal Siege | Max Ray (sea) | Side-scrolling shooter (R-Type); bi-directional like Defender if feasible | Aquatic | One continuous level → Hacker |
 | Stratosphere Strike | Ace McCloud (air) | Vertical scrolling shooter (1942) | Sky, not explicitly over water | One continuous level → Hacker |
 | Desert Intercept | Jake Rockwell (land) + Shadow | Overhead run-and-gun (Commando / Front Line) | Desert: terrain, textures, colors | One continuous level → Hacker |
-| Terror Citadel | All three | Multi-room platformer (Montezuma's Revenge) | Interior fortress | ~12–16 flip-screen rooms → Doc Terror |
+| Dominion Descent | All three | Multi-room platformer (Montezuma's Revenge) | Doc Terror's underground HQ, Dominion | ~12–16 flip-screen rooms → Doc Terror |
 
 - **Desert Intercept:** Shadow accompanies Jake and can be sent to complete
   on-screen tasks; control may switch from Jake to Shadow mid-mission when an
   objective calls for it (Proposed shape; details TBD).
-- **Terror Citadel:** interchangeable control of all three heroes (details TBD).
+- **Dominion Descent:** interchangeable control of all three heroes (details TBD).
   This is the only mission with jumping physics.
 - The old "36 rooms" structure from the Gemini attempt is retired.
 
@@ -89,7 +89,7 @@ score threshold grants extra lives (see Lives). Nothing built yet.
 
 ## Feel
 
-**Controls (Terror Citadel)** — Decided (Josh): **jump = stick up**
+**Controls (Dominion Descent)** — Decided (Josh): **jump = stick up**
 (up-left / up-right jump in that direction); holding up longer jumps higher.
 The **fire button is reserved for shooting**.
 **No ladders; elevators instead** — Decided (Josh). Up always means jump;
@@ -106,7 +106,7 @@ fails if any exist. Blocks meant only as ceilings or decoration are marked
 `x` in the room map and skipped. The checker's jump limits come from the
 measured jump, which the physics tests pin down.
 
-**Platforming physics (Terror Citadel)** — Decided target: *Super Mario Bros.,
+**Platforming physics (Dominion Descent)** — Decided target: *Super Mario Bros.,
 not Moon Patrol.* Mid-air steering allowed; nothing floaty. Concrete rules,
 each one an automated test:
 - fast, snappy rise; gravity on the way down stronger than on the way up
@@ -134,7 +134,7 @@ via two overlapped hardware players. Ships ~8–12 px.
   (≈60 KB for 30 s). Optional: a 1–2 s sampled "Power Xtreme!" sting (~3 KB) — Proposed.
 - Missions 1–3: minimal music; emphasis on a varied set of sound effects and
   audible texture.
-- Terror Citadel: music can be more forward to convey gravity.
+- Dominion Descent: music can be more forward to convey gravity.
 
 ## Memory budget (64 KB cartridge, first estimate)
 
@@ -282,21 +282,41 @@ straight into the battle zone already wearing his system. The beam-in
   hidden beneath the Arctic (the fan wiki places it under the mountains
   of Greenland). It has a manufacturing facility that builds his robot
   troops, power generators, an energy shaft, and an escape tunnel (D-46).
-  In "To Dare Dominion" (parts 1–2) the Centurions finally break in.
+  In one two-part episode the Centurions finally break in.
   These are all ready-made room ideas.
-- **Rename (Open):** "Terror Citadel" is to change to a name with
-  Dominion in it. Candidates:
-  - Dominion Descent (Josh)
-  - To Dare Dominion
-  - Dominion Breach
-  - Dominion Down
-  Until Josh picks, code and tests keep the working name "citadel".
+- **Name (Decided, Josh): Dominion Descent** (replaces the working title "Terror Citadel").
+  Code, files and tests keep the internal name "citadel"; only what the
+  player sees uses the new name.
+- **Naming rule (Decided, Josh):** nothing in the game is named verbatim
+  from the show (no episode titles, places' minor names, etc.) apart from
+  the obvious: character names, Sky Vault, Dominion, the weapon systems.
+  Show details are inspiration for rooms, not labels.
+
+### Backgrounds and parallax (Josh asked; Claude's answers)
+- **Textured backgrounds: yes.** The background behind a room is made of
+  the same 8x8 tiles as the platforms, so it can be patterned (plates,
+  rock, ice). It just has to stay darker and quieter than anything Jake
+  can stand on, so platforms read at a glance. Which tiles are solid is a
+  separate table, so a textured wall behind him is pure scenery (like the
+  lift pipe). Colour changes partway down the screen (display list
+  interrupts) can add gradients or a different tint per band.
+- **Parallax: possible, and the sea mission is the right place for it.**
+  The Atari can scroll each horizontal band of the screen at its own
+  speed. Plan for Tidal Siege, to prove early in that mission's build:
+  - sky above the waterline: still, or very slow clouds;
+  - distant underwater ridges: slow;
+  - the seabed and the action band: full speed.
+  It costs little processor time and only the map data for each band.
+  The catch: a band can't overlap another, so it reads as layered strips
+  (classic 16-bit-style horizon layers), not see-through layers.
+  Stratosphere Strike could use the same trick vertically (slow cloud
+  layer) if it's wanted.
 - **Look (Open):** the purple brick of the test room was a placeholder
   and is not the final look (Josh).
   - No text source found describes Dominion's colours or textures, so the
     look needs reference.
   - **Action item (Josh):** a few screenshots of Dominion's interior from
-    the show (the "To Dare Dominion" episodes are the best bet).
+    the show (the two-part episode where the heroes break in is the best bet).
   - Proposed direction until those arrive, from what the sources do say
     (Arctic, underground, a factory): cold steel greys and icy blues,
     riveted plates and grating rather than brick, dark rock where the
@@ -402,7 +422,7 @@ plus a mission-specific twist.
   speed a bit lower, but turning stays instant (no tank controls). Holding
   fire locks the facing so he can strafe.
 
-### Terror Citadel — all three on foot (platformer)
+### Dominion Descent — all three on foot (platformer)
 - Fire = each hero's hand weapon (signed-off physics; jump on stick up).
 - **Down = duck/squat** (Decided, Josh): collision box shrinks from 20 to
   12 px tall, so challenges can use low passages and head-height shots.
@@ -483,7 +503,7 @@ plus a mission-specific twist.
 
 1. Toolchain + test harness. ✅ toolchain; harness next.
 2. Title screen preview → approval. ✅ poster direction approved; final art later.
-3. One Terror Citadel room: Jake walks, jumps, handles ledges; physics tests pass.
+3. One Dominion Descent room: Jake walks, jumps, handles ledges; physics tests pass.
    ✅ Done. Josh signed off physics and controls after v2. v3
    (`dist/citadel_room_test_v3.car`, 26 tests): Jake's nose pixel removed,
    grey suit accents (chest/belly/hip ports, gloves, knees, soles), reachability
