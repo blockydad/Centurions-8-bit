@@ -43,6 +43,32 @@ Storyline: TBD. Mission order may later depend on the story (TBD).
   This is the only mission with jumping physics.
 - The old "36 rooms" structure from the Gemini attempt is retired.
 
+### Shared structure: checkpoints and rising difficulty (Josh's idea)
+- **Decided (Josh):** each of missions 1–3 is one long level split by
+  checkpoints; each section after a checkpoint is harder than the last;
+  the level ends in the boss fight (Hacker). Doc Terror ends operation 4.
+- **Proposed numbers (Claude, for Josh to confirm):** 3 checkpoints, so 4
+  sections, then the boss, in every operation. The Citadel matches the
+  same count: its ~16 rooms form 4 wings of ~4 rooms, a checkpoint at the
+  start of each wing, each wing harder, Doc Terror after the 4th. Dying
+  sends you back to the last checkpoint, not the mission start.
+- What "harder" turns into differs per mission (more and faster enemies,
+  denser fire, tighter lift timing in the Citadel) but always comes from
+  one small per-section table, so the ramp is tunable in one place.
+
+### Difficulty levels (Proposed, Josh asked if feasible: yes)
+- Chosen once on the start screen, e.g. Easy / Normal / Hard.
+- Cheap on a 64 KB cartridge: one small table of numbers per level
+  (enemy speed, fire rate and hit points, how many hits or lives the
+  heroes get, capsule contents), read by the same code: a few dozen bytes,
+  no extra levels or art.
+- What stays the same at every level: the signed-off movement and
+  controls, and the room layouts. Lift timing stays too, unless Josh
+  wants it varied, because every needed surface must stay reachable;
+  the reachability check would then run once per difficulty.
+- Each difficulty multiplies the per-section ramp above, so Hard is a
+  steeper climb rather than a different game.
+
 ## Feel
 
 **Controls (Terror Citadel)** — Decided (Josh): **jump = stick up**
@@ -339,7 +365,8 @@ plus a mission-specific twist.
     for depth. No purple (Josh, v8). **Shaded edge = grey/black
     checkerboard over the pipe's right 2 px (Decided, Josh after v9)**: he
     asked for tiny X's; a 3x3 X doesn't fit 2 px, and he chose the checker
-    over widening the shade.
+    over widening the shade. **Locked in for every elevator in the game**
+    (Josh, after v10).
   - **Squash death** (Josh, v7/v8): standing on the ground under a
     descending lift kills Jake. In mid-air he is knocked down ahead of it
     and then crushed on landing: being under a lift is deadly; only
