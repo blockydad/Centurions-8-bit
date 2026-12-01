@@ -70,6 +70,10 @@ can extra lives be earned? Claude's first thoughts, to react to later:
   Vault capsule at a telegraphed hard spot (fits the capsule rules); a
   score threshold. Difficulty level sets the starting count.
 
+### Scoring (Open — Josh, to decide later)
+Whether the game keeps a score at all, what earns points, and whether a
+score threshold grants extra lives (see Lives). Nothing built yet.
+
 ### Difficulty levels (Proposed, Josh asked if feasible: yes)
 - Chosen once on the start screen, e.g. Easy / Normal / Hard.
 - Cheap on a 64 KB cartridge: one small table of numbers per level
