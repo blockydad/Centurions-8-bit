@@ -512,7 +512,7 @@ third time, escalating per encounter) is retired.
 
 - **Missions 1–3 (Decided, Josh):** each ends in a fight with one of
   Doc Terror's specialised robot forces, matched to the environment.
-  Which unit for which mission is Proposed (Claude, for Josh):
+  Which unit for which mission (Decided, Josh confirmed Claude's proposal):
   - Tidal Siege (Max): a giant robot shark, the leader of the aquatic
     drones Max fights through the level.
   - Stratosphere Strike (Ace): a heavy flying command craft that
@@ -525,7 +525,7 @@ third time, escalating per encounter) is retired.
   1. Hacker first: a preliminary boss, bare-headed (no helmet).
   2. Doc Terror after him: the final boss (claw arm, bare cyborg face).
   Reaching the last checkpoint starts the Hacker fight. A death during
-  Doc Terror restarts Doc Terror only, not Hacker (Proposed).
+  Doc Terror restarts Doc Terror only, not Hacker (Decided, Josh).
 - Source note: the list of Doc Terror's robot forces came via Gemini
   (Josh); it is used as inspiration only, under the naming rule.
 
