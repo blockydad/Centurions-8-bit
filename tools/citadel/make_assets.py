@@ -15,7 +15,8 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from rooms import TEST_ROOM, TEST_SPAWN, TEST_ELEVATORS, EV_W, SOLID_CELLS  # noqa: E402
+from rooms import (TEST_ROOM, TEST_SPAWN, TEST_ELEVATORS, EV_W, SOLID_CELLS,  # noqa: E402
+                   TEST_BACKGROUND)
 import backgrounds  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -64,8 +65,8 @@ ROCK_A = ["0300", "3110", "0013", "1001", "0130", "1003", "3010", "0130"]
 ROCK_B = ["1003", "0130", "3001", "0310", "1000", "0131", "0300", "3011"]
 # background texture: irregular styles in backgrounds.py (Josh, after v11:
 # the regular grid read as "what is this surface?"). Being explored:
-# CITADEL_BG picks one for a build.
-BG_STYLE = os.environ.get("CITADEL_BG", "mixed")
+# Each room names its style (rooms.py); CITADEL_BG overrides it for previews.
+BG_STYLE = os.environ.get("CITADEL_BG", TEST_BACKGROUND)
 BG_GLYPHS, bg_code = backgrounds.STYLES[BG_STYLE](ROOM)
 assert all(32 <= i < 96 for i in BG_GLYPHS)
 

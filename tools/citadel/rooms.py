@@ -47,6 +47,11 @@ TEST_ROOM = [
 ]
 TEST_SPAWN = (100, 156)       # sprite left edge x, top y: on the floor, clear air above
 
+# Background texture (tools/citadel/backgrounds.py), by how deep into
+# Dominion the room is (Josh): "rock" for the outer rooms cut into the
+# mountain, "panels" (bulkhead plates) deeper inside the base.
+TEST_BACKGROUND = "rock"
+
 # One lift in the shaft at the far left (x 4..19), from the floor up to the
 # level of ledge D.
 TEST_ELEVATORS = [dict(x=4, top=72, bottom=176, wait_bottom=60, wait_top=60)]

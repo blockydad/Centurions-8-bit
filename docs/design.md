@@ -356,8 +356,15 @@ straight into the battle zone already wearing his system. The beam-in
     Options in `previews/dominion_background_options.png` (code:
     `tools/citadel/backgrounds.py`): A bulkhead panels of varied sizes,
     B raw rock thinning towards the middle, C rock near the walls giving
-    way to panels (in v12 for now). Conduits were tried and dropped:
-    long horizontal pipes read as platforms. Awaiting Josh's pick.
+    way to panels. Conduits were tried and dropped: long horizontal
+    pipes read as platforms.
+  - **Decided (Josh, after v12):** A and B both, by depth: raw rock (B)
+    in the outer rooms cut into the mountain, bulkhead panels (A) deeper
+    inside the base. Each room names its style in `rooms.py`. C dropped
+    (the mix looked odd). Rock: keep the heavier texture near the walls,
+    but no larger diagonal bits (they read as glitches) - only single
+    specks and small horizontal clumps. v13: test room in rock;
+    `previews/dominion_backgrounds.png` shows both.
   - Room tiles use 4 colours plus the background, so the palette is
     small. Each wing (checkpoint section) can shift it, e.g. outer ice
     caves → factory → reactor core.

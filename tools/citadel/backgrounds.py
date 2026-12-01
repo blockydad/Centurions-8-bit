@@ -65,16 +65,16 @@ def panels(room, seed=7):
 # in clumps, denser near the room's border, thinning towards the middle,
 # with the odd crack.
 SPECKS = {
+    # single specks and small horizontal clumps only - no diagonal runs
+    # (Josh, v12: the larger diagonal bits read as glitches)
     1: [[E, E, "0100", E, E, E, "0003", E], [E, "3000", E, E, E, E, E, "0010"],
         [E, E, E, E, "0030", E, E, E], [E, E, E, "1000", E, E, E, E]],
     2: [["0100", E, E, E, "0003", E, E, E], [E, "0030", E, E, E, E, "1000", E],
         [E, E, "3000", E, E, "0010", E, E], ["0001", E, E, E, E, E, "0300", E]],
-    3: [["0300", "0010", E, E, "1003", E, E, "0100"], ["1000", E, "0130", E, E, E, "3001", E],
-        [E, "0103", E, "1000", E, "0030", E, E], ["0010", E, E, "3100", E, E, "0001", E]],
-    4: [["0310", "1003", "0100", E, "3001", "0130", E, "1000"],   # a crack
-        ["0013", "0130", "1300", "3000", E, "0001", "0030", E],
-        ["1030", E, "0131", "0010", "0300", E, "1003", "0130"],
-        ["3100", "0310", "0031", "0003", E, "1000", "0310", E]],
+    3: [["0310", E, E, E, "1000", E, E, "0003"], [E, "1300", E, E, E, "0001", E, "0100"],
+        ["0003", E, E, "0130", E, E, E, "1000"], [E, "0010", E, E, "3100", E, E, E]],
+    4: [["0310", E, "1000", E, "0013", E, "0100", E], [E, "1300", E, "0001", E, "0310", E, "3000"],
+        ["1000", E, "0130", E, E, "3100", E, "0010"], [E, "0031", E, "1300", E, E, "0103", E]],
 }
 
 
@@ -105,29 +105,6 @@ def rock(room, seed=11):
     return glyphs, code
 
 
-# --------------------------------------------------------------------------
-# C: rock near the border giving way to bulkhead panels inside - the
-# fortress built into the mountain
-def mixed(room):
-    pg, pcode = panels(room)
-    rg, rcode = rock(room)
-    shift = 16                                         # move rock glyphs after the panels'
-    glyphs = dict(pg)
-    for i, g in rg.items():
-        glyphs[i + shift] = g
-    rng = random.Random(3)
-    edge = {}
-    for r in range(len(room)):
-        for c in range(len(room[0])):
-            edge[r, c] = _dist_to_border(room, r, c) + rng.choice([-1, 0, 0, 1])
-
-    def code(r, c):
-        if edge[r, c] <= 3:
-            k = rcode(r, c)
-            return (k & INVERSE) | ((k & 0x7F) + shift)
-        return pcode(r, c)
-    return glyphs, code
-
-
 # (Conduits were tried and dropped: long horizontal pipes read as platforms.)
-STYLES = {"panels": panels, "rock": rock, "mixed": mixed}
+# (Rock giving way to panels was tried and dropped: Josh found the mix odd.)
+STYLES = {"panels": panels, "rock": rock}
