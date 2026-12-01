@@ -248,6 +248,35 @@ with his weapon upgrades attached, for reference.
   ~16 px wide: grey frame, tan twin cannons pointing the way he faces,
   Jake's yellow helmet at the center, legs stepping.
 
+### Mission opening: briefing → Sky Vault → mission (Proposed, for Josh)
+Josh's problem: Ace and Max can't be in the sky or the sea before their
+weapon systems arrive. Proposed answer: the hero never travels there on
+his own. Every mission starts on Sky Vault, and Crystal Kane beams him
+straight into the battle zone already wearing his system. The beam-in
+*is* the mission start.
+1. **Briefing on Sky Vault:** Kane's mission text (as already decided).
+2. **"POWER XTREME!":** the hero's call, shown on screen with a rising
+   POKEY sweep. Kane locks the transporter on.
+3. **Beam-in at the battle zone:** the beam column (the same effect as
+   the supply capsules) drops into the play field. The hero materialises
+   inside it with his weapon system assembling around him, then play
+   starts:
+   - **Ace:** materialises at altitude, the Sky Bolt locks on, and the
+     vertical scroll begins at full speed.
+   - **Max:** materialises on the sea surface, the Depth Charger closes
+     around him, and he dives. The first seconds of scroll take him from
+     the surface down into the water: a short dive intro.
+   - **Jake:** materialises on the sand. The Detonator assembles, and
+     Shadow beams in at his side a moment later.
+- Cost: one shared routine with a per-hero art and sound table.
+- After this, Sky Vault's only role in the mission is the supply
+  capsules, which already reuse the beam.
+- **Terror Citadel (narrative hook, Proposed):** Doc Terror's fortress
+  jams the transporter. Kane can only put the three heroes down outside
+  it, without their weapon systems. That explains why the finale is on
+  foot (the platformer). It also gives a payoff later, if wanted: a
+  system restored for the Doc Terror fight.
+
 **Art rule (Decided, Josh):** at sprite sizes, keep only the parts of each
 vehicle that read at that size; drop the rest.
 
