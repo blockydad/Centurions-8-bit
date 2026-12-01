@@ -20,7 +20,7 @@ Status of each item: **Decided**, **TBD** (open design question), or
    objectives, stakes. Each briefing is a self-contained mini-story so the
    three hero missions can be played in any order.
 4. **Missions 1–3** in the player's chosen order (Decided), each ending in a
-   mini-boss fight against **Hacker**.
+   boss fight against one of Doc Terror's robot forces (see Bosses).
 5. **Dominion Descent** unlocks only after all three hero missions are complete
    (Decided). Final boss: **Doc Terror** (appears nowhere else).
 6. **Victory screen.**
@@ -31,9 +31,9 @@ Storyline: TBD. Mission order may later depend on the story (TBD).
 
 | Operation | Hero | Style (reference) | Setting | Structure |
 |---|---|---|---|---|
-| Tidal Siege | Max Ray (sea) | Side-scrolling shooter (R-Type); bi-directional like Defender if feasible | Aquatic | One continuous level → Hacker |
-| Stratosphere Strike | Ace McCloud (air) | Vertical scrolling shooter (1942) | Sky, not explicitly over water | One continuous level → Hacker |
-| Desert Intercept | Jake Rockwell (land) + Shadow | Overhead run-and-gun (Commando / Front Line) | Desert: terrain, textures, colors | One continuous level → Hacker |
+| Tidal Siege | Max Ray (sea) | Side-scrolling shooter (R-Type); bi-directional like Defender if feasible | Aquatic | One continuous level → robot shark boss |
+| Stratosphere Strike | Ace McCloud (air) | Vertical scrolling shooter (1942) | Sky, not explicitly over water | One continuous level → flying command craft boss |
+| Desert Intercept | Jake Rockwell (land) + Shadow | Overhead run-and-gun (Commando / Front Line) | Desert: terrain, textures, colors | One continuous level → treaded robot boss |
 | Dominion Descent | All three | Multi-room platformer (Montezuma's Revenge) | Doc Terror's underground HQ, Dominion | ~12–16 flip-screen rooms → Doc Terror |
 
 - **Desert Intercept:** Shadow accompanies Jake and can be sent to complete
@@ -46,7 +46,8 @@ Storyline: TBD. Mission order may later depend on the story (TBD).
 ### Shared structure: checkpoints and rising difficulty (Josh's idea)
 - **Decided (Josh):** each of missions 1–3 is one long level split by
   checkpoints; each section after a checkpoint is harder than the last;
-  the level ends in the boss fight (Hacker). Doc Terror ends operation 4.
+  the level ends in the boss fight. Dominion Descent ends in Hacker,
+  then Doc Terror (see Bosses).
 - **Decided (Josh): 3 checkpoints per operation.** Start → checkpoint 1
   → checkpoint 2 → checkpoint 3, and the boss fight begins immediately on
   reaching checkpoint 3. So: 3 sections of rising difficulty, then the
@@ -66,7 +67,7 @@ can extra lives be earned? Claude's first thoughts, to react to later:
   deaths end the run while the others are fine, or need a rule for it).
 - **Per-hero counts** suit missions 1–3 (one hero each) and could make
   the mission order a real choice, but complicate the Citadel.
-- **Extra lives:** a reward for beating Hacker each time; a rare Sky
+- **Extra lives:** a reward for beating each mission boss; a rare Sky
   Vault capsule at a telegraphed hard spot (fits the capsule rules); a
   score threshold. Difficulty level sets the starting count.
 
@@ -194,8 +195,9 @@ out) is available at runtime for decompressed assets and buffers.
 
 Heroes: Ace McCloud (air, blue/white), Jake Rockwell (land, gold), Max Ray
 (sea, green); Shadow (Jake's dog, rocket pack). Briefings: Crystal Kane.
-Villains: Hacker (mini-boss, missions 1–3), Doc Terror (final boss),
-Doom Drones (common enemies).
+Villains: Doc Terror (final boss), Hacker (preliminary boss, Dominion
+Descent only), Doc Terror's robot forces (common enemies and the bosses
+of missions 1–3).
 
 ### Doc Terror look (Decided, Josh; refs `docs/reference/doc_terror_toy_*.png`)
 - Toy reference: dark brick-red / maroon armour with black panel
@@ -214,14 +216,11 @@ Doom Drones (common enemies).
   and a mechanical leg with a splayed foot; the human half shows a bare
   muscular chest and arm (skin) and a black trouser leg.
 - Weapons on the toy: a spiked grey mace head on the mechanical arm, and
-  a grey triangular grappling tool. Both are candidates for his
-  escalating attacks (encounter 1 / 2 / 3).
-- **Head depends on the mission (Decided, Josh):** helmet (blue face
-  guard, second ref) for the fights in the air (Stratosphere Strike) and
-  at sea (Tidal Siege), because of the environment; bare bald head with
-  a grimace (first ref) for the land fight (Desert Intercept). This
-  follows the mission, not the encounter number, so it holds in any
-  mission order.
+  a grey triangular grappling tool. Both are candidates for his attacks
+  in his one fight (Dominion Descent), e.g. the mace first, the
+  grappling tool added as he takes damage.
+- **Bare head, no helmet (Decided, Josh):** bald, with a grimace (first
+  ref). He is only fought in Dominion Descent, on foot.
 - At sprite size, keep what reads: blue body, skin chest and arm, orange
   shoulder cap, grey weapon arm.
 
@@ -506,20 +505,29 @@ plus a mission-specific twist.
   background cheaply; only the active hero is a full sprite.
 
 ### Bosses
-- **Hacker** ends each of the first three missions, fought with that
-  mission's craft; Doc Terror only at the end of the Citadel.
-- **Hacker survives twice (Decided, Josh):** after the first and second
-  Hacker fights he is critically damaged and flees; the third fight is
-  his death. Because missions 1–3 can be played in any order, this
-  follows the *encounter count*, not the mission: whichever mission is
-  played third is where he dies. Each mission's ending (and Crystal
-  Kane's next briefing) needs a "he got away" and a "he's finished"
-  version, so the story holds in every order.
-- **Hacker escalates each encounter (Direction, Josh; details TBD):** a
-  weapons upgrade or more complex attack pattern each time he's met,
-  again keyed to encounter 1 / 2 / 3. Attack patterns are data, so the
-  three versions share one boss routine per mission with a stage
-  number. This stacks with the chosen difficulty level.
+**Revised (Josh, Dec 1):** the show gives no precedent for Hacker
+fighting in the air or at sea, so Hacker no longer ends missions 1–3.
+The earlier plan (Hacker in every mission, fleeing twice, dying the
+third time, escalating per encounter) is retired.
+
+- **Missions 1–3 (Decided, Josh):** each ends in a fight with one of
+  Doc Terror's specialised robot forces, matched to the environment.
+  Which unit for which mission is Proposed (Claude, for Josh):
+  - Tidal Siege (Max): a giant robot shark, the leader of the aquatic
+    drones Max fights through the level.
+  - Stratosphere Strike (Ace): a heavy flying command craft that
+    launches the jet drones of the level.
+  - Desert Intercept (Jake + Shadow): a giant treaded ground-assault
+    robot.
+  Each boss is the "big version" of the mission's common enemy, so it
+  can reuse that enemy's art style and behaviour code.
+- **Dominion Descent: two-stage boss battle (Decided, Josh).**
+  1. Hacker first: a preliminary boss, bare-headed (no helmet).
+  2. Doc Terror after him: the final boss (claw arm, bare cyborg face).
+  Reaching the last checkpoint starts the Hacker fight. A death during
+  Doc Terror restarts Doc Terror only, not Hacker (Proposed).
+- Source note: the list of Doc Terror's robot forces came via Gemini
+  (Josh); it is used as inspiration only, under the naming rule.
 
 ## Build order (Proposed)
 
