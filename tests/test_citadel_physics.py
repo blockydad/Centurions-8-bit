@@ -1041,6 +1041,12 @@ class Combat(RoomBase):
         M.to_room_2(p)
         M.fight(p)
         self.replay(p.seq)
+        self.a.run(2)                                     # (input a frame late)
+        left = self.a.peek("bar_d")
+        self.assertGreater(left, 0)                       # exploding: the door waits...
+        for _ in range(left - 2):
+            self.a.run(1)
+            self.assertEqual(self.a.peek("locked"), 1)
         stages = []
         for _ in range(60):
             self.a.run(1)
@@ -1050,6 +1056,7 @@ class Combat(RoomBase):
             if c == 0:
                 break
         self.assertEqual(stages[-4:], [29, 30, 31, 0])    # thinner and thinner, gone
+        self.assertEqual(self.a.peek("locked"), 0)
 
 
 class JakeColors(unittest.TestCase):
@@ -1123,3 +1130,43 @@ class Sound(RoomBase):
         heard = self.heard_during(M.squash_inputs(), 30)
         self.assertIn("squish", heard)
         self.assertNotIn("zap", heard)
+
+    def test_walking_patters(self):
+        heard = set()
+        import test_physics_model as M
+        heard = self.heard_during([M.R] * 60 + [M.L] * 60)
+        self.assertIn("step", heard)
+
+    def test_lifts_hum_only_while_moving(self):
+        """Room 0's lift: the hum is there while it rises or sinks, not
+        while it waits (the sound is recorded per frame)."""
+        fmt = self.a.rec("/tmp/a8_hum.raw")
+        states, sizes = [], []
+        import os as _os
+        for _ in range(400):
+            self.a.run(1)
+            states.append(self.a.peek("ev_s"))
+            sizes.append(_os.path.getsize("/tmp/a8_hum.raw"))
+        self.a.rec(None)
+        x = self.a.pcm("/tmp/a8_hum.raw", fmt)
+        w = fmt[1] * fmt[2]
+        moving, waiting = [], []
+        for i in range(10, len(sizes)):
+            seg = x[sizes[i - 1] // w:sizes[i] // w]
+            if len(seg) and states[i] == states[i - 1] == states[i - 2]:
+                (moving if states[i] & 1 else waiting).append(np.std(seg))
+        self.assertTrue(moving and waiting)
+        self.assertGreater(np.median(moving), 0.004)          # humming
+        self.assertLess(np.median(waiting), 0.001)            # quiet
+        self.assertGreater(np.median(moving), 5 * np.median(waiting) + 1e-4)
+
+    def test_keys_1_to_8_pick_and_play_an_oof(self):
+        """Test build: 1-8 choose which recorded "oof" plays, and play it."""
+        self.a.run(10)
+        for key, take in (("1", 0), ("8", 7), ("3", 2)):
+            f0 = self.a.peek("frames")
+            self.a.run(1, key=key)
+            self.a.run(20)
+            self.assertEqual(self.a.peek("oof_take"), take)
+            self.assertLess((self.a.peek("frames") - f0) & 0xFF, 10)   # paused while it played
+            self.a.run(20)

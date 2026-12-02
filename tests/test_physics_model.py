@@ -27,7 +27,7 @@ L, R, U, D, K, F = pm.LEFT, pm.RIGHT, pm.UP, pm.DOWN, pm.KEY, pm.FIRE
 CFIELDS = ["locked", "d_hp", "d_x", "d_y", "d_wp", "d_flash", "d_boom",
            "e_on", "e_x", "e_y", "e_vx", "e_vy", "e_cd", "s_on", "s_x", "s_y", "s_dir",
            "fprev", "fedge", "hp", "inv", "hhp0", "hhp1", "hhp2"] + [f"rsolved{i}" for i in range(8)] + [
-           "aiming", "aim_t", "pend", "upedge", "oof"]
+           "aiming", "aim_t", "pend", "upedge", "oof", "bar_d"]
 LEDGE_D_TOP = 72
 
 
@@ -486,7 +486,8 @@ def guard_post_inputs():
     to_room_2(p)
     locked_before = p.s.locked
     hp = fight(p)
-    after = (p.s.locked, p.s.rsolved2, p.s.d_boom > 0)
+    after = (p.s.locked, p.s.rsolved2, p.s.d_boom > 0, p.s.bar_d > 0)
+    p.until(lambda s: not s.locked, 0)          # (the door opens 1.25 s later)
     p.press(0, 20)
     goto_surface(p, 176, 136, 155)
     p.until(lambda s: s.room == 1 and s.xfer == 0, R)
@@ -613,7 +614,8 @@ class ModelMatchesCartridge(unittest.TestCase):
         seq, locked_before, hp, after = guard_post_inputs()
         self.assertEqual(locked_before, 1)                 # door barred while it flies
         self.assertEqual(hp, [3, 2, 1, 0])                 # three hits
-        self.assertEqual(after, (0, 1, True))              # barrier open, room done, exploding
+        self.assertEqual(after, (1, 1, True, True))        # room done, exploding; barrier
+                                                           # still up a moment (Josh, v25)
         self.check(seq, "guard post")
 
     def test_guard_post_perch_is_not_safe(self):

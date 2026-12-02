@@ -3,9 +3,12 @@
 
 Run by hand when the recording changes (needs ffmpeg); the build only reads
 the outputs, which are committed:
-    assets/audio/oof_take<N>.nib     every take, 2 samples per byte (high nibble first)
-    assets/audio/oof.nib             the take the game uses (OOF_TAKE)
+    assets/audio/oof_take<N>.nib     2 samples per byte (high nibble first):
+                                     takes 1-4 as recorded, 5-8 the same takes
+                                     pitched down (LOWER), to hear a lower
+                                     register before re-recording
     previews/oof_take<N>_atari.wav   how each take sounds played back that way
+The test build lets Josh pick a take with keys 1-8 (src/citadel.s, ReadInput).
 
 Playback (src/citadel.s, PlayOof): one sample every 2 scanlines =
 1789773 / 114 / 2 = 7849.9 Hz, OOF_BYTES bytes = 2 * OOF_BYTES samples.
@@ -24,7 +27,8 @@ OUT = os.path.join(ROOT, "assets", "audio")
 PREV = os.path.join(ROOT, "previews")
 RATE = 1789773 / 114 / 2          # Atari NTSC: one sample per 2 scanlines
 OOF_BYTES = 1001                  # must match OOF_BYTES in src/citadel.s
-OOF_TAKE = 3                      # the take the game uses (1-based)
+OOF_TAKE = 3                      # the take the game starts with (1-based)
+LOWER = 0.8                       # takes 5-8: played 0.8x as fast (about 4 semitones down)
 IN_RATE = 31400                   # decode rate (= 4 x RATE, near enough)
 
 
@@ -55,8 +59,10 @@ def takes(x):
     return out
 
 
-def to_nibbles(seg):
+def to_nibbles(seg, slow=1.0):
     n = 2 * OOF_BYTES
+    if slow != 1.0:                                  # lower and longer
+        seg = resample_poly(seg, int(round(100 / slow)), 100)
     seg = sosfilt(butter(2, 120, "hp", fs=IN_RATE, output="sos"), seg)
     seg = sosfilt(butter(4, 3400, "lp", fs=IN_RATE, output="sos"), seg)
     y = resample_poly(seg, 1, 4)                     # 31400 -> 7850 Hz
@@ -90,14 +96,13 @@ def main():
     x = decode(SRC)
     segs = takes(x)
     print(f"{len(segs)} takes:", ", ".join(f"{(b - a) / IN_RATE:.2f} s" for a, b in segs))
-    for k, (a, b) in enumerate(segs, 1):
-        v = to_nibbles(x[a:b])
+    assert len(segs) == 4, "expected 4 takes"
+    for k, (a, b) in enumerate(segs + segs, 1):
+        v = to_nibbles(x[a:b], 1.0 if k <= 4 else LOWER)
         assert len(v) == 2 * OOF_BYTES
         open(os.path.join(OUT, f"oof_take{k}.nib"), "wb").write(pack(v))
         preview(v, os.path.join(PREV, f"oof_take{k}_atari.wav"))
-        if k == OOF_TAKE:
-            open(os.path.join(OUT, "oof.nib"), "wb").write(pack(v))
-    print("written; the game uses take", OOF_TAKE)
+    print("written; the game starts with take", OOF_TAKE)
 
 
 if __name__ == "__main__":

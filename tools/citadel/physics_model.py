@@ -36,6 +36,7 @@ FIRE = 32                               # the fire button
 DRONE_HP, HERO_HP, INV_FR = 3, 2, 60
 AIM_MIN = 4              # frames the arm is out before a shot leaves it
 OOF_FRAMES = 16          # the "oof" pauses play this many frames (PlayOof)
+DOOR_DELAY = 75          # frames from the drone's explosion to the door opening
 BOMB_V, ESHOT_V, BOMB_CD, ESHOT_CD, SHOT_V, FLASH_FR, BOOM_FR = 2, 2, 30, 45, 3, 8, 48
 ARRIVE = {"left": (18, 9, 0), "right": (135, 144, 153)}   # = rooms.ARRIVE
 ARRIVE_Y = 156
@@ -121,6 +122,7 @@ class S:
     pend: int = 0
     upedge: int = 0      # stick newly pushed up this frame
     oof: int = 0         # first hit: the "oof" plays at the start of the next step
+    bar_d: int = 0       # drone destroyed: frames until the door's barrier goes
     # working values (not part of the compared state): this frame's lift
     # movements, overlap before the x move, which lift ev_* is now
     ev_dy: int = field(default=0, compare=False)
@@ -214,7 +216,7 @@ def _set_room(room, s):
     room.ev = room.lifts[0]
     # combat: no shots flying; the room's drone unless already destroyed
     s.s_on = s.e_on = s.e_cd = s.d_hp = s.d_boom = s.d_flash = s.d_wp = s.locked = 0
-    s.aiming = s.pend = 0
+    s.aiming = s.pend = s.bar_d = 0
     s.d_x, s.d_y = room.drone["path"][0] if room.drone else (0, 0)
     if room.drone and not getattr(s, f"rsolved{room.index}"):
         s.d_hp, s.locked = DRONE_HP, 1
@@ -450,6 +452,11 @@ def _combat(room, s):
     """Combat: the drone flies its path and attacks, the enemy's shot or
     bomb flies, the hero's shot flies, fire shoots."""
     path = room.drone["path"] if room.drone else [(0, 0)]
+    # ---- the door: opens DOOR_DELAY frames after the explosion ----
+    if s.bar_d:
+        s.bar_d -= 1
+        if not s.bar_d:
+            s.locked = 0
     # ---- the drone ----
     if not s.d_hp:
         if s.d_boom:
@@ -507,8 +514,8 @@ def _combat(room, s):
             s.d_flash = FLASH_FR
             if s.d_hp == 0:
                 s.d_boom = BOOM_FR
-                s.locked = 0
                 s.e_on = 0
+                s.bar_d = DOOR_DELAY
                 setattr(s, f"rsolved{s.room}", 1)
             s.s_on = 0
     # ---- blinking, fire (aim while held, shoot on release / pushed up) ----

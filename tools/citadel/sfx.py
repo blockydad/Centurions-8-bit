@@ -9,8 +9,10 @@ Each effect is one value pair per frame for one POKEY channel:
 AUDF: with AUDCTL = 0 (64 kHz clock) a pure tone is 63921 / (2 * (AUDF + 1)) Hz;
 bigger AUDF = lower. The VBI plays one pair per frame (src/citadel.s, VSound).
 
-Channels: 1 the hero (jump, landing, deaths), 2 his gun, 3 the enemy,
-4 the room (energy door). A new effect on a channel replaces the old one.
+Channels: 1 the hero (jump, landing, deaths, steps), 2 his gun, 3 the
+enemy, 4 the room (energy door; in lift rooms the lifts' hum, LIFT_HUM).
+A new effect on a channel replaces the old one, except a step, which
+never cuts another sound off.
 """
 
 PURE, NOISE, BUZZ, GRIT = 0xA0, 0x80, 0xC0, 0x20
@@ -31,10 +33,17 @@ def fx(dist, audf, vol):
 
 EFFECTS = {
     # 1. jump: a soft whoosh of noise sweeping down; landing: a short low thud
-    "jump":   (1, fx(NOISE, ramp(3, 14, 8), [2, 4, 5, 5, 4, 3, 2, 1])),
+    # (Josh, v25: lift-off subtler - a short, muffled pulse of wind: low,
+    # quiet noise that swells and dies away)
+    "jump":   (1, fx(NOISE, ramp(70, 110, 6), [1, 3, 3, 2, 1, 1])),
     "thud":   (1, fx(NOISE, [200, 230, 250, 255], [9, 6, 3, 1])),
-    # 2. squashed / fallen: a wet squish - noise and buzz in turn, sliding down
-    "squish": (1, fx([NOISE, BUZZ] * 9, ramp(8, 70, 18), ramp(13, 1, 18))),
+    # 2. squashed / fallen: a wet squish sliding down (Josh, v25: less
+    # metallic - noise only, no buzz; the wobbling volume makes it squelch)
+    "squish": (1, fx(NOISE, ramp(20, 140, 18),
+                     [13, 9, 12, 8, 11, 7, 10, 6, 9, 5, 7, 4, 5, 3, 3, 2, 1, 1])),
+    # walking (Josh, v25): a soft pitter-patter, quieter than the thud -
+    # one tiny tick of low noise per step
+    "step":   (1, fx(NOISE, [150, 190], [2, 1])),
     # 4. zapped (second hit): a buzz/hiss rising in pitch, fading with the cloud
     "zap":    (1, fx([GRIT, GRIT, NOISE, NOISE] * 12, ramp(110, 6, 48), ramp(14, 1, 48))),
     # 5. his gun: a clean falling "pew" ...
@@ -48,3 +57,8 @@ EFFECTS = {
     # 7. the energy door: a buzz turned down over the dissolve (32 frames)
     "door":   (4, fx(BUZZ, [28, 30] * 16, ramp(12, 1, 32))),
 }
+
+# The lifts' hum (Josh, v25: subtle, not harsh, cold machinery), on channel
+# 4 while a lift moves: a low pure tone, very quiet, wavering slowly between
+# two close pitches; a touch higher going up than going down.
+LIFT_HUM = dict(dist=PURE, vol=2, up=(232, 236), down=(244, 248), period=16)

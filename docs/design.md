@@ -833,4 +833,20 @@ third time, escalating per encounter) is retired.
      fading over the dissolve). Every sound stops for the oof.
      Tests check each effect starts where it should and that the game is
      audible (the emulator's sound is recorded: `a8run rec`).
+   - **v26, Josh's notes on v25** (`dist/citadel_room_test_v26.car`, 94 tests):
+     - Landing thud, shots, zap, drone hits, explosion: approved as is.
+     - Jump lift-off: subtler, a short muffled pulse of wind (low, quiet
+       noise swelling and dying in 6 frames).
+     - Squish: less metallic (noise only, wobbling volume).
+     - **The door now waits 1.25 s after the explosion** (DOOR_DELAY 75
+       frames), then dissolves with its sound - heard clearly and seen.
+       The barrier stays solid until then (model and tests follow).
+     - New: footsteps (a soft tick each time the legs change, walking or
+       crawling; never over another of his sounds) and the lifts' hum
+       (very quiet low tone wavering slowly, only while a lift moves,
+       slightly higher going up).
+     - **Test build only: keys 1-8 pick the "oof" and play it at once**:
+       1-4 Josh's four takes, 5-8 the same takes pitched about 4 semitones
+       down (a preview of a lower register). Starts on take 3. Josh may
+       re-record lower.
 9. Then the missions, one at a time.

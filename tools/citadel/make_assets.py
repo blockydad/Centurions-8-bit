@@ -18,7 +18,7 @@ sys.path.insert(0, HERE)
 from rooms import (ROOMS, START_ROOM, START_SPAWN, EV_W, SOLID_CELLS,  # noqa: E402
                    FLOOR_ROW, HEROES, ARRIVE, ARRIVE_Y)
 import backgrounds  # noqa: E402
-from sfx import EFFECTS  # noqa: E402
+from sfx import EFFECTS, LIFT_HUM  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(ROOT, "build", "gen")
@@ -624,6 +624,9 @@ for i, (name, (ch, frames)) in enumerate(EFFECTS.items()):
     lines.append(f"SFXCH_{name.upper()} = {ch - 1}")
 for name, (ch, frames) in EFFECTS.items():
     lines.append(f"sfx_{name}: .byte " + ",".join(f"${c:02X},${f:02X}" for c, f in frames) + ",0")
+lines.append(f"HUM_C = ${LIFT_HUM['dist'] | LIFT_HUM['vol']:02X}   ; the lifts' hum (sfx.py LIFT_HUM)")
+lines.append(f"HUM_PERIOD = {LIFT_HUM['period']}")
+lines.append("hum_f: .byte " + ",".join(str(v) for v in LIFT_HUM["up"] + LIFT_HUM["down"]))
 lines.append(".export " + ", ".join(f"sfx_{n}" for n in EFFECTS))
 lines.append("sfx_lo: .byte " + ",".join(f"<sfx_{n}" for n in EFFECTS))
 lines.append("sfx_hi: .byte " + ",".join(f">sfx_{n}" for n in EFFECTS))

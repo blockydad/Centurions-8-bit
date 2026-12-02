@@ -172,8 +172,8 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .exportzp e2_y, e2_t, e2_s, nlifts, lcur
 .export cs, locked, d_hp, d_x, d_y, d_wp, d_flash, d_boom, e_on, e_x, e_y, e_vx, e_vy, e_cd
 .export s_on, s_x, s_y, s_dir, fprev, fedge, hp, inv, hhp0, hhp1, hhp2, rsolved, dtype, dpy, bar_t
-.export aiming, aim_t, pend, upedge, oof, doff, jake_frames, FRAMERAM
-.export sfx_req, sfx_pl, sfx_ph
+.export aiming, aim_t, pend, upedge, oof, bar_d, doff, jake_frames, FRAMERAM
+.export sfx_req, sfx_pl, sfx_ph, oof_take
 
 .segment "BSS"             ; page 6
 ; --- drawing the waiting heroes into the room (DrawHero) ---
@@ -225,6 +225,7 @@ aim_t:      .res 1          ; frames the arm has been out (stops at 255)
 pend:       .res 1          ; fire let go: shoot once the arm has been out AIM_MIN
 upedge:     .res 1          ; stick newly pushed up this frame
 oof:        .res 1          ; first hit: play the "oof" at the start of the next step
+bar_d:      .res 1          ; drone destroyed: frames until the door's barrier goes
 CS_LEN = * - cs
 ; --- the current room's drone (SetRoom) ---
 dr_wp0:     .res 1          ; its path: first point in wp_x / wp_y
@@ -242,6 +243,8 @@ sfx_pl:     .res 4          ; ...where it's playing (0 high byte: silent)
 sfx_ph:     .res 4
 pdead:      .res 1          ; dead last step (for the death sounds)
 pgnd:       .res 1          ; on the ground last step (for the landing thud)
+oof_take:   .res 1          ; which "oof" (0-7; test build: keys 1-8)
+pfr:        .res 1          ; frame shown last step (for the footsteps)
 ; --- VBI: where the missiles were drawn ---
 old_dy:     .res 1          ; VBI: where the drone was drawn
 os_on:      .res 1
@@ -297,9 +300,25 @@ fr_hi:  .repeat NFRAMES * 2, I
 poff:   .byte 0, 20, 40
 
 .segment "BANK2"
-oof_sample:
-.incbin "oof.nib"
-.assert * - oof_sample = OOF_BYTES, error, "oof.nib is not OOF_BYTES long"
+; Josh's "oof": takes 1-4 as recorded, 5-8 pitched down (make_sound.py).
+; Test build: keys 1-8 pick one (and play it).
+oof1:   .incbin "oof_take1.nib"
+oof2:   .incbin "oof_take2.nib"
+oof3:   .incbin "oof_take3.nib"
+oof4:   .incbin "oof_take4.nib"
+oof5:   .incbin "oof_take5.nib"
+oof6:   .incbin "oof_take6.nib"
+oof7:   .incbin "oof_take7.nib"
+oof8:   .incbin "oof_take8.nib"
+.assert oof2 - oof1 = OOF_BYTES, error, "oof takes are not OOF_BYTES long"
+.assert * - oof1 = 8 * OOF_BYTES, error, "oof takes are not OOF_BYTES long"
+OOF_TAKE0 = 2               ; the take it starts with (0-based: take 3)
+
+.segment "RODATA"
+oof_lo: .byte <oof1, <oof2, <oof3, <oof4, <oof5, <oof6, <oof7, <oof8
+oof_hi: .byte >oof1, >oof2, >oof3, >oof4, >oof5, >oof6, >oof7, >oof8
+; keyboard codes of 1-8 (checked in the emulator)
+oof_keys: .byte $1F, $1E, $1A, $18, $1D, $1B, $33, $35
 
 .segment "CODE"
 
@@ -316,6 +335,8 @@ start:
         bne @b6
         lda #1
         sta pgnd                        ; (he starts on the ground: no thud)
+        lda #OOF_TAKE0
+        sta oof_take
         lda #0
         sta SDMCTL                      ; display off while setting up
 
@@ -553,6 +574,7 @@ SetRoom:
         sta d_wp
         sta locked
         sta bar_t
+        sta bar_d
         sta aiming
         sta pend
         ldx room
@@ -743,9 +765,11 @@ ESHOT_CD    = 45
 SHOT_V      = 3             ; the hero's shot flies 3 px/frame
 FLASH_FR    = 8
 BOOM_FR     = 48
+DOOR_DELAY  = 75            ; frames (1.25 s) from the explosion to the door opening
 SHOOT_POSE  = 10            ; frames of a shot's pose (2 arm out, then recoil)
 AIM_MIN     = 4             ; frames the arm is out before a shot leaves it
 Combat:
+        jsr DoorStep
         jsr DroneStep
         jsr EnemyStep
         jsr ShotStep
@@ -956,21 +980,33 @@ ShotStep:
         SFX "WHAA"
         jmp @soff
 @kill:  SFX "BOOM"
-        SFX "DOOR"
-        lda #BOOM_FR                    ; destroyed: the room is done, the
-        sta d_boom                      ; door's barrier dissolves
-        lda #0
-        sta locked
-        sta e_on
-        ldx room
+        lda #BOOM_FR                    ; destroyed: the room is done; the
+        sta d_boom                      ; door's barrier goes DOOR_DELAY later
+        lda #0                          ; (Josh, v25: so the explosion doesn't
+        sta e_on                        ; drown its sound, and there's time
+        ldx room                        ; to look over and see it go)
         lda #1
         sta rsolved,x
-        lda #32
-        sta bar_t
+        lda #DOOR_DELAY
+        sta bar_d
 @soff:  lda #0
         sta s_on
 
 @done:  rts
+
+; DoorStep: after the drone is destroyed, the barrier stays DOOR_DELAY
+; frames, then opens (dissolving, with its sound)
+DoorStep:
+        lda bar_d
+        beq @x
+        dec bar_d
+        bne @x
+        lda #0
+        sta locked
+        lda #32
+        sta bar_t
+        SFX "DOOR"
+@x:     rts
 
 ; FireStep: blinking counts down; fire aims and shoots (Josh, v20-v22):
 ;   fire held     -> never a jump (the stick's up push shoots instead)
@@ -1129,9 +1165,10 @@ PlayOof:
         sei
         lda #BANK_SOUND
         sta CARTBANK
-        lda #<oof_sample
+        ldx oof_take
+        lda oof_lo,x
         sta ptr
-        lda #>oof_sample
+        lda oof_hi,x
         sta ptr+1
         lda #<OOF_BYTES
         sta dst
@@ -1683,7 +1720,19 @@ ReadInput:
         sta CH
         lda #1
         sta swreq
-@nk:    lda STRIG0                      ; fire: 0 = pressed
+@nk:    ldx #7                          ; test build: 1-8 picks the "oof" take
+@ok:    lda CH                          ; and plays it (not in the model: the
+        cmp oof_keys,x                  ; tests never press these)
+        beq @take
+        dex
+        bpl @ok
+        bmi @nt
+@take:  stx oof_take
+        lda #$FF
+        sta CH
+        lda #1
+        sta oof
+@nt:    lda STRIG0                      ; fire: 0 = pressed
         eor #1
         tax
         eor #1                          ; newly pressed = now and not before
@@ -2811,7 +2860,27 @@ Animate:
         adc #NFRAMES
 @r:     sta anim_f                      ; frame and offset stored together
         sty doff                        ; (the VBI reads both)
-        rts
+        ; ---- a footstep each time his legs change (walking, crawling) ----
+        cmp pfr
+        beq @nf
+        sta pfr
+        lda grounded
+        beq @nf
+        lda anim_f
+        cmp #NFRAMES
+        bcc @fr0
+        sbc #NFRAMES
+@fr0:   cmp #1                          ; walk1
+        beq @step
+        cmp #2                          ; walk2
+        beq @step
+        cmp #5                          ; crawl
+        bne @nf
+@step:  lda sfx_ph                      ; never over another of his sounds
+        ora sfx_req
+        bne @nf
+        SFX "STEP"
+@nf:    rts
 
 ; BodySounds: a thud when he lands; a squish or the zap when he dies
 BodySounds:
@@ -3095,7 +3164,44 @@ VSound:
         sta AUDC1,y
 @nx:    dex
         bpl @ch
+        ; ---- channel 4, when free: the lifts' hum while one moves ----
+        lda sfx_ph+3
+        bne @hx
+        lda ev_s                        ; (1 rising, 3 sinking: odd = moving)
+        and #1
+        beq @l2
+        ldy ev_s
+        bne @hum
+@l2:    lda nlifts
+        cmp #2
+        bne @hoff
+        lda e2_s
+        and #1
+        beq @hoff
+        ldy e2_s
+@hum:   lda #0                          ; rising: the higher pair
+        cpy #1
+        beq @hu
+        lda #2
+@hu:    sta vk
+        lda RTCLOK2                     ; waver every HUM_PERIOD frames
+        lsr
+        lsr
+        lsr
+        lsr
+        and #1
+        clc
+        adc vk
+        tay
+        lda hum_f,y
+        sta AUDF1+6
+        lda #HUM_C
+        sta AUDC1+6
         rts
+@hoff:  lda #0
+        sta AUDC1+6
+@hx:    rts
+.assert HUM_PERIOD = 16, error, "VSound's hum assumes a 16-frame waver"
 
 ; VDrone: player 3 shows the room's drone (8 x 8 at d_x, dr_y): flying
 ; (two frames), exploding (two frames), or nothing.
