@@ -7,6 +7,8 @@
                       ASCII code held down, e.g. 32 = space; 0 = none) -> "ok FRAME"
      peek ADDR LEN    hex ADDR, decimal LEN -> "hex bytes"
      shot FILE        write the screen as a binary PPM (384x240) -> "ok"
+     rec FILE         from now on, append each frame's sound to FILE (raw
+                      PCM; "rec -" stops) -> "ok RATE CHANNELS BYTES-PER-SAMPLE"
      quit
    Usage: a8run <cart.rom|cart.car> <cart-type, 0 for .car>                                        */
 #include <stdio.h>
@@ -28,6 +30,7 @@ int main(int argc, char **argv)
 	input_template_t in;
 	libatari800_clear_input_array(&in);
 	char line[512];
+	FILE *rec = NULL;
 	while (fgets(line, sizeof line, stdin)) {
 		char cmd[16] = "", arg[400] = "";
 		unsigned a = 0, b = 0, c = 0, d = 0;
@@ -36,7 +39,12 @@ int main(int argc, char **argv)
 			sscanf(line, "%*s %u %u %u %u", &a, &b, &c, &d);
 			in.joy0 = (unsigned char)b; in.trig0 = (unsigned char)c;
 			in.keychar = (unsigned char)d;
-			for (unsigned i = 0; i < a; i++) libatari800_next_frame(&in);
+			for (unsigned i = 0; i < a; i++) {
+				libatari800_next_frame(&in);
+				if (rec)
+					fwrite(libatari800_get_sound_buffer(), 1,
+					       libatari800_get_sound_buffer_len(), rec);
+			}
 			printf("ok %d\n", libatari800_get_frame_number());
 		} else if (!strcmp(cmd, "peek")) {
 			sscanf(line, "%*s %x %u", &a, &b);
@@ -54,6 +62,12 @@ int main(int argc, char **argv)
 			}
 			fclose(f);
 			printf("ok\n");
+		} else if (!strcmp(cmd, "rec")) {
+			sscanf(line, "%*s %399s", arg);
+			if (rec) fclose(rec);
+			rec = strcmp(arg, "-") ? fopen(arg, "wb") : NULL;
+			printf("ok %d %d %d\n", libatari800_get_sound_frequency(),
+			       libatari800_get_num_sound_channels(), libatari800_get_sound_sample_size());
 		} else if (!strcmp(cmd, "quit")) {
 			break;
 		} else {
@@ -61,6 +75,7 @@ int main(int argc, char **argv)
 		}
 		fflush(stdout);
 	}
+	if (rec) fclose(rec);
 	libatari800_exit();
 	return 0;
 }

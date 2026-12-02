@@ -154,7 +154,7 @@ Effects get priority over music; each effect claims a voice.
    on the third.
 7. Energy door: a buzz fading out over the dissolve, like a speaker being
    turned down.
-Status: Proposed; built after the move to the 64 KB cartridge.
+Status: first versions in v25 (oof in v24); for Josh to judge together.
 
 ### Open (Josh, after v22): the two waiting heroes
 Josh isn't satisfied with two heroes standing as inactive decor, and asks
@@ -822,4 +822,15 @@ third time, escalating per encounter) is retired.
        scanlines (WSYNC). Play pauses for exactly 16 frames (a hit-stop),
        VBI off meanwhile; the model counts the same pause.
      - Sample lives in bank 2 (switched in only while it plays).
+     - Josh (after v24): no verdict on the oof until it sits among the
+       other sounds - alone in silence it sounds goofy.
+   - **v25: the sound palette** (`dist/citadel_room_test_v25.car`, 91
+     tests): Josh's list 1, 2, 4, 5, 6, 7, defined in
+     `tools/citadel/sfx.py` (one AUDC/AUDF pair per frame), played by the
+     VBI (VSound). Channels: 1 hero body (jump whoosh, landing thud,
+     squish, zap), 2 hero gun (pew), 3 drone (gritty shot, falling bomb
+     whistle, "whaaa" when hit, explosion), 4 room (energy door buzz
+     fading over the dissolve). Every sound stops for the oof.
+     Tests check each effect starts where it should and that the game is
+     audible (the emulator's sound is recorded: `a8run rec`).
 9. Then the missions, one at a time.

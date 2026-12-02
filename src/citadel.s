@@ -17,6 +17,12 @@
 
 .include "hw.inc"
 
+; SFX "NAME": start sound effect SFX_NAME on its channel (tools/citadel/sfx.py)
+.macro SFX nm
+        lda #.ident(.concat("SFX_", nm))
+        sta sfx_req + .ident(.concat("SFXCH_", nm))
+.endmacro
+
 SCREEN  = $2000             ; 40 x 24 room characters (960 bytes)
 CHARRAM = $2800             ; the character set, copied to RAM (waiting heroes
                             ; are drawn into glyphs 96-119)
@@ -167,6 +173,7 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .export cs, locked, d_hp, d_x, d_y, d_wp, d_flash, d_boom, e_on, e_x, e_y, e_vx, e_vy, e_cd
 .export s_on, s_x, s_y, s_dir, fprev, fedge, hp, inv, hhp0, hhp1, hhp2, rsolved, dtype, dpy, bar_t
 .export aiming, aim_t, pend, upedge, oof, doff, jake_frames, FRAMERAM
+.export sfx_req, sfx_pl, sfx_ph
 
 .segment "BSS"             ; page 6
 ; --- drawing the waiting heroes into the room (DrawHero) ---
@@ -229,6 +236,12 @@ shoot_up:   .res 1          ; ...pointing up
 bar_t:      .res 1          ; frames left in the barrier's dissolve
 dpy:        .res 1          ; where the VBI draws him (rises when zapped)
 doff:       .res 1          ; ...and how far forward (the aiming frames: +-2)
+; --- sound (not in the model) ---
+sfx_req:    .res 4          ; per POKEY channel: effect to start (SFX_*), 0 none
+sfx_pl:     .res 4          ; ...where it's playing (0 high byte: silent)
+sfx_ph:     .res 4
+pdead:      .res 1          ; dead last step (for the death sounds)
+pgnd:       .res 1          ; on the ground last step (for the landing thud)
 ; --- VBI: where the missiles were drawn ---
 old_dy:     .res 1          ; VBI: where the drone was drawn
 os_on:      .res 1
@@ -298,6 +311,12 @@ start:
 @zp:    sta $00,x
         inx
         bne @zp
+@b6:    sta $0600,x                     ; and page 6 (BSS): silent, nothing pending
+        inx
+        bne @b6
+        lda #1
+        sta pgnd                        ; (he starts on the ground: no thud)
+        lda #0
         sta SDMCTL                      ; display off while setting up
 
         ; clear player/missile memory
@@ -817,6 +836,7 @@ DroneAttack:
         sta e_vx
         lda #BOMB_V
         sta e_vy
+        SFX "BOMB"
         lda #BOMB_CD
         bne @fired
 @level: lda py                          ; level: his box and its 8 lines overlap
@@ -845,6 +865,7 @@ DroneAttack:
         sta e_x
         lda #<-ESHOT_V
 @she:   sta e_vx
+        SFX "ESHOT"
         lda #ESHOT_CD
 @fired: sta e_cd
         lda #1
@@ -894,8 +915,9 @@ EnemyStep:
 ; ShotStep: the hero's shot flies; it can hit the drone
 ShotStep:
         lda s_on                        ; ---- the hero's shot ----
-        beq @done
-        lda s_dir
+        bne @on
+        rts
+@on:    lda s_dir
         cmp #2
         bne @sh
         lda s_y                         ; up
@@ -930,7 +952,11 @@ ShotStep:
         lda #FLASH_FR
         sta d_flash
         lda d_hp
-        bne @soff
+        beq @kill
+        SFX "WHAA"
+        jmp @soff
+@kill:  SFX "BOOM"
+        SFX "DOOR"
         lda #BOOM_FR                    ; destroyed: the room is done, the
         sta d_boom                      ; door's barrier dissolves
         lda #0
@@ -1031,6 +1057,7 @@ FireStep:
 
 ; ShootUp: a shot straight up from the raised hand
 ShootUp:
+        SFX "PEW"
         lda #3                          ; the arm stays raised while fire is held
         sta aiming
         lda #0
@@ -1056,6 +1083,7 @@ ShootUp:
 
 ; ShootOut: a shot out of the fist of the outstretched arm, the way he faces
 ShootOut:
+        SFX "PEW"
         lda #1
         sta s_on
         lda #SHOOT_POSE
@@ -1111,6 +1139,15 @@ PlayOof:
         sta dst+1
         lda #0
         sta AUDCTL
+        ldx #7                          ; every other sound stops
+@mute:  sta AUDF1,x
+        dex
+        bpl @mute
+        ldx #3
+@stop:  sta sfx_ph,x
+        sta sfx_req,x
+        dex
+        bpl @stop
 @sync:  lda VCOUNT
         cmp #OOF_SYNC
         bne @sync
@@ -1923,6 +1960,7 @@ Physics:
         sta grounded
         sta coyote
         sta jbuf
+        SFX "JUMP"
 @nj:    lda jbuf
         beq @nb
         dec jbuf
@@ -2666,6 +2704,7 @@ Probe:
 ; 6 squash1, 7 squash2, 8 squash3 (pancake), 9 gone
 Animate:
         jsr Colors
+        jsr BodySounds
         lda py                          ; where he's drawn: here...
         sta dpy
         lda dead
@@ -2773,6 +2812,29 @@ Animate:
 @r:     sta anim_f                      ; frame and offset stored together
         sty doff                        ; (the VBI reads both)
         rts
+
+; BodySounds: a thud when he lands; a squish or the zap when he dies
+BodySounds:
+        lda dead
+        beq @alive
+        cmp pdead
+        beq @x                          ; (already dying)
+        sta pdead
+        lda dtype
+        beq @sq
+        SFX "ZAP"
+        rts
+@sq:    SFX "SQUISH"
+        rts
+@alive: sta pdead
+        lda grounded
+        tax
+        beq @g
+        cmp pgnd
+        beq @g
+        SFX "THUD"
+@g:     stx pgnd
+@x:     rts
 
 ; Colors: Jake's normal colors; from the splat on, P1 is blood red.
 Colors:
@@ -2984,9 +3046,56 @@ Vbi:
         ldx l_pipe+1
         jsr VPipe
 @np2:
+        jsr VSound
         lda #1
         sta vbi_done
         jmp XITVBV
+
+; VSound: each POKEY channel plays its effect, one (AUDC, AUDF) pair per
+; frame (tools/citadel/sfx.py); a new request (sfx_req, from the game)
+; replaces what the channel was playing.
+VSound:
+        ldx #3
+@ch:    lda sfx_req,x                   ; a new effect?
+        beq @run
+        tay
+        lda #0
+        sta sfx_req,x
+        lda sfx_lo-1,y
+        sta sfx_pl,x
+        lda sfx_hi-1,y
+        sta sfx_ph,x
+@run:   lda sfx_ph,x                    ; playing?
+        beq @nx
+        sta vptr+1
+        lda sfx_pl,x
+        sta vptr
+        txa
+        asl
+        sta vk                          ; (AUDFn / AUDCn: 2 apart)
+        ldy #0
+        lda (vptr),y                    ; AUDC (0: the end)
+        beq @end
+        pha
+        iny
+        lda (vptr),y
+        ldy vk
+        sta AUDF1,y
+        pla
+        sta AUDC1,y
+        lda sfx_pl,x                    ; next pair
+        clc
+        adc #2
+        sta sfx_pl,x
+        bcc @nx
+        inc sfx_ph,x
+        jmp @nx
+@end:   sta sfx_ph,x                    ; (A = 0) done: silent
+        ldy vk
+        sta AUDC1,y
+@nx:    dex
+        bpl @ch
+        rts
 
 ; VDrone: player 3 shows the room's drone (8 x 8 at d_x, dr_y): flying
 ; (two frames), exploding (two frames), or nothing.

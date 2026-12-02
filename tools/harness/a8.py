@@ -52,6 +52,23 @@ class Atari:
         r = self._cmd(f"run {n} {joy} {1 if fire else 0} {ord(key) if key else 0}")
         self.frame = int(r.split()[1])
 
+    def rec(self, path):
+        """Record the sound from now on into 'path' (raw PCM); None stops.
+        Returns (rate, channels, bytes per sample)."""
+        r = self._cmd(f"rec {path or '-'}").split()
+        return int(r[1]), int(r[2]), int(r[3])
+
+    @staticmethod
+    def pcm(path, fmt):
+        """A recording as a float array (-1..1), mono."""
+        rate, ch, w = fmt
+        raw = open(path, "rb").read()
+        if w == 1:
+            x = (np.frombuffer(raw, np.uint8).astype(float) - 128) / 128
+        else:
+            x = np.frombuffer(raw[:len(raw) // 2 * 2], np.int16).astype(float) / 32768
+        return x.reshape(-1, ch).mean(axis=1) if ch > 1 else x
+
     def mem(self, addr, n=1):
         return bytes.fromhex(self._cmd(f"peek {addr:x} {n}"))
 

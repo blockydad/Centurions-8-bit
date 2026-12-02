@@ -1072,3 +1072,54 @@ class JakeColors(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Sound(RoomBase):
+    """Josh's sound list (docs/design.md): each effect starts where it
+    should (read from the sound player's state), and the game is audible."""
+
+    def heard_during(self, seq, extra=0):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "citadel"))
+        import test_physics_model as M
+        from sfx import EFFECTS
+        rng = {n: (self.a.lbl["sfx_" + n], self.a.lbl["sfx_" + n] + 2 * len(f) + 1)
+               for n, (c, f) in EFFECTS.items()}
+        heard = set()
+        for st in list(seq) + [0] * extra:
+            self.a.run(1, left=bool(st & M.L), right=bool(st & M.R), up=bool(st & M.U),
+                       down=bool(st & M.D), fire=bool(st & M.F))
+            pl, ph = self.a.peek("sfx_pl", 4), self.a.peek("sfx_ph", 4)
+            for i in range(4):
+                ad = ph[i] << 8 | pl[i]
+                if ph[i]:
+                    heard |= {n for n, (lo, hi) in rng.items() if lo <= ad < hi}
+        return heard
+
+    def test_silent_at_power_on(self):
+        self.assertEqual(list(self.a.peek("sfx_ph", 4)), [0, 0, 0, 0])
+
+    def test_guard_post_fight_sounds(self):
+        import test_physics_model as M
+        fmt = self.a.rec("/tmp/a8_guard_post.raw")
+        heard = self.heard_during(M.guard_post_inputs()[0])
+        self.a.rec(None)
+        for n in ("jump", "thud", "pew", "bomb", "whaa", "boom", "door"):
+            self.assertIn(n, heard)
+        x = self.a.pcm("/tmp/a8_guard_post.raw", fmt)
+        self.assertGreater(np.abs(x).max(), 0.05)          # it really makes sound
+
+    def test_drone_shot_and_zap_death_sounds(self):
+        import test_physics_model as M
+        p = M.Planner()
+        M.to_room_2(p)
+        M.goto_surface(p, 80, 84, 99)
+        heard = self.heard_during(p.seq, 1200)
+        self.assertIn("eshot", heard)
+        self.assertIn("zap", heard)
+        self.assertNotIn("squish", heard)
+
+    def test_squash_death_squishes(self):
+        import test_physics_model as M
+        heard = self.heard_during(M.squash_inputs(), 30)
+        self.assertIn("squish", heard)
+        self.assertNotIn("zap", heard)
