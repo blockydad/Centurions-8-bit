@@ -95,6 +95,26 @@ class RoomBase(unittest.TestCase):
 
 
 
+class Cartridge(RoomBase):
+    """The 64 KB XEGS cartridge (type 13): eight 8 KB banks."""
+
+    def test_is_a_64k_xegs_cartridge_and_boots_into_the_room(self):
+        car = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
+                                "build", "citadel.car"), "rb").read()
+        self.assertEqual(car[:4], b"CART")
+        self.assertEqual(int.from_bytes(car[4:8], "big"), 13)
+        self.assertEqual(len(car), 16 + 65536)
+        rom = car[16:]
+        for b in range(7):                               # no "right cartridge" in any bank
+            self.assertNotEqual(rom[b * 0x2000 + 0x1FFC], 0, f"bank {b}")
+        # the hero frames were copied from bank 1 into RAM at power-on
+        lbl = self.a.lbl
+        n = 60 * 2 * NFRAMES
+        src = lbl["jake_frames"] - 0x8000 + 0x2000       # bank 1
+        self.assertEqual(bytes(self.a.mem(lbl["FRAMERAM"], n)), rom[src:src + n])
+        self.assertEqual((self.a.peek("room"), self.s()["y"]), (0, FLOOR_Y))   # in play
+
+
 class Citadel(RoomBase):
     """Walking, jumping, walls and ledges."""
 

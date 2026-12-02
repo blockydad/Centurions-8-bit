@@ -143,9 +143,10 @@ POKEY: 4 voices (pure tone or noise, 16 volume steps), plus a
 Effects get priority over music; each effect claims a voice.
 1. Jump: a soft noise "whoosh" on take-off; a short low thud on landing.
 2. Squash and fall deaths: a "squish" (noise, sliding down in pitch).
-3. First enemy hit (the blink): an "Oof". Try first: a synthesized grunt
-   (two quick falling tones). If that doesn't read, a real recorded "oof"
-   as a short sample (~0.2 s, about 500 bytes), on the 64 KB cartridge.
+3. First enemy hit (the blink): an "Oof". **Decided (Josh): a real
+   recorded "oof"** (Josh records it: several takes, phone voice memo;
+   Claude cuts and converts it to a 4-bit sample, ~0.2 s, ~500 bytes).
+   Play stops for that instant while it plays. Maybe one per hero.
 4. Zap death: a buzz/hiss rising in pitch while fading out, in step with
    the pixel cloud.
 5. Hero shots sound different from drone and boss shots.
@@ -796,4 +797,17 @@ third time, escalating per encounter) is retired.
      the Citadel. Harder rooms come later (more drones, other enemies).
    - **ROM nearly full** (about 1.2 KB left in the 16 KB test cartridge):
      the next big step needs the bank-switched cartridge.
+   - **v23: the 64 KB cartridge** (`dist/citadel_room_test_v23.car`, 86
+     tests). XEGS 64 KB (.car type 13): eight 8 KB banks; $A000-$BFFF is
+     always bank 7, $8000-$9FFF is the bank written to $D500.
+     - Bank 7 (fixed): code, display list, small tables, header. ~2.3 KB free.
+     - Bank 0 (switched in during play): character set, room maps,
+       standby images. ~1.4 KB free.
+     - Bank 1: hero frames, copied to RAM ($3800) at power-on, so the
+       VBI can draw him whatever bank is switched in.
+     - Banks 2-6 (40 KB): empty - sound samples, more rooms, the title.
+     - Rule: anything the VBI or the display reads lives in bank 7 or RAM.
+       Other banks are switched in only briefly, with play paused (e.g.
+       a sound sample), then bank 0 again.
+     - Same game as v22: nothing should look or play differently.
 9. Then the missions, one at a time.

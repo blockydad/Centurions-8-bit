@@ -10,7 +10,8 @@ numbered, linear instructions whenever something is needed from him.
   for lessons (`docs/postmortem.md` there), never build on it.
 - **Toolchain:** `tools/setup_toolchain.sh` builds ca65/ld65 and a headless
   atari800 (with AltirraOS built in) into `tools/bin/`.
-- **Target:** stock 800XL; 64 KB cartridge.
+- **Target:** stock 800XL; 64 KB XEGS cartridge (.car type 13, `src/cart64.cfg`;
+  bank layout in docs/design.md, build order item 8, v23).
 - **Build:** `tools/build.sh` → `build/citadel.car`. **Test:**
   `python3 -m unittest discover -s tests -v`. Tests drive the real cartridge
   on a headless 800XL through `tools/bin/a8run` (atari800 as a library,

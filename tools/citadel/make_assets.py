@@ -455,6 +455,7 @@ lines.append("arrive: .byte " + ",".join(str(v) for v in ARRIVE["left"] + ARRIVE
 lines.append("; standby images (waiting heroes): per hero, facing and pixel offset")
 lines.append("; in the cell (0-3), 20 rows of 3 values + 3 masks (one byte per cell,")
 lines.append("; 4 px x 2 bits)")
+lines.append('.segment "BANK0"      ; (64 KB cartridge: bank 0, switched in during play)')
 _sb = []
 for h, _ in HEROES:
     for mirror in (False, True):
@@ -473,6 +474,7 @@ for h, _ in HEROES:
                 m <<= 8 - 2 * shift
                 rows += [v >> 16, (v >> 8) & 0xFF, v & 0xFF, m >> 16, (m >> 8) & 0xFF, m & 0xFF]
             lines.append(f"{name}: .byte " + ",".join(f"${b:02X}" for b in rows))
+lines.append('.segment "RODATA"')
 lines.append("sb_lo: .byte " + ",".join(f"<{n}" for n in _sb))
 lines.append("sb_hi: .byte " + ",".join(f">{n}" for n in _sb))
 lines.append(f"NROOMS = {len(ROOMS)}")
@@ -568,6 +570,7 @@ for k, vals in list(cols.items()) + list(lcols.items()):
 lines.append("room_lo: .byte " + ",".join(f"<room_map{i}" for i in range(len(ROOMS))))
 lines.append("room_hi: .byte " + ",".join(f">room_map{i}" for i in range(len(ROOMS))))
 lines.append("")
+lines.append('.segment "BANK0"')
 for i, room in enumerate(ROOMS):
     lines.append(f"; room {i} ({room['name']}), 40 x 24 character codes")
     lines.append(f"room_map{i}:")
@@ -577,6 +580,7 @@ for i, room in enumerate(ROOMS):
             if code != BARRIER:
                 assert SOLID.get(code, 0) == (room["map"][r][c] in SOLID_CELLS), (i, r, c)
         lines.append("  .byte " + ",".join(f"${code:02X}" for code in codes))
+lines.append('.segment "RODATA"')
 lines.append("")
 lines.append("; solidity by screen code (0..255; codes with the high bit set, like")
 lines.append("; the pipe, are scenery)")
@@ -600,6 +604,8 @@ lines.append("COL_ZAP1 = $2C      ; orange")
 lines.append("; Jake frames: " + ", ".join(ORDER) + "; right-facing then left-facing,")
 lines.append("; each 60 bytes = P0 (20 rows), P1 (20 rows), P2 (20 rows)")
 lines.append("; (in the death frames from splat1 on, P1 is the blood plane)")
+lines.append(f"FRAMES_LEN = {len(ORDER) * 2 * 60}")
+lines.append('.segment "BANK1"      ; (copied to RAM at power-on: FRAMERAM)')
 lines.append("jake_frames:")
 for mirror in (False, True):
     for k in ORDER:
@@ -610,6 +616,7 @@ for mirror in (False, True):
             planes = tuple(plane(FRAMES[k], ch, mirror) for ch in "ogs")
         for p in planes:
             lines.append("  .byte " + ",".join(f"${b:02X}" for b in p))
+lines.append('.segment "RODATA"')
 open(os.path.join(OUT, "citadel_assets.inc"), "w").write("\n".join(lines) + "\n")
 
 charset = []

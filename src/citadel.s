@@ -22,6 +22,10 @@ CHARRAM = $2800             ; the character set, copied to RAM (waiting heroes
                             ; are drawn into glyphs 96-119)
 HGLYPH  = 96
 PMG     = $3000             ; player/missile area (2 KB aligned)
+FRAMERAM = $3800            ; hero frames, copied from bank 1 at power-on
+CARTBANK = $D500            ; XEGS cartridge: write a bank number (0-7) here
+BANK_PLAY = 0               ; the bank switched in during play (rooms)
+BANK_FRAMES = 1
 P0MEM   = PMG + $400        ; single-line players: P0 $3400, P1 $3500, P2 $3600
 P3MEM   = PMG + $700        ; first elevator
 MMEM    = PMG + $300        ; missiles: second elevator
@@ -161,7 +165,7 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .exportzp e2_y, e2_t, e2_s, nlifts, lcur
 .export cs, locked, d_hp, d_x, d_y, d_wp, d_flash, d_boom, e_on, e_x, e_y, e_vx, e_vy, e_cd
 .export s_on, s_x, s_y, s_dir, fprev, fedge, hp, inv, hhp0, hhp1, hhp2, rsolved, dtype, dpy, bar_t
-.export aiming, aim_t, pend, upedge, doff
+.export aiming, aim_t, pend, upedge, doff, jake_frames, FRAMERAM
 
 .segment "BSS"             ; page 6
 ; --- drawing the waiting heroes into the room (DrawHero) ---
@@ -268,12 +272,13 @@ rowhi:  .repeat 32, I
         .byte >(SCREEN + 23 * 40)
         .endif
         .endrepeat
-fr_lo:  .repeat NFRAMES * 2, I
-        .byte <(jake_frames + I * 60)
+fr_lo:  .repeat NFRAMES * 2, I           ; (the RAM copy: readable whatever
+        .byte <(FRAMERAM + I * 60)      ; bank is switched in)
         .endrepeat
 fr_hi:  .repeat NFRAMES * 2, I
-        .byte >(jake_frames + I * 60)
+        .byte >(FRAMERAM + I * 60)
         .endrepeat
+.assert FRAMERAM + FRAMES_LEN <= $5000, error, "hero frames overrun their RAM"
 poff:   .byte 0, 20, 40
 
 .segment "CODE"
@@ -302,6 +307,29 @@ start:
         inc dst+1
         dex
         bne @pm
+
+        lda #BANK_FRAMES                ; hero frames -> RAM (from bank 1)
+        sta CARTBANK
+        lda #<jake_frames
+        sta ptr
+        lda #>jake_frames
+        sta ptr+1
+        lda #<FRAMERAM
+        sta dst
+        lda #>FRAMERAM
+        sta dst+1
+        ldy #0
+        ldx #>(FRAMES_LEN + 255)
+@fc:    lda (ptr),y
+        sta (dst),y
+        iny
+        bne @fc
+        inc ptr+1
+        inc dst+1
+        dex
+        bne @fc
+        lda #BANK_PLAY                  ; rooms and the rest: bank 0, for play
+        sta CARTBANK
 
         lda #<dlist
         sta SDLSTL
