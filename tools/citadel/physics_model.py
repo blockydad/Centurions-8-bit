@@ -35,6 +35,8 @@ KEY = 16                                # the space bar (switch heroes)
 FIRE = 32                               # the fire button
 DRONE_HP, HERO_HP, INV_FR = 3, 2, 60
 AIM_MIN = 4              # frames the arm is out before a shot leaves it
+UP_GRACE = 3             # pushed up: shoot on the 3rd frame (a late diagonal side counts)
+DIAG_V = 2               # a diagonal shot: 2 px across and 2 up a frame
 OOF_FRAMES = 16          # the "oof" pauses play this many frames (PlayOof)
 DOOR_DELAY = 75          # frames from the drone's explosion to the door opening
 BOMB_V, ESHOT_V, BOMB_CD, ESHOT_CD, SHOT_V, FLASH_FR, BOOM_FR = 2, 2, 30, 45, 3, 8, 48
@@ -501,7 +503,13 @@ def _combat(room, s):
             s.e_on = 0
     # ---- the hero's shot ----
     if s.s_on:
-        if s.s_dir == 2:
+        if s.s_dir in (3, 4):
+            s.s_y = (s.s_y - DIAG_V) & 0xFF
+            off = s.s_y >= 192
+            if not off:
+                s.s_x = (s.s_x + DIAG_V if s.s_dir == 3 else s.s_x - DIAG_V) & 0xFF
+                off = s.s_x >= 159
+        elif s.s_dir == 2:
             s.s_y = (s.s_y - SHOT_V) & 0xFF
             off = s.s_y >= 192
         else:
@@ -547,16 +555,27 @@ def _fire(room, s):
             return
         s.aiming, s.aim_t, s.pend = 1, 0, 0
     s.aim_t = min(s.aim_t + 1, 255)
+    rawdir = s.dir                               # (the stick's side, before planting)
     if s.grounded and s.dir:                     # planted: the stick only turns him
         s.facing = 0 if s.dir == 1 else 1
         s.dir = 0
     if s.fprev:
         if s.upedge:
-            s.aiming = 2                         # wants up (waits for his last shot)
-        if s.aiming == 2 and s.held and not s.s_on:   # pushed up: straight up
-            s.aiming, s.pend = 3, 0              # (the arm stays raised)
-            s.s_on, s.s_dir, s.s_y = 1, 2, (s.py - 4) & 0xFF
-            s.s_x = s.px if s.facing else (s.px + 6) & 0xFF
+            s.aiming, s.pend = 2, 0              # wants up (waits for his last shot)
+        if s.aiming == 2:
+            if s.pend < UP_GRACE:
+                s.pend += 1
+            if s.pend >= UP_GRACE and s.held and not s.s_on:
+                s.pend, s.s_on = 0, 1            # (the arm stays raised)
+                if not rawdir:                   # straight up
+                    s.aiming, s.s_dir, s.s_y = 3, 2, (s.py - 4) & 0xFF
+                    s.s_x = s.px if s.facing else (s.px + 6) & 0xFF
+                else:                            # diagonally, the way the stick leans
+                    s.aiming, s.s_y = 4, s.py
+                    if rawdir == 1:
+                        s.facing, s.s_dir, s.s_x = 0, 3, (s.px + 10) & 0xFF
+                    else:
+                        s.facing, s.s_dir, s.s_x = 1, 4, (s.px - 4) & 0xFF
         return
     if s.aiming == 1:                            # let go: out of the fist
         s.pend = 1
@@ -596,7 +615,7 @@ def _enemy_hits(s):
 
 
 def _shot_hits(s):
-    bottom = (s.s_y + (3 if s.s_dir == 2 else 1)) & 0xFF
+    bottom = (s.s_y + (1 if s.s_dir in (1, 0xFF) else 3)) & 0xFF
     return (s.d_hp and ((s.s_x + 1) & 0xFF) >= s.d_x and ((s.d_x + 7) & 0xFF) >= s.s_x
             and bottom >= s.d_y and ((s.d_y + 7) & 0xFF) >= s.s_y)
 

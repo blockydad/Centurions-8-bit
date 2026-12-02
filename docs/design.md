@@ -893,4 +893,17 @@ third time, escalating per encounter) is retired.
      crawling barrier energy; the lift-hum fix; and the squish goes back
      to v25's tinny one (noise and buzz in turn, sliding down) - the most
      distinct from the other death and explosion sounds.
+   - **v30: diagonal shooting** (Josh, after v29: "let's see if we can make
+     it happen"; `dist/citadel_room_test_v30.car`, 102 tests).
+     - Fire held + stick pushed up-right / up-left = a shot diagonally up
+       that way, 2 px across and 2 up a frame, from the fist up by his face
+       (px+10 / px-4, py). Pure up is still straight up. No jump either way.
+     - The up push fires on its 3rd frame, so a diagonal whose side reaches
+       the stick a frame or two after the up still goes diagonally (costs
+       straight-up shots 2 frames, ~1/30 s).
+     - New pose: arm raised at 45 degrees, drawn 2 px forward like the
+       aiming frames; it stays while fire is held, each new push shoots
+       again (as straight up does); letting go lowers it.
+     - The shot is drawn as a slanted 4 x 4 streak leaning the way it flies.
+     - Down-diagonals: not now - down + fire is the melee.
 9. Then the missions, one at a time.

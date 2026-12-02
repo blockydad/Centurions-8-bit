@@ -330,6 +330,19 @@ FRAMES["aim"] = _H2 + ["oooo....",
                        "oggo....",
                        "oooo....",
                        "oggo...."] + [r[2:] + ".." for r in FRAMES["idle"][12:]]
+# shooting diagonally up (Josh, after v29): fire held + stick pushed up-left
+# or up-right. Drawn 2 px forward like the aiming frames; the fist is up
+# by his face (shot from px+10 / px-4, py).
+FRAMES["shootdiag"] = _H2[:2] + ["gssss..g",
+                                 "gssgs.gg",          # the fist
+                                 ".sss.oo.",
+                                 "oggooo..",          # forearm, from the shoulder
+                                 "ooooo...",
+                                 "oooo....",
+                                 "oooo....",
+                                 "oggo....",
+                                 "oooo....",
+                                 "oggo...."] + [r[2:] + ".." for r in FRAMES["idle"][12:]]
 FRAMES["duckaim"] = ["........"] * 8 + _H2[:5] + ["oooo....",
                                                  "ooooooog",   # arm (row 14)
                                                  "oggo...g",
@@ -396,7 +409,7 @@ DEATH = {
                      blood=[E] * 19 + ["..r.rr.."]),
 }
 ORDER = (["idle", "walk1", "walk2", "jump", "duck", "crawl", "squash1", "squash2"]
-         + list(DEATH) + ["shoot", "shootup", "duckshoot", "zap1", "zap2", "zap3", "zap4", "blank", "aim", "duckaim"])
+         + list(DEATH) + ["shoot", "shootup", "duckshoot", "zap1", "zap2", "zap3", "zap4", "blank", "aim", "duckaim", "shootdiag"])
 for k in ORDER:
     rows = DEATH[k]["body"] if k in DEATH else FRAMES[k]
     assert len(rows) == 20 and all(len(r) == 8 for r in rows), k
@@ -598,7 +611,7 @@ lines.append("death_seq:")
 lines.append("  .byte " + ",".join(str(ORDER.index(k)) for k in DEATH_SEQ))
 lines.append("zap_seq:")
 lines.append("  .byte " + ",".join(str(ORDER.index(k)) for k in ZAP_SEQ))
-for k in ("shoot", "shootup", "duckshoot", "blank", "aim", "duckaim"):
+for k in ("shoot", "shootup", "duckshoot", "blank", "aim", "duckaim", "shootdiag"):
     lines.append(f"FR_{k.upper()} = {ORDER.index(k)}")
 lines.append("COL_ZAP0 = $1E      ; zap cloud: yellow")
 lines.append("COL_ZAP1 = $2C      ; orange")

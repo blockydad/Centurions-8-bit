@@ -27,7 +27,7 @@ from a8 import Atari  # noqa: E402
 
 FLOOR_Y = 156
 STEP_Y = 132
-NFRAMES = 25        # Jake frames per facing (tools/citadel/make_assets.py ORDER)
+NFRAMES = 26        # Jake frames per facing (tools/citadel/make_assets.py ORDER)
 WALK_MAX = 1.25
 
 
@@ -961,8 +961,7 @@ class Combat(RoomBase):
         self.a.run(10)
         y = int(self.s()["y"])
         self.a.run(2, fire=True)
-        self.a.run(1, up=True, fire=True)
-        self.a.run(1, up=True, fire=True)
+        self.a.run(4, up=True, fire=True)                 # (fires on the 3rd frame)
         self.assertEqual((self.a.peek("s_on"), self.a.peek("s_dir")), (1, 2))
         self.assertEqual(self.a.peek("anim_f") % NFRAMES, 16)   # the arm-up pose
         self.a.run(20, up=True, fire=True)
@@ -970,7 +969,7 @@ class Combat(RoomBase):
         self.assertEqual(self.a.peek("anim_f") % NFRAMES, 16)   # arm stays raised
         for _ in range(3):                                # Josh, v21: fire still held,
             self.a.run(50, fire=True)                     # each push up shoots again
-            self.a.run(2, up=True, fire=True)
+            self.a.run(4, up=True, fire=True)
             self.assertEqual((self.a.peek("s_on"), self.a.peek("s_dir")), (1, 2))
             self.a.run(10, up=True, fire=True)
             self.assertEqual(int(self.s()["y"]), y)       # never a jump
@@ -996,6 +995,34 @@ class Combat(RoomBase):
         moved = [b != a for a, b in zip(steps, steps[1:])]
         self.assertEqual(moved[:15], [False] * 15)       # paused while it plays
         self.assertTrue(all(moved[16:]))                 # then a step every frame
+
+    def test_diagonal_shot_pose_and_streak(self):
+        """Josh, after v29: fire held + up-right: the diagonal pose (arm up by
+        his face, drawn 2 px forward) and a streak leaning "/" as it flies.
+        (From the perch: open air above.)"""
+        import test_physics_model as M
+        p = M.Planner()
+        M.to_room_2(p)
+        M.goto_surface(p, 80, 84, 99)
+        self.replay(p.seq)
+        self.a.run(2)
+        self.a.run(2, fire=True)
+        self.a.run(4, up=True, right=True, fire=True)
+        self.assertEqual((self.a.peek("s_on"), self.a.peek("s_dir")), (1, 3))
+        self.assertEqual(self.a.peek("anim_f") % NFRAMES, 25)   # the diagonal pose
+        self.assertEqual(self.a.peek("doff"), 2)
+        self.a.run(3, up=True, right=True, fire=True)
+        self.assertEqual(self.a.peek("s_on"), 1)
+        sx, sy = self.a.peek("s_x"), self.a.peek("s_y")
+        im = self.a.screen().astype(int)[24:216, 32:352]
+        rows = {}
+        for y in range(sy - 4, sy + 8):                     # (the VBI drew it a frame back)
+            xs = [x for x in range(2 * (sx - 4), 2 * (sx + 6)) if im[y, x].sum() > 300]
+            if xs:
+                rows[y] = sum(xs) / len(xs)
+        ys = sorted(rows)
+        self.assertGreaterEqual(len(ys), 3, rows)
+        self.assertGreater(rows[ys[0]], rows[ys[-1]])       # top further right: "/"
 
     def test_same_laser_color_for_every_hero(self):
         self.enter()

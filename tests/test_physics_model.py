@@ -282,9 +282,9 @@ def fight(p, limit=6000):
     moves = [[stick] * 8 for stick in (0, L, R, U, U | L, U | R, D, D | L, D | R)]
     for stick in (0, L, R, D, D | L, D | R):           # sideways: hold, let go
         moves.append([F | stick] * 4 + [stick] * 4)
-    for stick in (0, L, R):
-        moves.append([F | stick, F | U | stick] + [stick] * 6)          # straight up
-        moves.append([U | stick] * 3 + [F | stick, F | U | stick] + [stick] * 3)  # jump, then up
+    for stick in (0, L, R):          # up (stick 0) or diagonally up (L / R), from the
+        moves.append([F, F | U | stick, F | U | stick, F | U | stick] + [stick] * 4)   # ground
+        moves.append([U] * 2 + [F, F | U | stick, F | U | stick, F | U | stick] + [stick] * 2)  # jump
     seen = [p.s.d_hp]
     while p.s.d_hp and len(p.seq) < limit:
         best = None
@@ -650,16 +650,16 @@ class ModelMatchesCartridge(unittest.TestCase):
         p.press(0, 60)
         y0 = p.s.py
         p.press(F, 3)
-        p.press(F | U)                           # fire held, pushed up: up, no jump
-        self.assertEqual((p.s.s_on, p.s.s_dir, p.s.aiming), (1, 2, 3))
+        p.press(F | U, 3)                        # fire held, pushed up: up (on the 3rd
+        self.assertEqual((p.s.s_on, p.s.s_dir, p.s.aiming), (1, 2, 3))   # frame), no jump
         p.press(F | U, 20)
         self.assertEqual((p.s.py, p.s.grounded), (y0, 1))
         ups = 0                                  # Josh, v21: fire still held, each
         for _ in range(4):                       # new push up shoots up again,
             p.press(F, 50)                       # never a jump
-            p.press(F | U)
+            p.press(F | U, 3)
             ups += p.s.s_dir == 2 and p.s.s_y == ((p.s.py - 4) & 0xFF)
-            p.press(F | U, 10)
+            p.press(F | U, 8)
             self.assertEqual((p.s.py, p.s.grounded), (y0, 1))
         self.assertEqual(ups, 4)
         p.press(0)                               # letting go: arm down, no shot
@@ -682,6 +682,35 @@ class ModelMatchesCartridge(unittest.TestCase):
         p.press(U, 3)                            # fire free again: up jumps
         self.assertLess(p.s.py, y0)
         self.check(p.seq + random_inputs(11, 400), "aim controls + seed 11")
+
+    def test_diagonal_shots(self):
+        """Josh, after v29: fire held + stick pushed up-right / up-left = a
+        shot diagonally up that way (2 across, 2 up a frame) from the fist
+        up by his face; the side may arrive a frame or two after the up."""
+        p = Planner()
+        to_room_2(p)
+        p.press(0, 10)
+        x, y = p.s.px, p.s.py
+        p.press(F, 2)
+        p.press(F | U | R, 3)                    # up-right together
+        self.assertEqual((p.s.s_on, p.s.s_dir, p.s.aiming, p.s.facing), (1, 3, 4, 0))
+        self.assertEqual((p.s.s_x, p.s.s_y), (x + 10, y))
+        p.press(F | U | R)
+        self.assertEqual((p.s.s_x, p.s.s_y), (x + 12, y - 2))   # flying up-right
+        self.assertEqual((p.s.py, p.s.px), (y, x))               # no jump, planted
+        p.press(0, 80)
+        p.press(F, 2)
+        p.press(F | U)                           # up first...
+        p.press(F | U | L, 2)                    # ...the left side a frame late
+        self.assertEqual((p.s.s_dir, p.s.facing), (4, 1))
+        self.assertEqual((p.s.s_x, p.s.s_y), (x - 4, y))
+        p.press(F | U | L, 2)
+        self.assertEqual((p.s.s_x, p.s.s_y), (x - 8, y - 4))
+        p.press(0, 80)
+        p.press(F, 2)
+        p.press(F | U, 3)                        # straight up still straight up
+        self.assertEqual(p.s.s_dir, 2)
+        self.check(p.seq + random_inputs(13, 300), "diagonal shots + seed 13")
 
     def test_touching_the_shut_barrier_zaps_him(self):
         """Josh, v26: the energy barrier kills on touch, like a second shot."""

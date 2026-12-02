@@ -211,7 +211,7 @@ e_cd:       .res 1          ; frames before the drone can attack again
 s_on:       .res 1          ; the hero's shot is flying
 s_x:        .res 1          ; shot: 2 px wide, 2 tall (4 when going up)
 s_y:        .res 1
-s_dir:      .res 1          ; 1 right, $FF left, 2 up
+s_dir:      .res 1          ; 1 right, $FF left, 2 up, 3 up-right, 4 up-left
 fprev:      .res 1          ; fire held last frame
 fedge:      .res 1          ; fire newly pressed this frame
 hp:         .res 1          ; the hero in control: hits he can still take
@@ -220,9 +220,11 @@ hhp0:       .res 1          ; each hero's hits (the waiting ones)
 hhp1:       .res 1
 hhp2:       .res 1
 rsolved:    .res 8          ; per room: its challenge is done
-aiming:     .res 1          ; fire held: arm out, planted, no new jumps (2: up)
+aiming:     .res 1          ; fire held: 1 arm out (planted, no new jumps), 2 pushed
+                            ; up (shoots after UP_GRACE), 3 raised, 4 raised diagonally
 aim_t:      .res 1          ; frames the arm has been out (stops at 255)
-pend:       .res 1          ; fire let go: shoot once the arm has been out AIM_MIN
+pend:       .res 1          ; aiming 1: fire let go, shoot once the arm has been out
+                            ; AIM_MIN; aiming 2: frames since the push up
 upedge:     .res 1          ; stick newly pushed up this frame
 oof:        .res 1          ; first hit: play the "oof" at the start of the next step
 bar_d:      .res 1          ; drone destroyed: frames until the door's barrier goes
@@ -244,6 +246,7 @@ sfx_ph:     .res 4
 pdead:      .res 1          ; dead last step (for the death sounds)
 pgnd:       .res 1          ; on the ground last step (for the landing thud)
 pfr:        .res 1          ; frame shown last step (for the footsteps)
+rawdir:     .res 1          ; this step's stick left/right, before aiming plants him
 ; --- VBI: where the missiles were drawn ---
 old_dy:     .res 1          ; VBI: where the drone was drawn
 os_on:      .res 1
@@ -297,6 +300,9 @@ fr_hi:  .repeat NFRAMES * 2, I
         .endrepeat
 .assert FRAMERAM + FRAMES_LEN <= $5000, error, "hero frames overrun their RAM"
 poff:   .byte 0, 20, 40
+; a diagonal shot's 4 lines in missile 0 (bit 1 = its left half, bit 0 =
+; its right half; double width): up-right "/" then up-left "\"
+dg_m0:  .byte $01, $01, $02, $02, $02, $02, $01, $01
 
 .segment "BANK2"
 ; Josh's "oof": take 4 (Josh, v26: "more character than the others").
@@ -752,6 +758,9 @@ BARGLYPH    = CHARRAM + BARRIER * 8   ; the barrier's glyph (RAM: it moves)
 DOOR_DELAY  = 75            ; frames (1.25 s) from the explosion to the door opening
 SHOOT_POSE  = 10            ; frames of a shot's pose (2 arm out, then recoil)
 AIM_MIN     = 4             ; frames the arm is out before a shot leaves it
+UP_GRACE    = 3             ; pushed up: shoot on the 3rd frame, so a diagonal push
+                            ; whose side arrives a frame or two late still counts
+DIAG_V      = 2             ; a diagonal shot: 2 px across and 2 up a frame
 Combat:
         jsr DoorStep
         jsr DroneStep
@@ -926,8 +935,30 @@ ShotStep:
         lda s_on                        ; ---- the hero's shot ----
         bne @on
         rts
-@on:    lda s_dir
-        cmp #2
+@on:    lda s_dir                       ; (3, 4: diagonal; $FF is left)
+        cmp #3
+        beq @dg
+        cmp #4
+        bne @nd
+@dg:    lda s_y                         ; diagonal: up 2...
+        sec
+        sbc #DIAG_V
+        sta s_y
+        cmp #192
+        bcc @dx
+        jmp @soff                       ; off the top
+@dx:    lda s_dir                       ; ...and 2 across
+        cmp #3
+        bne @dl
+        lda s_x
+        clc
+        adc #DIAG_V
+        jmp @sm
+@dl:    lda s_x
+        sec
+        sbc #DIAG_V
+        jmp @sm
+@nd:    cmp #2
         bne @sh
         lda s_y                         ; up
         sec
@@ -1053,10 +1084,11 @@ FireStep:
 @nf:    lda aiming
         bne @aim
         lda fedge                       ; ---- fire pressed: arm out ----
-        beq @x
+        beq @r0
         jsr TwoLifts
-        beq @x                          ; (a 2-lift room has no missiles free)
-        lda #1
+        bne @go                         ; (a 2-lift room has no missiles free)
+@r0:    rts
+@go:    lda #1
         sta aiming
         lda #0
         sta aim_t
@@ -1064,7 +1096,9 @@ FireStep:
 @aim:   inc aim_t                       ; ---- aiming ----
         bne @t
         dec aim_t                       ; (stops at 255)
-@t:     lda grounded                    ; planted: the stick only turns him
+@t:     lda dir                         ; (the stick's side, before planting)
+        sta rawdir
+        lda grounded                    ; planted: the stick only turns him
         beq @np
         lda dir
         beq @np
@@ -1081,10 +1115,19 @@ FireStep:
         beq @hu
         lda #2                          ; (2: wants up - if his last shot is
         sta aiming                      ; still flying, it goes when it's gone)
+        lda #0
+        sta pend
 @hu:    lda aiming
         cmp #2
         bne @x
-        lda held
+        lda pend                        ; count to UP_GRACE (and stay there)
+        cmp #UP_GRACE
+        bcs @g
+        inc pend
+        lda pend
+        cmp #UP_GRACE
+        bcc @x
+@g:     lda held
         beq @x
         lda s_on
         bne @x                          ; one shot at a time
@@ -1108,19 +1151,24 @@ FireStep:
         jmp ShootOut
 @x:     rts
 
-; ShootUp: a shot straight up from the raised hand
+; ShootUp: a shot straight up from the raised hand - or, with the stick
+; pushed up-left / up-right, diagonally from the fist up by his face
+; (Josh, after v29). The arm stays raised while fire is held.
 ShootUp:
         SFX "PEW"
-        lda #3                          ; the arm stays raised while fire is held
-        sta aiming
         lda #0
         sta pend
         lda #1
         sta s_on
         lda #SHOOT_POSE
         sta shoot_t
+        lda rawdir
+        bne @dg
+        lda #3                          ; ---- straight up ----
+        sta aiming
         lda #2
         sta s_dir
+        lda #1
         sta shoot_up
         lda py
         sec
@@ -1132,6 +1180,32 @@ ShootUp:
         clc
         adc #6
 @fu:    sta s_x
+        rts
+@dg:    lda #4                          ; ---- diagonally ----
+        sta aiming
+        lda #2
+        sta shoot_up
+        lda py
+        sta s_y
+        lda rawdir
+        bmi @dl
+        lda #0
+        sta facing
+        lda #3
+        sta s_dir
+        lda px
+        clc
+        adc #10
+        sta s_x
+        rts
+@dl:    lda #1
+        sta facing
+        lda #4
+        sta s_dir
+        lda px
+        sec
+        sbc #4
+        sta s_x
         rts
 
 ; ShootOut: a shot out of the fist of the outstretched arm, the way he faces
@@ -1340,9 +1414,11 @@ ShotHits:
         adc #7
         cmp s_x
         bcc @no
-        lda s_dir                       ; shot's bottom
-        cmp #2
-        bne @s1
+        lda s_dir                       ; shot's bottom (4 lines up or diagonal;
+        cmp #1                          ; sideways 1 / $FF: 2 lines)
+        beq @s1
+        cmp #$FF
+        beq @s1
         lda #3
         bne @s2
 @s1:    lda #1
@@ -2810,15 +2886,29 @@ Animate:
         jmp @set
 @vis:   lda aiming                      ; fire held: arm out...
         beq @na
+        cmp #1
+        beq @arm
         cmp #3
-        bne @arm
-        lda #FR_SHOOTUP                 ; ...or raised, after shooting up
+        beq @up                         ; ...raised (after shooting up)
+        cmp #4
+        beq @diag                       ; ...raised diagonally
+        lda rawdir                      ; 2, pushed up: the way it'll go
+        bne @diag
+@up:    lda #FR_SHOOTUP
         jmp @set
+@diag:  ldy #2                          ; (drawn 2 px forward, like aiming)
+        ldx facing
+        beq @dfr
+        ldy #$FE
+@dfr:   lda #FR_SHOOTDIAG
+        jmp @set2
 @na:
         lda shoot_t
         beq @nshoot
         lda shoot_up
         beq @so
+        cmp #2
+        beq @diag
         lda #FR_SHOOTUP
         jmp @set
 @so:    lda shoot_t                     ; the shot leaves: arm still out...
@@ -3314,8 +3404,8 @@ VDrone:
 ; 2 px x 4 lines going up), missile 3 = the enemy's shot (2 lines) or bomb
 ; (4 lines); all in the room's laser color (fifth player: PF3).
 VShots:
-        lda s_dir                       ; M0 double width sideways, normal up
-        cmp #2
+        lda s_dir                       ; M0 double width sideways and
+        cmp #2                          ; diagonal, normal up
         beq @nar
         lda #$01
         bne @sz
@@ -3359,8 +3449,27 @@ VShots:
         clc
         adc #VOFF
         tax
-        ldy #2
         lda s_dir
+        cmp #3
+        bcc @nd
+        cmp #5
+        bcs @nd
+        sec                             ; diagonal: a slanted 4 x 4 streak
+        sbc #3                          ; leaning the way it flies (dg_m0)
+        asl
+        asl
+        tay
+@dg:    lda MMEM,x
+        and #$FC
+        ora dg_m0,y
+        sta MMEM,x
+        inx
+        iny
+        tya
+        and #3
+        bne @dg
+        jmp @d1
+@nd:    ldy #2
         cmp #2
         bne @ds
         ldy #4
