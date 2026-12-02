@@ -913,4 +913,8 @@ third time, escalating per encounter) is retired.
      volume fluttering every frame (15 Hz "wub-wub"), its pitch labouring
      between two notes every 8 frames; quiet (peak volume 3). Gone when the
      drone is destroyed. (Lifts: soft pure tones; drone: buzzy rotor.)
+   - **v32:** Josh likes the drone hum's level; its two notes now a minor
+     third apart (AUDF 25 / 30: 164 / 137 Hz, 3.0 semitones). Found on the
+     way: the 4-bit buzz only keeps its pitch when AUDF + 1 shares no factor
+     with 15 (else the note jumps up); sfx.py checks it.
 9. Then the missions, one at a time.

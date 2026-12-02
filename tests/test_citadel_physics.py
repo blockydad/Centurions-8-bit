@@ -1314,13 +1314,15 @@ class Sound(RoomBase):
         from sfx import DRONE_HUM
         import test_physics_model as M
         hz = [63921 / (f + 1) / 15 for f in DRONE_HUM["audf"]]
+        ratio = max(hz) / min(hz)
+        self.assertAlmostEqual(12 * np.log2(ratio), 3, delta=0.1)   # a minor third (Josh)
 
         def buzz(path, fmt):
             x = self.a.pcm(path, fmt)
             f = np.fft.rfftfreq(len(x), 1 / fmt[0])
             p = np.abs(np.fft.rfft(x * np.hanning(len(x)))) ** 2
             ref = p[(f > 60) & (f < 1500)].mean() + 1e-12
-            return max(p[(f > h - 6) & (f < h + 6)].max() for h in hz) / ref
+            return min(p[(f > h - 6) & (f < h + 6)].max() for h in hz) / ref   # both notes
 
         p = M.Planner()
         M.to_room_2(p)
@@ -1329,7 +1331,7 @@ class Sound(RoomBase):
         fmt = self.a.rec("/tmp/a8_drone.raw")
         self.a.run(40)                                     # just arrived, drone alive
         self.a.rec(None)
-        self.assertGreater(buzz("/tmp/a8_drone.raw", fmt), 20)
+        self.assertGreater(buzz("/tmp/a8_drone.raw", fmt), 8)       # (absent: about 1)
         seq = M.guard_post_inputs()[0]                     # ...shot down
         self.setUp()
         self.replay(seq)

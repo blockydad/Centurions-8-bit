@@ -76,4 +76,13 @@ LIFT_HUM = dict(dist=PURE, vol=2, period=16,
 # are a soft pure tone, the drone is a rotor: the 4-bit buzz, low and raspy,
 # its volume fluttering every frame (wub-wub-wub at 15 Hz), its pitch
 # labouring between two notes every 8 frames. Quiet: peaks at volume 3.
-DRONE_HUM = dict(dist=BUZZ, audf=(22, 25), vol=(3, 2, 1, 2))
+# Josh, after v31: the two notes a minor third apart. The buzz repeats every
+# 15 clock steps, so its pitch is 63921 / (AUDF + 1) / 15 Hz - but only when
+# AUDF + 1 shares no factor with 15 (the 4-bit poly runs at the chip's full
+# clock and the channel samples it every 28 x (AUDF + 1) cycles; a common
+# factor of 3 or 5 cuts the pattern short and the note jumps up). AUDF 25 and
+# 30 (26 and 31: both fine) give 164 Hz and 137 Hz: 31/26 = 1.192 (a minor
+# third is 1.189).
+DRONE_HUM = dict(dist=BUZZ, audf=(25, 30), vol=(3, 2, 1, 2))
+for _f in DRONE_HUM["audf"]:
+    assert (_f + 1) % 3 and (_f + 1) % 5, "4-bit buzz: AUDF + 1 must not share a factor with 15"
