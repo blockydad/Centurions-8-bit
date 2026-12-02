@@ -7,6 +7,8 @@
                       ASCII code held down, e.g. 32 = space; 0 = none) -> "ok FRAME"
      peek ADDR LEN    hex ADDR, decimal LEN -> "hex bytes"
      shot FILE        write the screen as a binary PPM (384x240) -> "ok"
+     pokey ADDR VAL   write a POKEY register (hex), as a stray program would
+                      (tests: a sound setting left behind) -> "ok"
      rec FILE         from now on, append each frame's sound to FILE (raw
                       PCM; "rec -" stops) -> "ok RATE CHANNELS BYTES-PER-SAMPLE"
      quit
@@ -15,6 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "libatari800.h"
+void POKEY_PutByte(unsigned short addr, unsigned char byte);   /* (pokey.h) */
 
 extern int Colours_table[256];
 
@@ -46,6 +49,10 @@ int main(int argc, char **argv)
 					       libatari800_get_sound_buffer_len(), rec);
 			}
 			printf("ok %d\n", libatari800_get_frame_number());
+		} else if (!strcmp(cmd, "pokey")) {
+			sscanf(line, "%*s %x %x", &a, &b);
+			POKEY_PutByte((unsigned short) a, (unsigned char) b);
+			printf("ok\n");
 		} else if (!strcmp(cmd, "peek")) {
 			sscanf(line, "%*s %x %u", &a, &b);
 			unsigned char *m = libatari800_get_main_memory_ptr();

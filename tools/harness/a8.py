@@ -52,6 +52,11 @@ class Atari:
         r = self._cmd(f"run {n} {joy} {1 if fire else 0} {ord(key) if key else 0}")
         self.frame = int(r.split()[1])
 
+    def pokey(self, reg, val):
+        """Write POKEY register 'reg' ($D200 + reg) directly, as a stray
+        program or loader would (tests: settings left behind)."""
+        self._cmd(f"pokey {0xD200 + reg:x} {val:x}")
+
     def rec(self, path):
         """Record the sound from now on into 'path' (raw PCM); None stops.
         Returns (rate, channels, bytes per sample)."""

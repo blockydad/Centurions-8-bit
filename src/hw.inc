@@ -49,6 +49,8 @@ NMIEN    = $D40E
 AUDF1    = $D200
 AUDC1    = $D201    ; bit 4 set: volume only (bits 0-3 go straight out: samples)
 AUDCTL   = $D208
+SKCTL    = $D20F    ; serial port / keyboard control (3: normal keyboard, no two-tone)
+SSKCTL   = $0232    ; ...the OS's copy
 
 ; --- OS vectors ---
 SETVBV   = $E45C    ; A=7 deferred VBI, X=hi, Y=lo

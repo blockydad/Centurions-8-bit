@@ -18,7 +18,7 @@ sys.path.insert(0, HERE)
 from rooms import (ROOMS, START_ROOM, START_SPAWN, EV_W, SOLID_CELLS,  # noqa: E402
                    FLOOR_ROW, HEROES, ARRIVE, ARRIVE_Y)
 import backgrounds  # noqa: E402
-from sfx import EFFECTS, LIFT_HUM, DRONE_HUM  # noqa: E402
+from sfx import EFFECTS, LIFT_HUM, DRONE_HUM, SENTRY_WHINE  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(ROOT, "build", "gen")
@@ -769,6 +769,8 @@ lines.append(f"HUM_PERIOD = {LIFT_HUM['period']}")
 lines.append("; a live drone's hum (sfx.py DRONE_HUM): AUDC per frame (x4), AUDF per 8 frames (x2)")
 lines.append("dhum_v: .byte " + ",".join(f"${DRONE_HUM['dist'] | v:02X}" for v in DRONE_HUM["vol"]))
 lines.append("dhum_f: .byte " + ",".join(str(f) for f in DRONE_HUM["audf"]))
+lines.append(f"SW_C = ${SENTRY_WHINE['dist'] | SENTRY_WHINE['vol']:02X}   ; the sentry's whine (sfx.py SENTRY_WHINE)")
+lines.append("swhine_f: .byte " + ",".join(str(f) for f in SENTRY_WHINE["audf"]))
 lines.append("; per lift: rising pair, sinking pair")
 lines.append("hum_f: .byte " + ",".join(str(v) for lf in LIFT_HUM["lifts"] for v in lf["up"] + lf["down"]))
 lines.append(".export " + ", ".join(f"sfx_{n}" for n in EFFECTS))

@@ -1333,16 +1333,73 @@ class Sound(RoomBase):
         self.a.run(40)                                     # just arrived, drone alive
         self.a.rec(None)
         self.assertGreater(buzz("/tmp/a8_drone.raw", fmt), 8)       # (absent: about 1)
-        seq = M.guard_post_inputs()[0]                     # ...shot down
-        self.setUp()
-        self.replay(seq)
+        M.fight(p)                                         # ...shot down (still in the
+        self.setUp()                                       # guard post: the sentry hall
+        self.replay(p.seq)                                 # next door has its own sounds)
         self.a.run(200)
-        self.assertEqual(self.a.peek("d_hp"), 0)
+        self.assertEqual((self.a.peek("d_hp"), self.a.peek("room")), (0, 2))
         fmt = self.a.rec("/tmp/a8_drone2.raw")
         self.a.run(40)
         self.a.rec(None)
         x = self.a.pcm("/tmp/a8_drone2.raw", fmt)
         self.assertLess(np.std(x), 0.002)                  # quiet
+
+
+    def test_sound_survives_a_stray_pokey_setting(self):
+        """Josh, after v35: on the real 800XL (via his AVGCart) channels 3
+        and 4 came out wrong - lift hums a toneless rumble or a whistle, the
+        drone's sounds odd, until the first oof (which happened to reset the
+        chip). A loader had left POKEY's channels 3 and 4 joined, as for
+        serial I/O (AUDCTL $28). The game now resets AUDCTL every frame: set
+        it wrong mid-play and the lift's hum is still its ~135 Hz tone."""
+        import os as _os
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "citadel"))
+        from sfx import LIFT_HUM
+        self.a.pokey(8, 0x28)                              # what the loader left
+        for _ in range(400):
+            self.a.run(1)
+            if self.a.peek("ev_s") & 1:
+                break
+        self.a.pokey(8, 0x28)                              # ...and again, mid-play
+        self.a.run(2)
+        fmt = self.a.rec("/tmp/a8_audctl.raw")
+        self.a.run(40)
+        self.a.rec(None)
+        x = self.a.pcm("/tmp/a8_audctl.raw", fmt)
+        f = np.fft.rfftfreq(len(x), 1 / fmt[0])
+        p = np.abs(np.fft.rfft(x * np.hanning(len(x))))
+        peak = f[(f > 20)][np.argmax(p[(f > 20)])]
+        hz = [63921 / (2 * (v + 1)) for v in LIFT_HUM["lifts"][0]["up"]]
+        self.assertTrue(min(hz) - 5 <= peak <= max(hz) + 5, peak)
+
+    def test_patrolling_sentry_sounds(self):
+        """Josh, after v35: the sentry needs a sound - a servo whine that
+        warbles with its stride, and a clank every other step; gone once
+        it's knocked over."""
+        import test_physics_model as M
+        p = M.Planner()
+        M.to_room_2(p)
+        M.clear_guard_post(p)
+        p.until(lambda s: s.room == 3 and s.xfer == 0, M.R)
+        heard = self.heard_during(p.seq, 60)
+        self.assertIn("sstep", heard)
+        fmt = self.a.rec("/tmp/a8_sentry.raw")
+        self.a.run(40)
+        self.a.rec(None)
+        x = self.a.pcm("/tmp/a8_sentry.raw", fmt)
+        f = np.fft.rfftfreq(len(x), 1 / fmt[0])
+        pw = np.abs(np.fft.rfft(x * np.hanning(len(x)))) ** 2
+        band = pw[(f > 420) & (f < 520)].max() / (pw[(f > 60) & (f < 1500)].mean() + 1e-12)
+        self.assertGreater(band, 8)                        # the whine
+        M.slam_sentry(p)
+        self.setUp()
+        self.replay(p.seq)
+        self.a.run(60)
+        self.assertEqual(self.a.peek("sn_on"), 0)
+        fmt = self.a.rec("/tmp/a8_sentry2.raw")
+        self.a.run(40)
+        self.a.rec(None)
+        self.assertLess(np.std(self.a.pcm("/tmp/a8_sentry2.raw", fmt)), 0.002)   # quiet
 
 
 class EnergyBarrier(RoomBase):

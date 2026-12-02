@@ -1028,6 +1028,20 @@ third time, escalating per encounter) is retired.
      - Found on the way: a space press during the oof's pause is kept by
        the keyboard and switches heroes right after; the model now does
        the same (test).
+   - **Josh on real hardware (after v35):** v35 runs on his original
+     800XL from his AVGCart; physics, mechanics and room flow all as in
+     Altirra. Sounds on channels 1 and 2 matched; channels 3 and 4 (lift
+     hums, drone hum, drone shots and hits, sometimes the door) came out
+     wrong - a toneless rumble, a whistle, odd pops - except after an oof.
+     Cause: a loader leaves POKEY's channels 3 and 4 joined, as for serial
+     I/O (AUDCTL $28; in the emulator that turns the lift's 135 Hz hum into
+     15 Hz), and only PlayOof reset it.
+   - **v36** (`dist/citadel_room_test_v36.car`, 114 tests): POKEY reset at power-on
+     (AUDCTL 0, SKCTL 3) and AUDCTL 0 every frame (test: a stray $28,
+     even mid-play, leaves the hum right). New (Josh): the patrolling
+     sentry's sound - a quiet servo whine (pure tone ~430-500 Hz)
+     warbling with its stride on channel 4, and a gritty clank every
+     other step; gone once it's knocked over.
      - Josh's aside: brainstorm enemies that need a mix of shooting and
        melee to beat - see the conversation of 2026-12-02.
 9. Then the missions, one at a time.

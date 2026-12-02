@@ -351,6 +351,11 @@ start:
 @b6:    sta $0600,x                     ; and page 6 (BSS): silent, nothing pending
         inx
         bne @b6
+        lda #0                          ; POKEY as the game expects it, whatever
+        sta AUDCTL                      ; ran before (Josh, after v35: on the
+        lda #3                          ; real 800XL via AVGCart, channels 3 and
+        sta SKCTL                       ; 4 came out wrong - a loader had left
+        sta SSKCTL                      ; them joined, as for serial I/O)
         lda #1
         sta pgnd                        ; (he starts on the ground: no thud)
         lda #0
@@ -1621,7 +1626,11 @@ SentryStep:
         bcs @t
 @rt:    lda #1
         sta sn_dir
-@t:     lda dead
+@t:     lda sn_x                        ; a footfall every 8 px: its clank
+        and #7
+        bne @nf
+        SFX "SSTEP"
+@nf:    lda dead
         bne @x
         lda px                          ; his box against it
         sta h_x0
@@ -3804,6 +3813,8 @@ Vbi:
 ; frame (tools/citadel/sfx.py); a new request (sfx_req, from the game)
 ; replaces what the channel was playing.
 VSound:
+        lda #0                          ; (every frame: plain 64 kHz clocks,
+        sta AUDCTL                      ; four separate channels)
         ldx #3
 @ch:    lda sfx_req,x                   ; a new effect?
         beq @run
@@ -3864,7 +3875,18 @@ VSound:
         tax
         lda dhum_f,x
         sta AUDF1+6
-@dx:    rts
+@dx:    lda sn_on                       ; ---- a walking sentry's servo whine,
+        beq @sx                         ; channel 4, warbling with its stride ----
+        lda sfx_ph+3
+        bne @sx
+        lda sn_x
+        and #7
+        tax
+        lda swhine_f,x
+        sta AUDF1+6
+        lda #SW_C
+        sta AUDC1+6
+@sx:    rts
 
 ; LiftHums: the lifts' hum (when the channel is free): the first lift on
 ; channel 4, the second on channel 3 - each its own voice

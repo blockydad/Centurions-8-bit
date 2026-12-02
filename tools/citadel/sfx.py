@@ -66,6 +66,10 @@ EFFECTS = {
     # a shot bouncing off the sentry's armour: a short high clank (the gun's
     # channel, cutting off the pew)
     "clank":  (2, fx(GRIT, [6, 8, 6, 10], [12, 10, 6, 2])),
+    # the sentry's footfall (Josh, after v35: the patrolling sentry needs a
+    # sound): a short gritty clank every other step (channel 4, cutting its
+    # servo whine for a moment)
+    "sstep":  (4, fx(GRIT, [10, 12, 40], [7, 4, 2])),
     # 7. the energy door: a buzz that swells up, then is turned down over
     # the dissolve (Josh, v26: no punch at the start) - 32 frames
     "door":   (4, fx(BUZZ, [28, 30] * 16, ramp(1, 11, 10) + ramp(11, 1, 22))),
@@ -98,3 +102,10 @@ LIFT_HUM = dict(dist=PURE, vol=2, period=16,
 DRONE_HUM = dict(dist=BUZZ, audf=(21, 30), vol=(3, 2, 1, 2))
 for _f in DRONE_HUM["audf"]:
     assert (_f + 1) % 3 and (_f + 1) % 5, "4-bit buzz: AUDF + 1 must not share a factor with 15"
+
+# The sentry's servo whine (Josh, after v35), on channel 4 while it walks:
+# a third profile, neither the lifts' low soft tones nor the drone's raspy
+# rotor - a quiet mid-pitched pure tone (~430-500 Hz) warbling with its
+# stride (one value per px of its walk, sn_x & 7), broken by its footfall
+# clank every 8 px ("sstep").
+SENTRY_WHINE = dict(dist=PURE, vol=2, audf=(70, 68, 66, 64, 63, 64, 66, 68))
