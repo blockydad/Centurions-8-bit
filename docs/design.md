@@ -75,6 +75,15 @@ can extra lives be earned? Claude's first thoughts, to react to later:
 Whether the game keeps a score at all, what earns points, and whether a
 score threshold grants extra lives (see Lives). Nothing built yet.
 
+### Saving progress to disk (Open - Josh, to circle back on near the end)
+Should the game be able to save progress (e.g. to a disk drive)? To
+decide towards the end of the project. Note for then (Claude): the
+game keeps POKEY's serial settings plain for its sounds (AUDCTL 0 every
+frame, v36); disk I/O uses channels 3 and 4 for the serial clock, so a
+save would set them up for the transfer and restore the sound settings
+afterwards. A cartridge alone can't store anything; saving needs a disk
+drive (or the SD-card disk emulation some multicarts offer).
+
 ### Difficulty levels (Proposed, Josh asked if feasible: yes)
 - Chosen once on the start screen, e.g. Easy / Normal / Hard.
 - Cheap on a 64 KB cartridge: one small table of numbers per level
