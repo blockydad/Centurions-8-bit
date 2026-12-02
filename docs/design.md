@@ -730,7 +730,9 @@ third time, escalating per encounter) is retired.
    - **Melee trigger decided (Josh, 2026-12-02): down + fire**, the same
      input for every hero, each doing his own move. It replaces the
      kneeling shot (Claude's v21 addition, never asked for) when melee is
-     built. Melee moves themselves: Josh is mulling Claude's proposals -
+     built. **Decided (Josh, 2026-12-02): Jake - A, the ground slam; Ace -
+     A, the jet kick. Max: open** (Josh isn't keen on the heave or the
+     slide; he's thinking on it). The proposals as made -
      Jake: A ground slam (shockwave; breaks cracked floors) or B shoulder
      charge; Ace: A jet kick (boost forward-up; crosses gaps others can't)
      or B spin kick; Max: A heave (shoves enemies; pushes heavy blocks) or
