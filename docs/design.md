@@ -137,6 +137,31 @@ via two overlapped hardware players. Ships ~8–12 px.
   audible texture.
 - Dominion Descent: music can be more forward to convey gravity.
 
+### Sound effects: Josh's first list (after v22; Claude's plan per item)
+POKEY: 4 voices (pure tone or noise, 16 volume steps), plus a
+"volume-only" mode for short digitized samples (CPU-heavy while playing).
+Effects get priority over music; each effect claims a voice.
+1. Jump: a soft noise "whoosh" on take-off; a short low thud on landing.
+2. Squash and fall deaths: a "squish" (noise, sliding down in pitch).
+3. First enemy hit (the blink): an "Oof". Try first: a synthesized grunt
+   (two quick falling tones). If that doesn't read, a real recorded "oof"
+   as a short sample (~0.2 s, about 500 bytes), on the 64 KB cartridge.
+4. Zap death: a buzz/hiss rising in pitch while fading out, in step with
+   the pixel cloud.
+5. Hero shots sound different from drone and boss shots.
+6. Drone hit: an obnoxious buzzing "whaaa" (first two hits); an explosion
+   on the third.
+7. Energy door: a buzz fading out over the dissolve, like a speaker being
+   turned down.
+Status: Proposed; built after the move to the 64 KB cartridge.
+
+### Open (Josh, after v22): the two waiting heroes
+Josh isn't satisfied with two heroes standing as inactive decor, and asks
+how a final boss fight would work with only one active. Either their
+waiting gets a story reason and a gameplay role, or the Citadel's design
+is rethought. Claude's options are in the conversation of 2026-12-01; to
+decide.
+
 ## Memory budget (64 KB cartridge, first estimate)
 
 | Bank use | Estimate |
