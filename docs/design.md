@@ -212,6 +212,11 @@ tentative - details to tinker with):**
   (timer length, shield length, shield count); where the on-screen
   timer and warning live (a status line).
 
+**Next build (Josh, 2026-12-02): remove the waiting (inactive)
+Centurions from the test rooms** - the design is moving away from them
+and they get in the way of testing. Open: what space does until the
+shield-and-switch is built (Claude's question to Josh).
+
 **Max's melee (Josh, 2026-12-02): a shoulder charge that doubles as a
 push.** Triggered (down + fire) with a gap of more than a set number of
 pixels between Max and the object: a shoulder charge; inside that gap: a
