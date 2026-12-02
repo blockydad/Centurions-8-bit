@@ -865,4 +865,15 @@ third time, escalating per encounter) is retired.
        room map). Fixed: the barrier's cells stay empty once it's open.
      - **New rule (Josh): touching the shut energy barrier kills, like a
        second shot** (the zap death), whatever hits he has left.
+   - **v28, Josh's notes on v27** (`dist/citadel_room_test_v28.car`, 99 tests):
+     - Lift chord, door dissolve sound, barrier zap, barrier redraw fix:
+       approved.
+     - Bug: leaving the 2-lift room mid-hum left lift 2's tone ringing
+       (its channel was only updated in 2-lift rooms). Fixed: channel 3 is
+       silenced in rooms with fewer than 2 lifts unless an effect plays.
+     - The shut barrier's energy now crawls: its glyph (in RAM) turns one
+       row up every 4 frames, so the jags climb the door. Stops when open.
+     - Squish, last try before going back to v25's tinny one: crackling,
+       like matchsticks slowly crushed - irregular pops (5-bit-gated
+       noise, $00) at random volumes, thinning out over 2/3 s.
 9. Then the missions, one at a time.

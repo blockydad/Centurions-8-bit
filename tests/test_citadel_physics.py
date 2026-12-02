@@ -1241,3 +1241,50 @@ class Sound(RoomBase):
             seg = x[sizes[one[0] + 2] // w:sizes[one[1]] // w]
             self.assertGreater(band_power(seg, 0), 20)
             self.assertLess(band_power(seg, 1), band_power(seg, 0) / 10)
+
+    def test_no_hum_left_ringing_after_the_2_lift_room(self):
+        """Josh, v27: leaving the 2-lift room while a lift moved left its
+        tone ringing in the next room. Leave while both hum; the guard post
+        (drone down, nothing moving) must then be quiet."""
+        import os as _os
+        self.to_room_1()
+        for _ in range(900):                              # both lifts moving
+            self.a.run(1)
+            if self.a.peek("ev_s") & 1 and self.a.peek("e2_s") & 1:
+                break
+        self.assertTrue(self.a.peek("ev_s") & 1 and self.a.peek("e2_s") & 1)
+        for _ in range(120):                              # out of the left door
+            self.a.run(1, left=True)
+            if self.a.peek("room") == 2 and self.a.peek("xfer") == 0:
+                break
+        self.assertEqual(self.a.peek("room"), 2)
+        self.a.run(40)
+        fmt = self.a.rec("/tmp/a8_after.raw")
+        self.a.run(60)
+        self.a.rec(None)
+        x = self.a.pcm("/tmp/a8_after.raw", fmt)
+        self.assertLess(np.std(x), 0.002)                 # silence
+
+
+class EnergyBarrier(RoomBase):
+    """Josh, v27: while shut, the barrier's energy crawls (its glyph's rows
+    turn one up every 4 frames); once open it stays still (and gone)."""
+
+    def glyph(self):
+        return self.a.mem(self.a.lbl["BARGLYPH"], 8)
+
+    def test_energy_crawls_while_shut(self):
+        self.a.run(1, right=True)
+        while self.a.peek("room") == 0:
+            self.a.run(1, right=True, down=True)
+        self.a.run(20)
+        self.assertEqual(self.a.peek("locked"), 1)
+        seen = set()
+        for _ in range(8):
+            g = self.glyph()
+            seen.add(g)
+            self.a.run(4)
+        self.assertGreaterEqual(len(seen), 4)              # it moves
+        g = sorted(seen)[0]
+        rots = {g[k:] + g[:k] for k in range(8)}
+        self.assertTrue(seen <= rots)                      # the same shape, turned

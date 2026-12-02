@@ -18,6 +18,7 @@ never cuts another sound off.
 """
 
 PURE, NOISE, BUZZ, GRIT = 0xA0, 0x80, 0xC0, 0x20
+CRACKLE = 0x00          # POLY5 then POLY17: noise that changes level irregularly
 
 
 def ramp(a, b, n):
@@ -33,17 +34,31 @@ def fx(dist, audf, vol):
     return [(d[i] | max(0, min(15, v)), max(0, min(255, f))) for i, (f, v) in enumerate(zip(audf, vol))]
 
 
+def _crackle(n=40, seed=7):
+    """Crushed matchsticks: bursts of irregular pops, thinning out. (Volume
+    never 0: AUDC 0 ends an effect.)"""
+    import random
+    rng = random.Random(seed)
+    out = []
+    for i in range(n):
+        fade = 1 - i / n
+        pop = rng.random() < 0.55 * fade + 0.15
+        v = max(1, round((rng.randint(8, 14) if pop else 1) * (0.35 + 0.65 * fade)))
+        out.append((CRACKLE | v, rng.randint(90, 200)))
+    return out
+
+
 EFFECTS = {
     # 1. jump: a soft whoosh of noise sweeping down; landing: a short low thud
     # (Josh, v25: lift-off subtler - a short, muffled pulse of wind: low,
     # quiet noise that swells and dies away)
     "jump":   (1, fx(NOISE, ramp(70, 110, 6), [1, 3, 3, 2, 1, 1])),
     "thud":   (1, fx(NOISE, [200, 230, 250, 255], [9, 6, 3, 1])),
-    # 2. squashed / fallen (Josh, v26: v25's was too close to the zap and
-    # the explosion): a short crunch, then a low wet gurgle sliding down -
-    # the rough tone, deep, with its volume fluttering (a squelch)
-    "squish": (1, fx([NOISE, NOISE] + [GRIT] * 20, [10, 14] + ramp(70, 230, 20),
-                     [13, 10] + [12, 7, 11, 6, 11, 6, 10, 5, 9, 5, 8, 4, 7, 3, 6, 3, 4, 2, 2, 1])),
+    # 2. squashed / fallen (Josh, v27: crackling, like matchsticks slowly
+    # crushed): noise gated by the 5-bit poly ($00) changes level only now
+    # and then - irregular pops - at a slow clock; the volume pops at
+    # random too and dies away over 2/3 s
+    "squish": (1, _crackle()),
     # walking (Josh, v25): a soft pitter-patter, quieter than the thud -
     # one tiny tick of low noise per step
     "step":   (1, fx(NOISE, [150, 190], [2, 1])),

@@ -173,7 +173,7 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .export cs, locked, d_hp, d_x, d_y, d_wp, d_flash, d_boom, e_on, e_x, e_y, e_vx, e_vy, e_cd
 .export s_on, s_x, s_y, s_dir, fprev, fedge, hp, inv, hhp0, hhp1, hhp2, rsolved, dtype, dpy, bar_t
 .export aiming, aim_t, pend, upedge, oof, bar_d, doff, jake_frames, FRAMERAM
-.export sfx_req, sfx_pl, sfx_ph, oof_sample
+.export sfx_req, sfx_pl, sfx_ph, oof_sample, BARGLYPH
 
 .segment "BSS"             ; page 6
 ; --- drawing the waiting heroes into the room (DrawHero) ---
@@ -748,6 +748,7 @@ ESHOT_CD    = 45
 SHOT_V      = 3             ; the hero's shot flies 3 px/frame
 FLASH_FR    = 8
 BOOM_FR     = 48
+BARGLYPH    = CHARRAM + BARRIER * 8   ; the barrier's glyph (RAM: it moves)
 DOOR_DELAY  = 75            ; frames (1.25 s) from the explosion to the door opening
 SHOOT_POSE  = 10            ; frames of a shot's pose (2 arm out, then recoil)
 AIM_MIN     = 4             ; frames the arm is out before a shot leaves it
@@ -1362,7 +1363,20 @@ ShotHits:
 ; Barrier: the dissolve once the room is done: every 8 frames a thinner
 ; stage (glyphs 29-31), then gone (graphics only).
 Barrier:
-        lda bar_t
+        lda locked                      ; shut: the energy crawls up the door
+        beq @nc                         ; (Josh, v27): its glyph's 8 rows turn
+        lda frames                      ; one row up every 4 frames
+        and #3
+        bne @nc
+        ldx BARGLYPH
+        ldy #0
+@rot:   lda BARGLYPH+1,y
+        sta BARGLYPH,y
+        iny
+        cpy #7
+        bne @rot
+        stx BARGLYPH+7
+@nc:    lda bar_t
         beq @x
         dec bar_t
         lda bar_t
@@ -3191,11 +3205,14 @@ VSound:
         pla
         ldx nlifts
         cpx #2
-        bne @hx
+        bne @h1
         ldx #2
         ldy #4
         jmp HumLift
-@hx:    rts
+@h1:    lda sfx_ph+2                    ; no second lift here: channel 3 is
+        bne @hx                         ; silent unless an effect plays (Josh,
+        sta AUDC1+4                     ; v27: leaving the 2-lift room mid-hum
+@hx:    rts                             ; left its tone ringing)
 
 ; HumLift: A = a lift's state (1 rising, 3 sinking: odd = moving), X = its
 ; POKEY channel (0-3), Y = its first value in hum_f. Hums while it moves
