@@ -156,6 +156,15 @@ def lift_phases(room):
     return out
 
 
+def cleared_start(room, x, y):
+    """room.start, with the room's challenge already done (its drone shot
+    down, its barrier open - see the note at the top)."""
+    s = room.start(x, y)
+    setattr(s, f"rsolved{room.index}", 1)
+    pm._set_room(room, s)
+    return s
+
+
 def analyze(i=START_ROOM, starts=None, elevators=None, defs=ROOMS):
     """Check room i of defs, starting from 'starts' (default: every way in).
     'elevators' replaces the room's lifts (for control tests).
@@ -173,7 +182,7 @@ def analyze(i=START_ROOM, starts=None, elevators=None, defs=ROOMS):
     phases = lift_phases(room)
     seen, todo = set(), []
     for sx, sy in starts:
-        first = where(surf, pm.step(room, room.start(sx, sy), 0))
+        first = where(surf, pm.step(room, cleared_start(room, sx, sy), 0))
         assert isinstance(first, int), f"start {sx, sy} is not on a surface"
         if first not in seen:
             seen.add(first)

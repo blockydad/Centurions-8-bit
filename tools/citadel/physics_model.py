@@ -518,6 +518,22 @@ def _combat(room, s):
                 s.bar_d = DOOR_DELAY
                 setattr(s, f"rsolved{s.room}", 1)
             s.s_on = 0
+    _fire(room, s)
+    _door_touch(room, s)
+
+
+BAR_PX, BAR_TOP, BAR_BOT = 39 * 4 - 7, 19 * 8, 22 * 8 - 1
+
+
+def _door_touch(room, s):
+    """DoorTouch: the shut energy barrier (column 39, rows 19-21) kills on
+    touch, like a second shot (Josh, v26)."""
+    if (s.locked and not s.dead and BAR_PX <= s.px < 160 and ((s.py + 19) & 0xFF) >= BAR_TOP
+            and _box_top(s) <= BAR_BOT):
+        s.dead, s.dead_t, s.hp = 1, 0, 0
+
+
+def _fire(room, s):
     # ---- blinking, fire (aim while held, shoot on release / pushed up) ----
     if s.inv:
         s.inv -= 1

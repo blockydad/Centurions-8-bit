@@ -683,6 +683,18 @@ class ModelMatchesCartridge(unittest.TestCase):
         self.assertLess(p.s.py, y0)
         self.check(p.seq + random_inputs(11, 400), "aim controls + seed 11")
 
+    def test_touching_the_shut_barrier_zaps_him(self):
+        """Josh, v26: the energy barrier kills on touch, like a second shot."""
+        p = Planner()
+        to_room_2(p)
+        goto_surface(p, 176, 136, 155)                    # the far floor, drone still up
+        self.assertEqual((p.s.locked, p.s.dead), (1, 0))
+        p.until(lambda s: s.dead, R)                      # walk into it
+        self.assertEqual((p.s.px, p.s.hp, p.s.locked), (pm.BAR_PX, 0, 1))
+        p.until(lambda s: not s.dead, 0)
+        self.assertEqual((p.s.room, p.s.px), (2, 18))      # back at the left door
+        self.check(p.seq + random_inputs(12, 200), "barrier touch + seed 12")
+
     def test_ceiling_grace(self):
         for target, dies in ((14, 0), (15, 0), (16, 1)):    # 1, 2, 3 px under the ledge
             seq, end = ceiling_grace_inputs(target)

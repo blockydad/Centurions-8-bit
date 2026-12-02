@@ -173,7 +173,7 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .export cs, locked, d_hp, d_x, d_y, d_wp, d_flash, d_boom, e_on, e_x, e_y, e_vx, e_vy, e_cd
 .export s_on, s_x, s_y, s_dir, fprev, fedge, hp, inv, hhp0, hhp1, hhp2, rsolved, dtype, dpy, bar_t
 .export aiming, aim_t, pend, upedge, oof, bar_d, doff, jake_frames, FRAMERAM
-.export sfx_req, sfx_pl, sfx_ph, oof_take
+.export sfx_req, sfx_pl, sfx_ph, oof_sample
 
 .segment "BSS"             ; page 6
 ; --- drawing the waiting heroes into the room (DrawHero) ---
@@ -243,7 +243,6 @@ sfx_pl:     .res 4          ; ...where it's playing (0 high byte: silent)
 sfx_ph:     .res 4
 pdead:      .res 1          ; dead last step (for the death sounds)
 pgnd:       .res 1          ; on the ground last step (for the landing thud)
-oof_take:   .res 1          ; which "oof" (0-7; test build: keys 1-8)
 pfr:        .res 1          ; frame shown last step (for the footsteps)
 ; --- VBI: where the missiles were drawn ---
 old_dy:     .res 1          ; VBI: where the drone was drawn
@@ -300,25 +299,11 @@ fr_hi:  .repeat NFRAMES * 2, I
 poff:   .byte 0, 20, 40
 
 .segment "BANK2"
-; Josh's "oof": takes 1-4 as recorded, 5-8 pitched down (make_sound.py).
-; Test build: keys 1-8 pick one (and play it).
-oof1:   .incbin "oof_take1.nib"
-oof2:   .incbin "oof_take2.nib"
-oof3:   .incbin "oof_take3.nib"
-oof4:   .incbin "oof_take4.nib"
-oof5:   .incbin "oof_take5.nib"
-oof6:   .incbin "oof_take6.nib"
-oof7:   .incbin "oof_take7.nib"
-oof8:   .incbin "oof_take8.nib"
-.assert oof2 - oof1 = OOF_BYTES, error, "oof takes are not OOF_BYTES long"
-.assert * - oof1 = 8 * OOF_BYTES, error, "oof takes are not OOF_BYTES long"
-OOF_TAKE0 = 2               ; the take it starts with (0-based: take 3)
-
-.segment "RODATA"
-oof_lo: .byte <oof1, <oof2, <oof3, <oof4, <oof5, <oof6, <oof7, <oof8
-oof_hi: .byte >oof1, >oof2, >oof3, >oof4, >oof5, >oof6, >oof7, >oof8
-; keyboard codes of 1-8 (checked in the emulator)
-oof_keys: .byte $1F, $1E, $1A, $18, $1D, $1B, $33, $35
+; Josh's "oof": take 4 (Josh, v26: "more character than the others").
+; Takes 1-8 stay in assets/audio (make_sound.py); only this one ships.
+oof_sample:
+.incbin "oof_take4.nib"
+.assert * - oof_sample = OOF_BYTES, error, "oof_take4.nib is not OOF_BYTES long"
 
 .segment "CODE"
 
@@ -335,8 +320,6 @@ start:
         bne @b6
         lda #1
         sta pgnd                        ; (he starts on the ground: no thud)
-        lda #OOF_TAKE0
-        sta oof_take
         lda #0
         sta SDMCTL                      ; display off while setting up
 
@@ -773,7 +756,8 @@ Combat:
         jsr DroneStep
         jsr EnemyStep
         jsr ShotStep
-        jmp FireStep
+        jsr FireStep
+        jmp DoorTouch
 
 ; DroneStep: the drone flies its path, hurts on touch, and attacks
 DroneStep:
@@ -1008,6 +992,38 @@ DoorStep:
         SFX "DOOR"
 @x:     rts
 
+; DoorTouch: the energy barrier kills on touch, like a second shot (Josh,
+; v26): pressed against it (it's solid while locked, so he stops at px 149,
+; his box right next to column 39) with his box beside its rows 19-21.
+BAR_PX     = 39 * 4 - 7     ; px when his box touches the barrier
+BAR_TOP    = 19 * 8
+BAR_BOT    = 22 * 8 - 1
+DoorTouch:
+        lda locked
+        beq @x
+        lda dead
+        bne @x
+        lda px
+        cmp #BAR_PX
+        bcc @x
+        cmp #160
+        bcs @x
+        lda py
+        clc
+        adc #19
+        cmp #BAR_TOP
+        bcc @x
+        jsr BoxTop
+        cmp #BAR_BOT + 1
+        bcs @x
+        lda #1                          ; zapped
+        sta dead
+        sta dtype
+        lda #0
+        sta dead_t
+        sta hp
+@x:     rts
+
 ; FireStep: blinking counts down; fire aims and shoots (Josh, v20-v22):
 ;   fire held     -> never a jump (the stick's up push shoots instead)
 ;   fire pressed  -> arm out (aiming 1): planted on the ground (the stick
@@ -1165,10 +1181,9 @@ PlayOof:
         sei
         lda #BANK_SOUND
         sta CARTBANK
-        ldx oof_take
-        lda oof_lo,x
+        lda #<oof_sample
         sta ptr
-        lda oof_hi,x
+        lda #>oof_sample
         sta ptr+1
         lda #<OOF_BYTES
         sta dst
@@ -1505,7 +1520,12 @@ EraseHero:
 @cell:  cpy #40
         bcs @nr
         lda (rptr),y
-        sta (sptr),y
+        cmp #BARRIER                    ; (the barrier: only while it's shut -
+        bne @put                        ; Josh, v26: switching heroes by the
+        lda locked                      ; opened door brought it back)
+        beq @put
+        lda #BARRIER
+@put:   sta (sptr),y
         iny
         dex
         bne @cell
@@ -1720,19 +1740,7 @@ ReadInput:
         sta CH
         lda #1
         sta swreq
-@nk:    ldx #7                          ; test build: 1-8 picks the "oof" take
-@ok:    lda CH                          ; and plays it (not in the model: the
-        cmp oof_keys,x                  ; tests never press these)
-        beq @take
-        dex
-        bpl @ok
-        bmi @nt
-@take:  stx oof_take
-        lda #$FF
-        sta CH
-        lda #1
-        sta oof
-@nt:    lda STRIG0                      ; fire: 0 = pressed
+@nk:    lda STRIG0                      ; fire: 0 = pressed
         eor #1
         tax
         eor #1                          ; newly pressed = now and not before
@@ -3164,27 +3172,54 @@ VSound:
         sta AUDC1,y
 @nx:    dex
         bpl @ch
-        ; ---- channel 4, when free: the lifts' hum while one moves ----
-        lda sfx_ph+3
-        bne @hx
-        lda ev_s                        ; (1 rising, 3 sinking: odd = moving)
-        and #1
-        beq @l2
-        ldy ev_s
-        bne @hum
-@l2:    lda nlifts
-        cmp #2
-        bne @hoff
+        ; ---- the lifts' hum (when the channel is free): the first lift on
+        ; channel 4, the second on channel 3 - each its own voice ----
+        lda lcur                        ; (mid-swap, ev_* is the second lift)
+        beq @ns
         lda e2_s
-        and #1
-        beq @hoff
+        ldy ev_s
+        jmp @hs
+@ns:    lda ev_s
         ldy e2_s
-@hum:   lda #0                          ; rising: the higher pair
-        cpy #1
-        beq @hu
-        lda #2
-@hu:    sta vk
-        lda RTCLOK2                     ; waver every HUM_PERIOD frames
+@hs:    tax                             ; (the second's state on the stack)
+        tya
+        pha
+        txa
+        ldx #3
+        ldy #0
+        jsr HumLift
+        pla
+        ldx nlifts
+        cpx #2
+        bne @hx
+        ldx #2
+        ldy #4
+        jmp HumLift
+@hx:    rts
+
+; HumLift: A = a lift's state (1 rising, 3 sinking: odd = moving), X = its
+; POKEY channel (0-3), Y = its first value in hum_f. Hums while it moves
+; (wavering every HUM_PERIOD frames), silent otherwise - unless a sound
+; effect has the channel.
+HumLift:
+        sta vcol
+        sty vk
+        lda sfx_ph,x
+        bne @x                          ; an effect is playing there
+        txa
+        asl
+        tay                             ; (AUDFn / AUDCn: 2 apart)
+        lda vcol
+        and #1
+        beq @off
+        lda vcol
+        cmp #1
+        beq @up
+        lda vk                          ; sinking: the lower pair
+        clc
+        adc #2
+        sta vk
+@up:    lda RTCLOK2
         lsr
         lsr
         lsr
@@ -3192,15 +3227,15 @@ VSound:
         and #1
         clc
         adc vk
-        tay
-        lda hum_f,y
-        sta AUDF1+6
+        tax
+        lda hum_f,x
+        sta AUDF1,y
         lda #HUM_C
-        sta AUDC1+6
+        sta AUDC1,y
         rts
-@hoff:  lda #0
-        sta AUDC1+6
-@hx:    rts
+@off:   lda #0
+        sta AUDC1,y
+@x:     rts
 .assert HUM_PERIOD = 16, error, "VSound's hum assumes a 16-frame waver"
 
 ; VDrone: player 3 shows the room's drone (8 x 8 at d_x, dr_y): flying

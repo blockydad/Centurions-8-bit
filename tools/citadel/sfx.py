@@ -10,7 +10,9 @@ AUDF: with AUDCTL = 0 (64 kHz clock) a pure tone is 63921 / (2 * (AUDF + 1)) Hz;
 bigger AUDF = lower. The VBI plays one pair per frame (src/citadel.s, VSound).
 
 Channels: 1 the hero (jump, landing, deaths, steps), 2 his gun, 3 the
-enemy, 4 the room (energy door; in lift rooms the lifts' hum, LIFT_HUM).
+enemy, 4 the room (energy door). Lift rooms: the first lift hums on
+channel 4, the second on channel 3 (rooms with 2 lifts have no enemy and
+no gun, so 3 is free) - each its own voice (LIFT_HUM).
 A new effect on a channel replaces the old one, except a step, which
 never cuts another sound off.
 """
@@ -37,10 +39,11 @@ EFFECTS = {
     # quiet noise that swells and dies away)
     "jump":   (1, fx(NOISE, ramp(70, 110, 6), [1, 3, 3, 2, 1, 1])),
     "thud":   (1, fx(NOISE, [200, 230, 250, 255], [9, 6, 3, 1])),
-    # 2. squashed / fallen: a wet squish sliding down (Josh, v25: less
-    # metallic - noise only, no buzz; the wobbling volume makes it squelch)
-    "squish": (1, fx(NOISE, ramp(20, 140, 18),
-                     [13, 9, 12, 8, 11, 7, 10, 6, 9, 5, 7, 4, 5, 3, 3, 2, 1, 1])),
+    # 2. squashed / fallen (Josh, v26: v25's was too close to the zap and
+    # the explosion): a short crunch, then a low wet gurgle sliding down -
+    # the rough tone, deep, with its volume fluttering (a squelch)
+    "squish": (1, fx([NOISE, NOISE] + [GRIT] * 20, [10, 14] + ramp(70, 230, 20),
+                     [13, 10] + [12, 7, 11, 6, 11, 6, 10, 5, 9, 5, 8, 4, 7, 3, 6, 3, 4, 2, 2, 1])),
     # walking (Josh, v25): a soft pitter-patter, quieter than the thud -
     # one tiny tick of low noise per step
     "step":   (1, fx(NOISE, [150, 190], [2, 1])),
@@ -54,11 +57,17 @@ EFFECTS = {
     # 6. the drone hit: an obnoxious buzzing "whaaa"; destroyed: an explosion
     "whaa":   (3, fx(BUZZ, ramp(36, 72, 22), [13] * 14 + ramp(12, 2, 8))),
     "boom":   (3, fx(NOISE, ramp(30, 255, 45), [15, 15, 14, 14, 13] + ramp(13, 1, 40))),
-    # 7. the energy door: a buzz turned down over the dissolve (32 frames)
-    "door":   (4, fx(BUZZ, [28, 30] * 16, ramp(12, 1, 32))),
+    # 7. the energy door: a buzz that swells up, then is turned down over
+    # the dissolve (Josh, v26: no punch at the start) - 32 frames
+    "door":   (4, fx(BUZZ, [28, 30] * 16, ramp(1, 11, 10) + ramp(11, 1, 22))),
 }
 
-# The lifts' hum (Josh, v25: subtle, not harsh, cold machinery), on channel
-# 4 while a lift moves: a low pure tone, very quiet, wavering slowly between
-# two close pitches; a touch higher going up than going down.
-LIFT_HUM = dict(dist=PURE, vol=2, up=(232, 236), down=(244, 248), period=16)
+# The lifts' hum (Josh, v25: subtle, not harsh, cold machinery): a low pure
+# tone, very quiet, wavering slowly between two close pitches, a touch
+# higher going up than going down; only while the lift moves. Josh, v26:
+# two lifts switched one hum back and forth - now each lift has its own
+# voice, the second a fifth above the first, so together they make a
+# cold, steady chord instead of a jumping one.
+LIFT_HUM = dict(dist=PURE, vol=2, period=16,
+                lifts=[dict(up=(232, 236), down=(244, 248)),     # ~136 Hz / ~130 Hz
+                       dict(up=(154, 157), down=(162, 165))])    # a fifth above

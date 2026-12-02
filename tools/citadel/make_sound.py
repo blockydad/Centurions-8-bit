@@ -8,7 +8,7 @@ the outputs, which are committed:
                                      pitched down (LOWER), to hear a lower
                                      register before re-recording
     previews/oof_take<N>_atari.wav   how each take sounds played back that way
-The test build lets Josh pick a take with keys 1-8 (src/citadel.s, ReadInput).
+v26's test build let Josh compare them with keys 1-8; he chose take 4.
 
 Playback (src/citadel.s, PlayOof): one sample every 2 scanlines =
 1789773 / 114 / 2 = 7849.9 Hz, OOF_BYTES bytes = 2 * OOF_BYTES samples.
@@ -27,7 +27,7 @@ OUT = os.path.join(ROOT, "assets", "audio")
 PREV = os.path.join(ROOT, "previews")
 RATE = 1789773 / 114 / 2          # Atari NTSC: one sample per 2 scanlines
 OOF_BYTES = 1001                  # must match OOF_BYTES in src/citadel.s
-OOF_TAKE = 3                      # the take the game starts with (1-based)
+OOF_TAKE = 4                      # the take the game uses (Josh, v26; src/citadel.s)
 LOWER = 0.8                       # takes 5-8: played 0.8x as fast (about 4 semitones down)
 IN_RATE = 31400                   # decode rate (= 4 x RATE, near enough)
 
@@ -102,7 +102,7 @@ def main():
         assert len(v) == 2 * OOF_BYTES
         open(os.path.join(OUT, f"oof_take{k}.nib"), "wb").write(pack(v))
         preview(v, os.path.join(PREV, f"oof_take{k}_atari.wav"))
-    print("written; the game starts with take", OOF_TAKE)
+    print("written; the game uses take", OOF_TAKE)
 
 
 if __name__ == "__main__":

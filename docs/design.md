@@ -849,4 +849,20 @@ third time, escalating per encounter) is retired.
        1-4 Josh's four takes, 5-8 the same takes pitched about 4 semitones
        down (a preview of a lower register). Starts on take 3. Josh may
        re-record lower.
+   - **v27, Josh's notes on v26** (`dist/citadel_room_test_v27.car`, 97 tests; reachability now starts each room with its challenge done, as its notes say):
+     - Footsteps and the new lift-off: approved, kept.
+     - **The "oof" is take 4** (Josh: a little goofy, but it has the most
+       character). The 1-8 picker is gone; only take 4 is in the ROM.
+     - Two lifts: one hum jumped between them (their cycles drift apart).
+       Now each lift has its own voice (lift 2 on channel 3, free in 2-lift
+       rooms), a fifth above the first: a steady cold chord.
+     - Squish: v26's was too close to the zap and the explosion. Now a
+       short crunch, then a low wet gurgle sliding down with fluttering
+       volume.
+     - Energy door sound: swells up first (no punch), then fades.
+     - Bug: back in the cleared guard post, switching heroes by the door
+       redrew the barrier (the waiting heroes' cells were restored from the
+       room map). Fixed: the barrier's cells stay empty once it's open.
+     - **New rule (Josh): touching the shut energy barrier kills, like a
+       second shot** (the zap death), whatever hits he has left.
 9. Then the missions, one at a time.

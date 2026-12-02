@@ -1035,6 +1035,24 @@ class Combat(RoomBase):
             dpy.append(self.a.peek("dpy"))
         self.assertLess(dpy[-1], dpy[0])                  # drawn higher and higher
 
+    def test_barrier_stays_open_when_switching_heroes_by_it(self):
+        """Josh, v26: back in the cleared guard post from the inner hall
+        (all three arrive by the right door), switching heroes brought the
+        barrier's picture back. It must stay open."""
+        self.to_room_1()
+        for _ in range(200):                              # back left into room 2
+            self.a.run(1, left=True)
+            if self.a.peek("room") == 2 and self.a.peek("xfer") == 0:
+                break
+        self.a.run(30)
+        self.assertEqual(self.a.peek("locked"), 0)
+        cells = lambda: [self.a.mem(0x2000 + r * 40 + 39)[0] & 0x7F for r in (19, 20, 21)]
+        self.assertNotIn(28, cells())
+        for _ in range(3):                                # every hero in turn
+            self.a.run(1, key=" ")
+            self.a.run(20)
+            self.assertNotIn(28, cells())
+
     def test_barrier_dissolves(self):
         import test_physics_model as M
         p = M.Planner()
@@ -1160,13 +1178,66 @@ class Sound(RoomBase):
         self.assertLess(np.median(waiting), 0.001)            # quiet
         self.assertGreater(np.median(moving), 5 * np.median(waiting) + 1e-4)
 
-    def test_keys_1_to_8_pick_and_play_an_oof(self):
-        """Test build: 1-8 choose which recorded "oof" plays, and play it."""
-        self.a.run(10)
-        for key, take in (("1", 0), ("8", 7), ("3", 2)):
-            f0 = self.a.peek("frames")
-            self.a.run(1, key=key)
-            self.a.run(20)
-            self.assertEqual(self.a.peek("oof_take"), take)
-            self.assertLess((self.a.peek("frames") - f0) & 0xFF, 10)   # paused while it played
-            self.a.run(20)
+    def test_the_oof_is_josh_take_4(self):
+        """Josh, v26: take 4 is the one."""
+        rom = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
+                                "build", "citadel.rom"), "rb").read()
+        take4 = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
+                                  "assets", "audio", "oof_take4.nib"), "rb").read()
+        at = self.a.lbl["oof_sample"] - 0x8000 + 2 * 0x2000     # bank 2
+        self.assertEqual(rom[at:at + len(take4)], take4)
+
+    def test_two_lifts_two_voices(self):
+        """Josh, v26: in the 2-lift room each lift hums on its own channel
+        (the second a fifth above), so both sound together instead of one
+        hum jumping between them. Checked in the recorded sound: while both
+        move, both pitches are there; while only one moves, only its own."""
+        import os as _os
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "citadel"))
+        from sfx import LIFT_HUM
+        self.to_room_1()
+        fmt = self.a.rec("/tmp/a8_hum2.raw")
+        rows, sizes = [], []
+        for _ in range(900):
+            self.a.run(1)
+            rows.append((self.a.peek("ev_s"), self.a.peek("e2_s"), self.a.peek("lcur")))
+            sizes.append(_os.path.getsize("/tmp/a8_hum2.raw"))
+        self.a.rec(None)
+        x = self.a.pcm("/tmp/a8_hum2.raw", fmt)
+        w = fmt[1] * fmt[2]
+        rate = fmt[0]
+
+        def hz(audf):
+            return 63921 / (2 * (audf + 1))
+
+        def band_power(seg, lift):
+            f = np.fft.rfftfreq(len(seg), 1 / rate)
+            p = np.abs(np.fft.rfft(seg * np.hanning(len(seg)))) ** 2
+            lo = min(hz(v) for v in LIFT_HUM["lifts"][lift]["up"] + LIFT_HUM["lifts"][lift]["down"]) - 4
+            hi = max(hz(v) for v in LIFT_HUM["lifts"][lift]["up"] + LIFT_HUM["lifts"][lift]["down"]) + 4
+            ref = p[(f > 60) & (f < 600)].mean()
+            return p[(f >= lo) & (f <= hi)].max() / ref
+
+        def stretch(want):
+            """The longest run of frames where (lift 1 moving, lift 2 moving) == want."""
+            best, cur = (0, 0), None
+            for i, (a, b, l) in enumerate(rows):
+                m = (a & 1, b & 1) if not l else (b & 1, a & 1)
+                if m == want:
+                    cur = cur if cur is not None else i
+                    if i - cur > best[1] - best[0]:
+                        best = (cur, i)
+                else:
+                    cur = None
+            return best
+
+        both = stretch((1, 1))
+        self.assertGreater(both[1] - both[0], 12)
+        seg = x[sizes[both[0] + 2] // w:sizes[both[1]] // w]
+        self.assertGreater(band_power(seg, 0), 20)
+        self.assertGreater(band_power(seg, 1), 20)
+        one = stretch((1, 0))
+        if one[1] - one[0] > 12:
+            seg = x[sizes[one[0] + 2] // w:sizes[one[1]] // w]
+            self.assertGreater(band_power(seg, 0), 20)
+            self.assertLess(band_power(seg, 1), band_power(seg, 0) / 10)

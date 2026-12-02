@@ -197,6 +197,10 @@ for _i, _room in enumerate(ROOMS):
     # drone takes player 3, its bombs and the hero's shots the missiles)
     assert not (_room["drone"] and _room["elevators"]), _room["name"]
     assert ("B" in "".join(_room["map"])) == bool(_room["drone"]), _room["name"]
+    # the barrier is where the code draws it and kills on touch (SetBarrier,
+    # DoorTouch: column 39, rows 19-21)
+    assert [(r, c) for r, row in enumerate(_room["map"]) for c, ch in enumerate(row) if ch == "B"] in (
+        [], [(19, 39), (20, 39), (21, 39)]), _room["name"]
     assert len(_m) == 24 and all(len(r) == 40 for r in _m), _room["name"]
     assert _m[FLOOR_ROW].strip("#=") == "", _room["name"]
     for _side, _c in (("left", 0), ("right", 39)):
