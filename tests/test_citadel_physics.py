@@ -1143,6 +1143,18 @@ class Sound(RoomBase):
         self.assertIn("zap", heard)
         self.assertNotIn("squish", heard)
 
+    def test_squish_is_the_booked_v25_one(self):
+        """Josh, after v28: the squish is v25's (noise and buzz in turn,
+        sliding down from 8 to 70, volume 13 down to 1, 18 frames)."""
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "citadel"))
+        from sfx import EFFECTS
+        ch, frames = EFFECTS["squish"]
+        want = [((0x80 if i % 2 == 0 else 0xC0) | round(13 - 12 * i / 17), round(8 + 62 * i / 17))
+                for i in range(18)]
+        self.assertEqual((ch, frames), (1, want))
+        at = self.a.lbl["sfx_squish"]
+        self.assertEqual(list(self.a.mem(at, 37)), [b for p in want for b in p] + [0])
+
     def test_squash_death_squishes(self):
         import test_physics_model as M
         heard = self.heard_during(M.squash_inputs(), 30)

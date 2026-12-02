@@ -154,7 +154,9 @@ Effects get priority over music; each effect claims a voice.
    on the third.
 7. Energy door: a buzz fading out over the dissolve, like a speaker being
    turned down.
-Status: first versions in v25 (oof in v24); for Josh to judge together.
+Status: all booked by Josh (v25-v29): oof take 4, lift-off "pulse of
+wind", landing thud, footsteps, v25 squish, zap, pew, drone sounds,
+explosion, door swell-and-fade, two-voice lift hum.
 
 ### Open (Josh, after v22): the two waiting heroes
 Josh isn't satisfied with two heroes standing as inactive decor, and asks
@@ -876,4 +878,8 @@ third time, escalating per encounter) is retired.
      - Squish, last try before going back to v25's tinny one: crackling,
        like matchsticks slowly crushed - irregular pops (5-bit-gated
        noise, $00) at random volumes, thinning out over 2/3 s.
+   - **Booked by Josh after v28** (`dist/citadel_room_test_v29.car`): the
+     crawling barrier energy; the lift-hum fix; and the squish goes back
+     to v25's tinny one (noise and buzz in turn, sliding down) - the most
+     distinct from the other death and explosion sounds.
 9. Then the missions, one at a time.
