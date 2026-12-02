@@ -766,6 +766,9 @@ third time, escalating per encounter) is retired.
      while fire is held, up never jumps, in any room. After an up-shot the
      arm stays raised; each new push up (fire still held) shoots up again.
      Letting go after shooting up just lowers the arm (no sideways shot).
+   - **Signed off by Josh after v22:** the controls feel good; the guard
+     post is a lower-level combat challenge, right for an early room of
+     the Citadel. Harder rooms come later (more drones, other enemies).
    - **ROM nearly full** (about 1.2 KB left in the 16 KB test cartridge):
      the next big step needs the bank-switched cartridge.
 9. Then the missions, one at a time.
