@@ -214,8 +214,10 @@ tentative - details to tinker with):**
 
 **Next build (Josh, 2026-12-02): remove the waiting (inactive)
 Centurions from the test rooms** - the design is moving away from them
-and they get in the way of testing. Open: what space does until the
-shield-and-switch is built (Claude's question to Josh).
+and they get in the way of testing. Space still switches meanwhile
+(Josh: option A): the hero left behind just isn't drawn; the next one
+appears where he was last left. Built after Josh's hardware test of
+v36.
 
 **Max's melee (Josh, 2026-12-02): a shoulder charge that doubles as a
 push.** Triggered (down + fire) with a gap of more than a set number of
