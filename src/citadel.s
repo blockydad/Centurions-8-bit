@@ -907,12 +907,16 @@ ShotStep:
 
 @done:  rts
 
-; FireStep: blinking counts down; fire aims and shoots (Josh, v20):
-;   fire pressed  -> arm out (aiming): planted on the ground (the stick
-;                    only turns him), and the stick no longer jumps
+; FireStep: blinking counts down; fire aims and shoots (Josh, v20-v22):
+;   fire held     -> never a jump (the stick's up push shoots instead)
+;   fire pressed  -> arm out (aiming 1): planted on the ground (the stick
+;                    only turns him)
 ;   fire let go   -> the shot leaves the fist, the arm recoils (the arm is
 ;                    out at least AIM_MIN frames first, so it always shows)
-;   fire held + stick pushed up -> a shot straight up, at once
+;   fire held + stick pushed up -> a shot straight up, at once; the arm
+;                    stays raised (aiming 3) and each new push shoots again;
+;                    letting go then just lowers the arm
+; aiming 2: pushed up while his last shot still flies (it goes when gone).
 ; Runs before Physics, so it can take the stick away from it.
 FireStep:
         lda inv                         ; ---- blinking after a hit ----
@@ -924,7 +928,11 @@ FireStep:
         sta aiming
         sta pend
         rts
-@al:    lda aiming
+@al:    lda fprev                       ; fire held: no jumping, ever
+        beq @nf
+        lda #0
+        sta jbuf
+@nf:    lda aiming
         bne @aim
         lda fedge                       ; ---- fire pressed: arm out ----
         beq @x
@@ -938,9 +946,7 @@ FireStep:
 @aim:   inc aim_t                       ; ---- aiming ----
         bne @t
         dec aim_t                       ; (stops at 255)
-@t:     lda #0                          ; no new jumps
-        sta jbuf
-        lda grounded                    ; planted: the stick only turns him
+@t:     lda grounded                    ; planted: the stick only turns him
         beq @np
         lda dir
         beq @np
@@ -965,14 +971,20 @@ FireStep:
         lda s_on
         bne @x                          ; one shot at a time
         jmp ShootUp
-@rel:   lda #1                          ; let go: shoot when the arm is out
+@rel:   lda aiming                      ; let go after shooting up: arm down
+        cmp #1
+        bne @end
+        lda #1                          ; let go: shoot when the arm is out
         sta pend
         lda aim_t
         cmp #AIM_MIN
         bcc @x
-        lda #0
-        sta aiming
+@end:   lda #0
         sta pend
+        ldx aiming
+        sta aiming
+        dex
+        bne @x
         lda s_on
         bne @x                          ; one shot at a time
         jmp ShootOut
@@ -980,8 +992,9 @@ FireStep:
 
 ; ShootUp: a shot straight up from the raised hand
 ShootUp:
-        lda #0
+        lda #3                          ; the arm stays raised while fire is held
         sta aiming
+        lda #0
         sta pend
         lda #1
         sta s_on
@@ -2577,8 +2590,13 @@ Animate:
         beq @vis
         lda #FR_BLANK
         jmp @set
-@vis:   lda aiming                      ; fire held: arm out
+@vis:   lda aiming                      ; fire held: arm out...
+        beq @na
+        cmp #3
         bne @arm
+        lda #FR_SHOOTUP                 ; ...or raised, after shooting up
+        jmp @set
+@na:
         lda shoot_t
         beq @nshoot
         lda shoot_up

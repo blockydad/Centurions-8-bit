@@ -947,6 +947,13 @@ class Combat(RoomBase):
         self.assertEqual(self.a.peek("anim_f") % NFRAMES, 16)   # the arm-up pose
         self.a.run(20, up=True, fire=True)
         self.assertEqual(int(self.s()["y"]), y)           # no jump
+        self.assertEqual(self.a.peek("anim_f") % NFRAMES, 16)   # arm stays raised
+        for _ in range(3):                                # Josh, v21: fire still held,
+            self.a.run(50, fire=True)                     # each push up shoots again
+            self.a.run(2, up=True, fire=True)
+            self.assertEqual((self.a.peek("s_on"), self.a.peek("s_dir")), (1, 2))
+            self.a.run(10, up=True, fire=True)
+            self.assertEqual(int(self.s()["y"]), y)       # never a jump
 
     def test_same_laser_color_for_every_hero(self):
         self.enter()

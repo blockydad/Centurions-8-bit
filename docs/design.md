@@ -762,6 +762,10 @@ third time, escalating per encounter) is retired.
        the recoil.
      - Dissolving door and zap death: approved by Josh, kept.
      - Josh has a further proposal to help the arm action read; pending.
+   - **v22 (`dist/citadel_room_test_v22.car`, 85 tests), Josh after v21:**
+     while fire is held, up never jumps, in any room. After an up-shot the
+     arm stays raised; each new push up (fire still held) shoots up again.
+     Letting go after shooting up just lowers the arm (no sideways shot).
    - **ROM nearly full** (about 1.2 KB left in the 16 KB test cartridge):
      the next big step needs the bank-switched cartridge.
 9. Then the missions, one at a time.

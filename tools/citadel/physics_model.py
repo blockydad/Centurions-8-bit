@@ -508,12 +508,13 @@ def _combat(room, s):
     if s.dead:
         s.aiming = s.pend = 0
         return
+    if s.fprev:
+        s.jbuf = 0                               # fire held: no jumping, ever
     if not s.aiming:
         if not s.fedge or room.nlifts == 2:
             return
         s.aiming, s.aim_t, s.pend = 1, 0, 0
     s.aim_t = min(s.aim_t + 1, 255)
-    s.jbuf = 0                                   # no new jumps
     if s.grounded and s.dir:                     # planted: the stick only turns him
         s.facing = 0 if s.dir == 1 else 1
         s.dir = 0
@@ -521,15 +522,17 @@ def _combat(room, s):
         if s.upedge:
             s.aiming = 2                         # wants up (waits for his last shot)
         if s.aiming == 2 and s.held and not s.s_on:   # pushed up: straight up
-            s.aiming = s.pend = 0
+            s.aiming, s.pend = 3, 0              # (the arm stays raised)
             s.s_on, s.s_dir, s.s_y = 1, 2, (s.py - 4) & 0xFF
             s.s_x = s.px if s.facing else (s.px + 6) & 0xFF
         return
-    s.pend = 1                                   # let go: out of the fist
-    if s.aim_t < AIM_MIN:
-        return
-    s.aiming = s.pend = 0
-    if s.s_on:
+    if s.aiming == 1:                            # let go: out of the fist
+        s.pend = 1
+        if s.aim_t < AIM_MIN:
+            return
+    shoot = s.aiming == 1
+    s.aiming = s.pend = 0                        # (after shooting up: arm down)
+    if not shoot or s.s_on:
         return
     s.s_on = 1
     if s.facing == 0:

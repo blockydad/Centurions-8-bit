@@ -649,9 +649,21 @@ class ModelMatchesCartridge(unittest.TestCase):
         y0 = p.s.py
         p.press(F, 3)
         p.press(F | U)                           # fire held, pushed up: up, no jump
-        self.assertEqual((p.s.s_on, p.s.s_dir, p.s.aiming), (1, 2, 0))
+        self.assertEqual((p.s.s_on, p.s.s_dir, p.s.aiming), (1, 2, 3))
         p.press(F | U, 20)
         self.assertEqual((p.s.py, p.s.grounded), (y0, 1))
+        ups = 0                                  # Josh, v21: fire still held, each
+        for _ in range(4):                       # new push up shoots up again,
+            p.press(F, 50)                       # never a jump
+            p.press(F | U)
+            ups += p.s.s_dir == 2 and p.s.s_y == ((p.s.py - 4) & 0xFF)
+            p.press(F | U, 10)
+            self.assertEqual((p.s.py, p.s.grounded), (y0, 1))
+        self.assertEqual(ups, 4)
+        p.press(0)                               # letting go: arm down, no shot
+        self.assertEqual(p.s.aiming, 0)
+        p.press(0, 50)
+        self.assertEqual(p.s.s_on, 0)
         p.press(0, 60)
         p.press(F, 4)                            # a shot sideways...
         p.press(0)
@@ -663,7 +675,7 @@ class ModelMatchesCartridge(unittest.TestCase):
             p.press(F | U)
             if p.s.s_dir == 2:
                 break
-        self.assertEqual((p.s.s_on, p.s.s_dir, p.s.aiming), (1, 2, 0))
+        self.assertEqual((p.s.s_on, p.s.s_dir, p.s.aiming), (1, 2, 3))
         p.press(0, 60)
         p.press(U, 3)                            # fire free again: up jumps
         self.assertLess(p.s.py, y0)
