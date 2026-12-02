@@ -80,9 +80,11 @@ LIFT_HUM = dict(dist=PURE, vol=2, period=16,
 # 15 clock steps, so its pitch is 63921 / (AUDF + 1) / 15 Hz - but only when
 # AUDF + 1 shares no factor with 15 (the 4-bit poly runs at the chip's full
 # clock and the channel samples it every 28 x (AUDF + 1) cycles; a common
-# factor of 3 or 5 cuts the pattern short and the note jumps up). AUDF 25 and
-# 30 (26 and 31: both fine) give 164 Hz and 137 Hz: 31/26 = 1.192 (a minor
-# third is 1.189).
-DRONE_HUM = dict(dist=BUZZ, audf=(25, 30), vol=(3, 2, 1, 2))
+# factor of 3 or 5 cuts the pattern short and the note jumps up).
+# v32 tried a minor third (AUDF 25 / 30). Josh, after v32: an augmented
+# fourth / diminished fifth - the tritone, 6 semitones, ratio sqrt 2 = 1.414.
+# AUDF 21 and 30 (22 and 31: both fine) give 194 Hz and 137 Hz: 31/22 = 1.409,
+# 5.94 semitones (6 cents flat), the low note kept from v32.
+DRONE_HUM = dict(dist=BUZZ, audf=(21, 30), vol=(3, 2, 1, 2))
 for _f in DRONE_HUM["audf"]:
     assert (_f + 1) % 3 and (_f + 1) % 5, "4-bit buzz: AUDF + 1 must not share a factor with 15"

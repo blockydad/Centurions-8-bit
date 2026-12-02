@@ -917,4 +917,7 @@ third time, escalating per encounter) is retired.
      third apart (AUDF 25 / 30: 164 / 137 Hz, 3.0 semitones). Found on the
      way: the 4-bit buzz only keeps its pitch when AUDF + 1 shares no factor
      with 15 (else the note jumps up); sfx.py checks it.
+   - **v33:** Josh: the minor third is better; now an augmented fourth /
+     diminished fifth (the tritone, 6 semitones): AUDF 21 / 30, 194 / 137 Hz
+     (5.94 semitones), the low note kept.
 9. Then the missions, one at a time.

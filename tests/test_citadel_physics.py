@@ -1315,7 +1315,7 @@ class Sound(RoomBase):
         import test_physics_model as M
         hz = [63921 / (f + 1) / 15 for f in DRONE_HUM["audf"]]
         ratio = max(hz) / min(hz)
-        self.assertAlmostEqual(12 * np.log2(ratio), 3, delta=0.1)   # a minor third (Josh)
+        self.assertAlmostEqual(12 * np.log2(ratio), 6, delta=0.1)   # a tritone (Josh, v33)
 
         def buzz(path, fmt):
             x = self.a.pcm(path, fmt)
