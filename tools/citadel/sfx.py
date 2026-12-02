@@ -70,3 +70,10 @@ EFFECTS = {
 LIFT_HUM = dict(dist=PURE, vol=2, period=16,
                 lifts=[dict(up=(232, 236), down=(244, 248)),     # ~136 Hz / ~130 Hz
                        dict(up=(154, 157), down=(162, 165))])    # a fifth above
+
+# A live drone's hum (Josh, after v30: a mechanical hum, a different
+# profile from the lifts'): on channel 4 while it's alive. Where the lifts
+# are a soft pure tone, the drone is a rotor: the 4-bit buzz, low and raspy,
+# its volume fluttering every frame (wub-wub-wub at 15 Hz), its pitch
+# labouring between two notes every 8 frames. Quiet: peaks at volume 3.
+DRONE_HUM = dict(dist=BUZZ, audf=(22, 25), vol=(3, 2, 1, 2))

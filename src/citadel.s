@@ -3276,8 +3276,31 @@ VSound:
         sta AUDC1,y
 @nx:    dex
         bpl @ch
-        ; ---- the lifts' hum (when the channel is free): the first lift on
-        ; channel 4, the second on channel 3 - each its own voice ----
+        jsr LiftHums
+        ; ---- a live drone's hum on channel 4 (Josh, after v30): a rotor's
+        ; buzz, fluttering, its pitch labouring up and down (DRONE_HUM) ----
+        lda d_hp
+        beq @dx
+        lda sfx_ph+3
+        bne @dx                         ; (an effect has the channel)
+        lda RTCLOK2
+        and #3
+        tax
+        lda dhum_v,x
+        sta AUDC1+6
+        lda RTCLOK2
+        lsr
+        lsr
+        lsr
+        and #1
+        tax
+        lda dhum_f,x
+        sta AUDF1+6
+@dx:    rts
+
+; LiftHums: the lifts' hum (when the channel is free): the first lift on
+; channel 4, the second on channel 3 - each its own voice
+LiftHums:
         lda lcur                        ; (mid-swap, ev_* is the second lift)
         beq @ns
         lda e2_s

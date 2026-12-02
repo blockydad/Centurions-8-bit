@@ -906,4 +906,11 @@ third time, escalating per encounter) is retired.
        again (as straight up does); letting go lowers it.
      - The shot is drawn as a slanted 4 x 4 streak leaning the way it flies.
      - Down-diagonals: not now - down + fire is the melee.
+   - Josh (morning after v30): everything fine; diagonal shooting liked.
+   - **v31: the drone's hum** (Josh: a mechanical hum, a different profile
+     from the lifts'; `dist/citadel_room_test_v31.car`, 103 tests). While a
+     drone lives, channel 4 plays a rotor: the raspy 4-bit buzz, low, its
+     volume fluttering every frame (15 Hz "wub-wub"), its pitch labouring
+     between two notes every 8 frames; quiet (peak volume 3). Gone when the
+     drone is destroyed. (Lifts: soft pure tones; drone: buzzy rotor.)
 9. Then the missions, one at a time.

@@ -1305,6 +1305,43 @@ class Sound(RoomBase):
         self.assertLess(np.std(x), 0.002)                 # silence
 
 
+    def test_live_drone_hums(self):
+        """Josh, after v30: a live drone hums (a raspy rotor buzz on channel
+        4, DRONE_HUM); once it's destroyed the hum is gone. Checked in the
+        recorded sound: the buzz's pitches (the 4-bit buzz repeats every 15
+        clock steps) are there while it lives, not after."""
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "citadel"))
+        from sfx import DRONE_HUM
+        import test_physics_model as M
+        hz = [63921 / (f + 1) / 15 for f in DRONE_HUM["audf"]]
+
+        def buzz(path, fmt):
+            x = self.a.pcm(path, fmt)
+            f = np.fft.rfftfreq(len(x), 1 / fmt[0])
+            p = np.abs(np.fft.rfft(x * np.hanning(len(x)))) ** 2
+            ref = p[(f > 60) & (f < 1500)].mean() + 1e-12
+            return max(p[(f > h - 6) & (f < h + 6)].max() for h in hz) / ref
+
+        p = M.Planner()
+        M.to_room_2(p)
+        self.replay(p.seq)
+        self.assertGreater(self.a.peek("d_hp"), 0)
+        fmt = self.a.rec("/tmp/a8_drone.raw")
+        self.a.run(40)                                     # just arrived, drone alive
+        self.a.rec(None)
+        self.assertGreater(buzz("/tmp/a8_drone.raw", fmt), 20)
+        seq = M.guard_post_inputs()[0]                     # ...shot down
+        self.setUp()
+        self.replay(seq)
+        self.a.run(200)
+        self.assertEqual(self.a.peek("d_hp"), 0)
+        fmt = self.a.rec("/tmp/a8_drone2.raw")
+        self.a.run(40)
+        self.a.rec(None)
+        x = self.a.pcm("/tmp/a8_drone2.raw", fmt)
+        self.assertLess(np.std(x), 0.002)                  # quiet
+
+
 class EnergyBarrier(RoomBase):
     """Josh, v27: while shut, the barrier's energy crawls (its glyph's rows
     turn one up every 4 frames); once open it stays still (and gone)."""
