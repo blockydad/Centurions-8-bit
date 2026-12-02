@@ -726,6 +726,17 @@ third time, escalating per encounter) is retired.
    - **Decided (Josh): every hero has one gun and one melee move.**
      Build order: a shooting challenge room first, refined with Josh;
      melee after.
+   - **Melee trigger decided (Josh, 2026-12-02): down + fire**, the same
+     input for every hero, each doing his own move. It replaces the
+     kneeling shot (Claude's v21 addition, never asked for) when melee is
+     built. Melee moves themselves: Josh is mulling Claude's proposals -
+     Jake: A ground slam (shockwave; breaks cracked floors) or B shoulder
+     charge; Ace: A jet kick (boost forward-up; crosses gaps others can't)
+     or B spin kick; Max: A heave (shoves enemies; pushes heavy blocks) or
+     B sweep slide. Claude recommends the A moves (each gives a hero a job
+     only he can do in a room - bears on the waiting-heroes question).
+     Melee needs a walking enemy to test against (e.g. a patrolling sentry
+     robot in a new room).
 8. First shooting room. v19 (`dist/citadel_room_test_v19.car`, 80 tests):
    room 2, the **guard post** (panels), now sits between the cave and the
    inner hall (cave -> guard post -> inner hall).
