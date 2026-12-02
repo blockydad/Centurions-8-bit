@@ -97,6 +97,20 @@ GLYPHS[31] = char(["0000", "0000", "0000", "0300", "0000", "0000", "0000", "0000
 # a red glint in one (the warning colour: "this gives").
 CRACKED = 22
 GLYPHS[CRACKED] = char(["2202", "2101", "2011", "0130", "2101", "1011", "2110", "0000"])
+# Jake's shockwave (Josh, after v34: two pairs of parentheses running out
+# both ways, electric blue - PF1, the ice blue): drawn as characters on the
+# row just above the floor it runs on. "))" running right, "((" running
+# left; it moves 2 px a frame, so each comes whole in one cell (on a cell's
+# edge) or split across two (2 px in): 6 glyphs, WAVE_GLYPH + 0..5:
+# right 0 whole, right 2 first cell, right 2 second; left the same.
+WAVE_GLYPH = 40
+_RP = ["20"] + ["02"] * 6 + ["20"]          # ")": 2 px wide
+_LP = ["02"] + ["20"] * 6 + ["02"]          # "("
+for _k, _p in enumerate((_RP, _LP)):
+    GLYPHS[WAVE_GLYPH + 3 * _k] = char([a + a for a in _p])            # whole pair
+    GLYPHS[WAVE_GLYPH + 3 * _k + 1] = char(["00" + a for a in _p])     # 2 px in: first cell
+    GLYPHS[WAVE_GLYPH + 3 * _k + 2] = char([a + "00" for a in _p])     # ...second cell
+assert not set(range(WAVE_GLYPH, WAVE_GLYPH + 6)) & set(BG_GLYPHS)
 # combat rooms: the room's grey (PF3) is the laser color there, so their
 # rock border uses ice instead of grey for its speckle (glyphs 20, 21)
 GLYPHS[20] = char([r.replace("3", "2") for r in ROCK_A])
@@ -350,31 +364,9 @@ FRAMES["shootdiag"] = _H2[:2] + ["gssss..g",
                                  "oggo....",
                                  "oooo....",
                                  "oggo...."] + [r[2:] + ".." for r in FRAMES["idle"][12:]]
-# Jake's ground slam (Josh, 2026-12-02; down + fire): wind-up - both fists
-# up by his head; strike - down on one knee, fists driven into the floor;
-# dive (down + fire in the air) - feet first, fists raised to hammer down.
-FRAMES["slam1"] = [
-    "gg.ggg..",
-    "oogggggg",
-    "o.gssss.",
-    "o.gssgs.",
-    "oo.sss.o",
-    ".ooggooo",
-    "..oooo.o",
-    "..oggo.o",
-    "..oooo.g",
-    "..oggo..",
-    "..oooo..",
-    "..oggo..",
-    "..oo.oo.",
-    "..oo.oo.",
-    "..go.og.",
-    "..oo.oo.",
-    "..oo.oo.",
-    "..oo.oo.",
-    "..oo.oo.",
-    "..gg.ggg",
-]
+# Jake's melee (Josh, 2026-12-02; after v34 only from a jump): dive - down
+# + fire in the air: feet first, fists raised to hammer down; the strike
+# as he lands - down on one knee, fists driven into the floor.
 FRAMES["slam2"] = [
     "........",
     "........",
@@ -485,7 +477,7 @@ DEATH = {
                      blood=[E] * 19 + ["..r.rr.."]),
 }
 ORDER = (["idle", "walk1", "walk2", "jump", "duck", "crawl", "squash1", "squash2"]
-         + list(DEATH) + ["shoot", "shootup", "duckshoot", "zap1", "zap2", "zap3", "zap4", "blank", "aim", "duckaim", "shootdiag", "slam1", "slam2", "dive"])
+         + list(DEATH) + ["shoot", "shootup", "duckshoot", "zap1", "zap2", "zap3", "zap4", "blank", "aim", "duckaim", "shootdiag", "slam2", "dive"])
 for k in ORDER:
     rows = DEATH[k]["body"] if k in DEATH else FRAMES[k]
     assert len(rows) == 20 and all(len(r) == 8 for r in rows), k
@@ -571,6 +563,7 @@ lines.append(f"NROOMS = {len(ROOMS)}")
 assert len(ROOMS) <= 8                      # rsolved has 8 slots
 lines.append(f"BARRIER = {BARRIER}")
 lines.append(f"CRACKED = {CRACKED}")
+lines.append(f"WAVE_GLYPH = {WAVE_GLYPH}")
 # the Doom drone (player 3, 8 x 8): a hovering eye-pod with stub wings,
 # two frames (rotor blur), and two explosion frames
 DRONE_FRAMES = {
@@ -745,7 +738,7 @@ lines.append("  .byte " + ",".join(str(ORDER.index(k)) for k in DEATH_SEQ))
 lines.append("zap_seq:")
 lines.append("  .byte " + ",".join(str(ORDER.index(k)) for k in ZAP_SEQ))
 for k in ("shoot", "shootup", "duckshoot", "blank", "aim", "duckaim", "shootdiag",
-          "slam1", "slam2", "dive"):
+          "slam2", "dive"):
     lines.append(f"FR_{k.upper()} = {ORDER.index(k)}")
 lines.append("COL_ZAP0 = $1E      ; zap cloud: yellow")
 lines.append("COL_ZAP1 = $2C      ; orange")

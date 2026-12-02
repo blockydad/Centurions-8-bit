@@ -38,8 +38,8 @@ AIM_MIN = 4              # frames the arm is out before a shot leaves it
 UP_GRACE = 3             # pushed up: shoot on the 3rd frame (a late diagonal side counts)
 DIAG_V = 2               # a diagonal shot: 2 px across and 2 up a frame
 OOF_FRAMES = 16          # the "oof" pauses play this many frames (PlayOof)
-SLAM_WIND = 8            # ground slam: fist up 8 frames, then the strike...
-SLAM_END = 20            # ...and he's planted till frame 20
+SLAM_WIND = 8            # the strike: slam_t starts here as he lands...
+SLAM_END = 20            # ...and he's planted till 20 (12 frames)
 WAVE_V = 2               # the shockwave: each front 2 px a frame
 WAVE_T = 12              # ...for 12 frames (24 px each way)
 WAVE_T_DIVE = 18         # ...18 after a dive (36 px)
@@ -130,8 +130,8 @@ class S:
     upedge: int = 0      # stick newly pushed up this frame
     oof: int = 0         # first hit: the "oof" plays at the start of the next step
     bar_d: int = 0       # drone destroyed: frames until the door's barrier goes
-    slam: int = 0        # Jake's ground slam: 1 on the ground (wind-up, strike,
-    slam_t: int = 0      #   recovery: slam_t counts), 2 diving at the ground
+    slam: int = 0        # Jake's melee: 2 diving at the ground, 1 the strike as he
+    slam_t: int = 0      #   lands (slam_t counts SLAM_WIND..SLAM_END)
     wv_l: int = 0        # its shockwave: two fronts running out along the floor
     wv_r: int = 0
     wv_y: int = 0        # (the surface they run on: its top y)
@@ -158,6 +158,7 @@ class S:
     lov2: int = field(default=0, compare=False)
     lcur: int = field(default=0, compare=False)
     stall: int = field(default=0, compare=False)   # frames still paused by the "oof"
+    kpend: int = field(default=0, compare=False)   # space pressed during the pause
     pfeet: int = field(default=0, compare=False)
 
 
@@ -455,14 +456,17 @@ def step(where, s, stick):
     room.broke = getattr(s, f"rbroke{room.index}")
     s = replace(s)
     s.lcur = 0
-    if s.oof:                                    # PlayOof: play paused, nothing read
-        s.oof, s.stall = 0, OOF_FRAMES - 1
-        return s
-    if s.stall:
-        s.stall -= 1
+    if s.oof or s.stall:                         # PlayOof: play paused, nothing read -
+        if stick & KEY:                          # but a space press is kept by the
+            s.kpend = 1                          # keyboard and counts right after
+        if s.oof:
+            s.oof, s.stall = 0, OOF_FRAMES - 1
+        else:
+            s.stall -= 1
         return s
     _read_input(s, stick)
-    s.swreq = 1 if stick & KEY else 0
+    s.swreq = 1 if stick & KEY or s.kpend else 0
+    s.kpend = 0
     fire = 1 if stick & FIRE else 0
     s.fedge = 1 if fire and not s.fprev else 0
     s.fprev = fire
@@ -601,17 +605,21 @@ def _sentry(room, s):
         s.sn_dir = 0xFF
     elif s.sn_x <= room.sentry["x1"]:
         s.sn_dir = 1
-    if not s.dead and not s.inv and _hits_sentry(room, s, s.px, s.px + 6, _box_top(s), s.py + 19):
-        _hero_hit(s)
+    if not s.dead and _hits_sentry(room, s, s.px, s.px + 6, _box_top(s), s.py + 19):
+        if s.slam == 2:                          # diving onto it: he knocks it over
+            s.sn_on, s.sn_boom = 0, BOOM_FR
+            setattr(s, f"rsolved{s.room}", 1)
+        elif not s.inv:                          # otherwise touching it hurts
+            _hero_hit(s)
 
 
 def _slam(room, s):
-    """SlamStep: Jake's ground slam (Josh, 2026-12-02). On the ground: fist
-    up SLAM_WIND frames, then the strike - the cracked plates under him
-    break, a shockwave runs out both ways along the floor - and he stays
-    planted till SLAM_END. Diving (from the air): straight down at full
-    speed; the strike comes as he lands, with a longer wave. The wave
-    knocks the sentry over."""
+    """SlamStep: Jake's melee (Josh, 2026-12-02; after v34: from a jump
+    only). Down + fire in the air: he dives, straight down at full speed;
+    as he lands, the strike: on cracked plates they break (no wave - he
+    drops through); anywhere else a shockwave runs out both ways along the
+    floor, and knocks a sentry over. Planted SLAM_END - SLAM_WIND frames
+    after. Diving onto a sentry knocks it over too (SentryStep)."""
     if s.dead:
         s.slam = 0
     elif s.slam == 2:
@@ -621,8 +629,6 @@ def _slam(room, s):
             s.vy = MAX_FALL
     elif s.slam == 1:
         s.slam_t += 1
-        if s.slam_t == SLAM_WIND:
-            _strike(room, s, WAVE_T)
         if s.slam_t >= SLAM_END:
             s.slam = 0
     if s.slam:                                   # planted, no jumping, no ducking
@@ -644,13 +650,15 @@ def _slam(room, s):
 
 def _strike(room, s, wave_t):
     s.slam, s.slam_t = 1, SLAM_WIND
-    y = (s.py + 20) & 0xFF                       # the surface under his feet
-    for col in (((s.px + 1) & 0xFF) >> 2, ((s.px + 6) & 0xFF) >> 2):
-        if room.cracked(y, col) and not room.broke:
-            setattr(s, f"rbroke{s.room}", 1)
-            room.broke = 1
-    s.wv_y, s.wv_t = y, wave_t
-    s.wv_l = s.wv_r = (s.px + 3) & 0xFF
+    y = s.wv_y = (s.py + 20) & 0xFF              # the surface under his feet
+    if not room.broke and any(room.cracked(y, col)
+                              for col in (((s.px + 1) & 0xFF) >> 2, ((s.px + 6) & 0xFF) >> 2)):
+        setattr(s, f"rbroke{s.room}", 1)         # landed on cracked plates: they
+        room.broke = 1                           # break (all the room's), no wave
+        s.wv_t = 0
+        return
+    s.wv_t = wave_t
+    s.wv_l = s.wv_r = (s.px + 3) & 0xFE          # (even: the wave's glyphs step 2 px)
     s.wl_on = s.wr_on = 1
 
 
@@ -680,11 +688,8 @@ def _fire(room, s):
         if not s.fedge or room.nlifts == 2:
             return
         if s.down_held:                          # down + fire: the melee move
-            if s.act == 0:                       # (Jake's: the ground slam)
-                if s.grounded:
-                    s.slam, s.slam_t = 1, 0
-                else:
-                    s.slam, s.vy = 2, MAX_FALL
+            if s.act == 0 and not s.grounded:    # (Jake's: from a jump, a dive)
+                s.slam, s.vy = 2, MAX_FALL
             return
         s.aiming, s.aim_t, s.pend = 1, 0, 0
     s.down_held = 0                              # aiming: down doesn't duck

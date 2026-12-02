@@ -229,8 +229,8 @@ pend:       .res 1          ; aiming 1: fire let go, shoot once the arm has been
 upedge:     .res 1          ; stick newly pushed up this frame
 oof:        .res 1          ; first hit: play the "oof" at the start of the next step
 bar_d:      .res 1          ; drone destroyed: frames until the door's barrier goes
-slam:       .res 1          ; Jake's ground slam: 1 on the ground (slam_t counts the
-slam_t:     .res 1          ; wind-up, strike, recovery), 2 diving at the ground
+slam:       .res 1          ; Jake's melee: 2 diving at the ground, 1 the strike as he
+slam_t:     .res 1          ; lands (slam_t counts SLAM_WIND..SLAM_END)
 wv_x:                       ; its shockwave: two fronts running out along the floor
 wv_l:       .res 1          ; (wv_x,0 left, wv_x,1 right)
 wv_r:       .res 1
@@ -266,7 +266,9 @@ rawdir:     .res 1          ; this step's stick left/right, before aiming plants
 sentryrm:   .res 1          ; this room has a sentry (player 3 is it)
 sn_top:     .res 1          ; its top y (its feet: sn_feet - it walks one floor)
 sn_feet:    .res 1
-ow_y:       .res 1          ; the shockwave as drawn last (VWaves)
+owr:        .res 1          ; the shockwave as drawn last (DrawWaves): its row,
+owc:        .res 2          ; per front its first column and how many cells (0-2)
+own:        .res 2
 wvk:        .res 1          ; (SlamStep: which front)
 h_x0:       .res 1          ; SnHit: the box to test against the sentry
 h_x1:       .res 1
@@ -528,6 +530,7 @@ Main:
         jsr Squash
 @anim:  jsr Barrier
         jsr Animate
+        jsr DrawWaves
         lda ev_y                        ; lift tops for the VBI (lcur = 0 here)
         sta vy0
         lda e2_y
@@ -597,6 +600,8 @@ SetRoom:
         sta wr_on
         sta sn_on
         sta sn_boom
+        sta own
+        sta own+1
         ldx room
         lda rm_sentry,x                 ; the room's sentry (if any): walking
         sta sentryrm                    ; right from its stretch's left end,
@@ -814,8 +819,8 @@ AIM_MIN     = 4             ; frames the arm is out before a shot leaves it
 UP_GRACE    = 3             ; pushed up: shoot on the 3rd frame, so a diagonal push
                             ; whose side arrives a frame or two late still counts
 DIAG_V      = 2             ; a diagonal shot: 2 px across and 2 up a frame
-SLAM_WIND   = 8             ; ground slam: fist up 8 frames, then the strike...
-SLAM_END    = 20            ; ...and he's planted till frame 20
+SLAM_WIND   = 8             ; the strike: slam_t starts here as he lands...
+SLAM_END    = 20            ; ...and he's planted till 20 (12 frames)
 WAVE_V      = 2             ; the shockwave: each front 2 px a frame
 WAVE_T      = 12            ; ...for 12 frames (24 px each way)
 WAVE_T_DIVE = 18            ; ...18 after a dive (36 px)
@@ -1175,17 +1180,12 @@ FireStep:
         bne @go                         ; (a 2-lift room has no missiles free)
 @r0:    rts
 @go:    lda down_held                   ; down + fire: the melee move (Josh,
-        beq @ar                         ; 2026-12-02) - Jake's: the ground slam
-        lda act
+        beq @ar                         ; 2026-12-02) - Jake's: from a jump only
+        lda act                         ; (after v34), a dive at the ground
         bne @r0
         lda grounded
-        beq @dive
-        lda #1
-        sta slam
-        lda #0
-        sta slam_t
-        rts
-@dive:  lda #2                          ; in the air: dive at the ground
+        bne @r0
+        lda #2
         sta slam
         lda #<MAX_FALL
         sta vy_l
@@ -1623,8 +1623,6 @@ SentryStep:
         sta sn_dir
 @t:     lda dead
         bne @x
-        lda inv
-        bne @x
         lda px                          ; his box against it
         sta h_x0
         clc
@@ -1638,6 +1636,20 @@ SentryStep:
         sta h_y1
         jsr SnHit
         beq @x
+        lda slam                        ; diving onto it: he knocks it over
+        cmp #2
+        bne @hit
+        lda #0
+        sta sn_on
+        lda #BOOM_FR
+        sta sn_boom
+        ldy room
+        lda #1
+        sta rsolved,y
+        SFX "BOOM"
+        rts
+@hit:   lda inv                         ; otherwise touching it hurts
+        bne @x
         jmp HeroHit
 @x:     rts
 
@@ -1665,11 +1677,12 @@ SnHit:
 @no:    lda #0
         rts
 
-; SlamStep: Jake's ground slam (Josh, 2026-12-02). On the ground: fist up
-; SLAM_WIND frames, then the strike - the cracked plates under him break, a
-; shockwave runs out both ways along the floor - and he stays planted till
-; SLAM_END. Diving (from the air): straight down at full speed; the strike
-; comes as he lands, with a longer wave. The wave knocks the sentry over.
+; SlamStep: Jake's melee (Josh, 2026-12-02; after v34: from a jump only).
+; Down + fire in the air: he dives, straight down at full speed; as he
+; lands, the strike: on cracked plates they break (no wave - he drops
+; through); anywhere else a shockwave runs out both ways along the floor
+; and knocks a sentry over. Planted till SLAM_END. Diving onto a sentry
+; knocks it over too (SentryStep).
 SlamStep:
         lda dead
         beq @al
@@ -1692,11 +1705,6 @@ SlamStep:
         jmp @plant
 @gr:    inc slam_t
         lda slam_t
-        cmp #SLAM_WIND
-        bne @g2
-        lda #WAVE_T
-        jsr Strike
-@g2:    lda slam_t
         cmp #SLAM_END
         bcc @plant
         lda #0
@@ -1768,9 +1776,9 @@ SlamStep:
 
 wv_dv:  .byte $100 - WAVE_V, WAVE_V
 
-; Strike: the slam hits the ground (A = how long its wave runs): cracked
-; plates under his feet break (all the room's, at once); the wave starts
-; from under his middle, both ways
+; Strike: he lands from the dive (A = how long its wave would run): cracked
+; plates under his feet break (all the room's, at once); anywhere else the
+; wave starts from under his middle, both ways
 Strike:
         sta wv_t
         lda #1
@@ -1802,14 +1810,18 @@ Strike:
         lda wv_y
         jsr CellIs
         beq @nc
-@brk:   ldx room
-        lda #1
+@brk:   ldx room                        ; landed on cracked plates: they
+        lda #1                          ; break (all the room's), no wave
         sta rbroke,x
+        lda #0
+        sta wv_t
         jsr OpenCracks
         SFX "CRUMBLE"
+        rts
 @nc:    lda px
         clc
         adc #3
+        and #$FE                        ; (even: the wave's glyphs step 2 px)
         sta wv_l
         sta wv_r
         lda #1
@@ -1887,50 +1899,102 @@ VSentry:
         bne @clr
         rts
 
-; VWaves (VBI): the shockwave's fronts, missiles 1 (left) and 2 (right):
-; 4 px wide, the 2 lines just above the floor they run on
-VWaves:
-        ldx ow_y                        ; erase where they were
-        beq @e
-        lda MMEM-2,x
-        and #$C3
-        sta MMEM-2,x
-        lda MMEM-1,x
-        and #$C3
-        sta MMEM-1,x
-@e:     lda #0
-        sta ow_y
+; DrawWaves (main loop, after Animate): the shockwave's fronts as
+; characters (Josh, after v34: "))" running right, "((" running left, ice
+; blue) on the row just above the floor they run on; first the cells drawn
+; last time get the room back (if they still show the wave)
+DrawWaves:
+        lda owr
+        jsr WRow
+        ldx #1
+@er:    lda own,x
+        beq @en
+        ldy owc,x
+        jsr @back
+        lda own,x
+        cmp #2
+        bne @en
+        iny
+        jsr @back
+@en:    lda #0
+        sta own,x
+        dex
+        bpl @er
         lda wv_t
         beq @x
-        lda wv_l
-        clc
-        adc #48
-        sta HPOSM1
-        lda wv_r
-        clc
-        adc #48
-        sta HPOSM2
-        lda #0
-        ldx wl_on
-        beq @l
-        ora #$0C
-@l:     ldx wr_on
-        beq @r
-        ora #$30
-@r:     sta vk
-        beq @x
         lda wv_y
+        lsr
+        lsr
+        lsr
+        sec
+        sbc #1
+        sta owr
+        jsr WRow
+        ldx #1
+@dr:    lda w_on,x
+        beq @dn
+        lda wv_x,x
+        lsr
+        lsr
+        sta owc,x
+        tay
+        lda wv_x,x
+        and #2
+        bne @half
+        lda wv_g,x                      ; on a cell's edge: the whole pair
+        jsr @put
+        lda #1
+        sta own,x
+        bne @dn
+@half:  lda wv_g,x                      ; 2 px in: split over two cells
         clc
-        adc #VOFF
-        tax
-        stx ow_y
-        lda MMEM-2,x
-        ora vk
-        sta MMEM-2,x
-        lda MMEM-1,x
-        ora vk
-        sta MMEM-1,x
+        adc #1
+        jsr @put
+        iny
+        cpy #40
+        bcs @h1
+        lda wv_g,x
+        clc
+        adc #2
+        jsr @put
+@h1:    lda #2
+        sta own,x
+@dn:    dex
+        bpl @dr
 @x:     rts
+@put:   pha                             ; (never over a waiting hero's drawing)
+        lda (sptr),y
+        cmp #HGLYPH
+        pla
+        bcs @p
+        sta (sptr),y
+@p:     rts
+@back:  cpy #40
+        bcs @b
+        lda (sptr),y
+        cmp #WAVE_GLYPH
+        bcc @b
+        cmp #WAVE_GLYPH + 6
+        bcs @b
+        lda (rptr),y
+        sta (sptr),y
+@b:     rts
+
+wv_g:   .byte WAVE_GLYPH + 3, WAVE_GLYPH  ; left front "((", right front "))"
+
+; WRow: A = row -> sptr (screen) and rptr (the room's map) at its start
+WRow:
+        tax
+        lda rowlo,x
+        sta sptr
+        clc
+        adc rmoff
+        sta rptr
+        lda rowhi,x
+        sta sptr+1
+        adc rmoff+1
+        sta rptr+1
+        rts
 
 .segment "CODE"
 
@@ -3368,16 +3432,11 @@ Animate:
         beq @vis
         lda #FR_BLANK
         jmp @set
-@vis:   lda slam                        ; the ground slam: wind-up, strike,
-        beq @nsl                        ; or diving
+@vis:   lda slam                        ; the melee: diving, or the strike
+        beq @nsl
         cmp #2
-        bne @sl1
+        bne @sl2
         lda #FR_DIVE
-        jmp @set
-@sl1:   lda slam_t
-        cmp #SLAM_WIND
-        bcs @sl2
-        lda #FR_SLAM1
         jmp @set
 @sl2:   lda #FR_SLAM2
         jmp @set
@@ -3686,7 +3745,6 @@ Vbi:
         cmp #2
         beq @l2
         jsr VShots
-        jsr VWaves                      ; (Jake's shockwave: missiles 1, 2)
         jmp @nol2
 @l2:    lda #$55
         sta SIZEM
@@ -3943,8 +4001,7 @@ VShots:
         lda #$01
         bne @sz
 @nar:   lda #$00
-@sz:    ora #$14                        ; (missiles 1, 2 - the shockwave - wide)
-        sta SIZEM
+@sz:    sta SIZEM
         lda os_on                       ; erase where they were (4 lines each)
         beq @e1
         lda os_y

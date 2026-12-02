@@ -27,7 +27,7 @@ from a8 import Atari  # noqa: E402
 
 FLOOR_Y = 156
 STEP_Y = 132
-NFRAMES = 29        # Jake frames per facing (tools/citadel/make_assets.py ORDER)
+NFRAMES = 28        # Jake frames per facing (tools/citadel/make_assets.py ORDER)
 WALK_MAX = 1.25
 
 
@@ -1370,9 +1370,10 @@ class EnergyBarrier(RoomBase):
 
 
 class SentryHall(RoomBase):
-    """Jake's ground slam in the sentry hall (room 3), on the cartridge's
-    screen: the sentry (player 3, brass), the slam poses, the shockwave
-    (missiles 1 and 2), the cracked plates opening."""
+    """Jake's melee in the sentry hall (room 3), on the cartridge's screen:
+    the sentry (player 3, brass), the dive and strike poses, the shockwave
+    (Josh, after v34: "))" and "((" in ice blue, as characters on the row
+    above the floor), the cracked plates opening."""
 
     def arrive(self):
         import test_physics_model as M
@@ -1391,70 +1392,87 @@ class SentryHall(RoomBase):
     def test_sentry_drawn_walking(self):
         self.arrive()
         self.assertEqual(self.a.peek("sn_on"), 1)
-        x = self.a.peek("sn_x")
         self.a.run(1)
         im = self.a.screen().astype(int)[24:216, 32:352]
         x = self.a.peek("sn_x")
         top = 176 - 16
         box = im[top:top + 16, 2 * (x - 2):2 * (x + 10)]
         self.assertGreater(int((box.sum(axis=2) > 150).sum()), 40)   # something's there
-        self.assertEqual([self.cell(13, c) for c in (25, 26, 27, 28)], [22] * 4)   # cracked plates
+        self.assertEqual([self.cell(13, c) for c in (31, 32, 33, 34)], [22] * 4)   # cracked plates
 
-    def test_slam_pose_wave_and_knockover(self):
+    def test_dive_strike_and_wave(self):
         self.arrive()
-        self.a.run(1, down=True, fire=True)
-        self.a.run(2)
-        self.assertEqual(self.a.peek("anim_f") % NFRAMES, 26)        # wind-up
-        self.a.run(7)
-        self.assertEqual(self.a.peek("anim_f") % NFRAMES, 27)        # the strike
-        self.assertGreater(self.a.peek("wv_t"), 0)
-        self.a.run(2)
-        im = self.a.screen().astype(int)[24:216, 32:352]
-        wl, wr = self.a.peek("wv_l"), self.a.peek("wv_r")
-        row = im[174, :]                                             # just above the floor
-        yellow = [x // 2 for x in range(320) if row[x][0] > 150 and row[x][1] > 150 and row[x][2] < 120]
-        self.assertTrue(any(abs(x - wr) <= 6 for x in yellow), (wl, wr, yellow[:10]))
-        for _ in range(30):
-            self.a.run(1)
-            if not self.a.peek("sn_on"):
+        self.a.run(1, down=True, fire=True)                         # on the ground: nothing
+        self.a.run(3)
+        self.assertEqual(self.a.peek("slam"), 0)
+        for _ in range(40):                                         # away from the waiting
+            self.a.run(1, right=True)                               # heroes (the wave isn't
+            if self.s()["x"] >= 34:                                 # drawn over them)
                 break
-        self.assertEqual(self.a.peek("sn_on"), 0)                    # knocked over
-        self.assertEqual(self.a.peek("rsolved", 8)[3], 1)
+        self.a.run(10)
+        self.a.run(6, up=True)
+        self.a.run(1, down=True, fire=True)                         # in the air: dive
+        self.a.run(2)
+        self.assertEqual(self.a.peek("slam"), 2)
+        self.assertEqual(self.a.peek("anim_f") % NFRAMES, 27)       # diving
+        for _ in range(60):
+            self.a.run(1)
+            if self.a.peek("slam") == 1:
+                break
+        self.a.run(4)
+        self.assertEqual(self.a.peek("anim_f") % NFRAMES, 26)       # the strike
+        row = [self.cell(21, c) for c in range(40)]                 # the wave: glyphs 40-45
+        self.assertTrue(any(40 <= v <= 42 for v in row), row)       # "))" running right
+        self.assertTrue(any(43 <= v <= 45 for v in row), row)       # "((" running left
+        im = self.a.screen().astype(int)[24:216, 32:352]
+        c = next(c for c, v in enumerate(row) if 40 <= v <= 45)
+        cell = im[168:176, 8 * c:8 * c + 8]
+        blue = [px for px in cell.reshape(-1, 3) if px[2] > 150 and px[2] > px[0] + 40]
+        self.assertTrue(blue)                                       # ice blue
+        for _ in range(40):
+            self.a.run(1)
+        self.assertFalse(any(40 <= self.cell(21, c) <= 45 for c in range(40)))   # gone after
 
-    def test_slam_on_the_roof_opens_the_plates(self):
+    def test_diving_onto_the_plates_opens_them(self):
         import test_physics_model as M
         p = self.arrive()
         M.slam_sentry(p)
-        M.goto_surface(p, 104, 88, 99)
-        p.until(lambda s: s.px >= 100, M.R)
+        M.goto_surface(p, *M.ROOF_LEFT)
+        p.until(lambda s: s.px >= M.ON_CRACKS, M.R)
         p.press(0, 10)
         self.setUp()
         self.replay(p.seq)
         self.a.run(2)
-        self.assertEqual([self.cell(13, c) for c in (25, 26, 27, 28)], [22] * 4)
+        self.assertEqual([self.cell(13, c) for c in (31, 32, 33, 34)], [22] * 4)
+        self.a.run(4, up=True)
         self.a.run(1, down=True, fire=True)
-        self.a.run(12)
+        for _ in range(40):
+            self.a.run(1)
+            if self.a.peek("rbroke", 8)[3]:
+                break
+        self.a.run(2)
         self.assertEqual(self.a.peek("rbroke", 8)[3], 1)
-        self.assertEqual([self.cell(13, c) for c in (25, 26, 27, 28)], [0] * 4)   # open
-        self.assertEqual([self.cell(13, c) for c in (24, 29)], [1, 1])            # the rest stays
+        self.assertEqual(self.a.peek("wv_t"), 0)                    # no wave
+        self.assertEqual([self.cell(13, c) for c in (31, 32, 33, 34)], [0] * 4)   # open
+        self.assertEqual([self.cell(13, c) for c in (30, 35)], [1, 1])            # the rest stays
         for _ in range(60):
             self.a.run(1)
         self.assertGreater(self.s()["y"], 84)                        # dropped in
 
-    def test_slam_sounds(self):
-        heard = set()
+    def test_melee_sounds(self):
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "citadel"))
         from sfx import EFFECTS
+        heard = set()
         self.arrive()
         rng = {n: (self.a.lbl["sfx_" + n], self.a.lbl["sfx_" + n] + 2 * len(f) + 1)
                for n, (c, f) in EFFECTS.items()}
         self.a.run(4, fire=True)                                     # a shot: clank off its armour
-        for i in range(70):
-            self.a.run(1, down=(i == 40), fire=(i == 40))            # ...then a slam
+        for i in range(90):
+            self.a.run(1, up=(30 <= i < 36), down=(i == 36), fire=(i == 36))   # ...a dive
             pl, ph = self.a.peek("sfx_pl", 4), self.a.peek("sfx_ph", 4)
             for k in range(4):
                 ad = ph[k] << 8 | pl[k]
                 if ph[k]:
                     heard |= {n for n, (lo, hi) in rng.items() if lo <= ad < hi}
-        for n in ("clank", "slam", "boom"):
+        for n in ("clank", "slam"):
             self.assertIn(n, heard)

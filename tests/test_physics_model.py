@@ -355,35 +355,47 @@ def clear_guard_post(p):
     goto_surface(p, 176, 136, 155)
 
 
+ROOF_LEFT = (104, 112, 123)       # room 3: the roof left of its cracked plates
+ON_CRACKS = 124                   # ...px with both his feet on the plates
+
+
+def dive(p, up=6, then=0):
+    """Jake's melee (Josh, after v34: from a jump only): jump (up held
+    'up' frames, steering 'then'), down + fire in the air, ride it down."""
+    p.press(U | then, up)
+    p.press(D | F | then)
+    p.until(lambda s: s.slam != 2, then, 120)
+
+
 def slam_sentry(p):
-    """Room 3: wait for the sentry to walk into reach, then slam (Jake's
-    melee, down + fire): its shockwave knocks it over. The moment to slam
-    is found on the model: the first wait after which the slam gets it
-    and he takes no hit."""
+    """Room 3: wait for the sentry to walk into reach, then jump and dive:
+    the strike's shockwave knocks it over. The moment is found on the
+    model: the first wait after which the dive gets it and he takes no
+    hit."""
     import copy
     for k in range(0, 300, 2):
         q = copy.copy(p)
         q.seq = []
         q.press(0, k)
-        q.press(D | F)
+        dive(q)
         q.press(0, 40)
         if not q.s.sn_on and q.s.hp == p.s.hp and not q.s.dead:
             p.press(0, k)
-            p.press(D | F)
+            dive(p)
             p.press(0, 40)
             return k
-    raise AssertionError("planner: no slam gets the sentry")
+    raise AssertionError("planner: no dive gets the sentry")
 
 
 def clear_sentry_hall(p):
-    """Room 3 (Josh, 2026-12-02): slam the sentry over, up the stairs to the
-    roof, onto its cracked plates, slam through, drop into the chamber, out
-    of the right door into room 1."""
+    """Room 3 (Josh, 2026-12-02): dive-slam the sentry over, up the stairs
+    to the roof, onto its cracked plates, jump and dive: they break, he
+    drops into the chamber; out of the right door into room 1."""
     slam_sentry(p)
-    goto_surface(p, 104, 88, 99)                     # the roof, left of the cracks
-    p.until(lambda s: s.px >= 100, R)                # onto the cracked plates
+    goto_surface(p, *ROOF_LEFT)                      # the roof, left of the cracks
+    p.until(lambda s: s.px >= ON_CRACKS, R)          # onto the cracked plates
     p.press(0, 10)
-    p.press(D | F)                                   # slam
+    dive(p, 4)                                       # they give way
     p.until(lambda s: s.grounded and s.py + 20 > 104 and not s.slam, 0, 200)
     goto_surface(p, 176, 140, 150)                   # down to the chamber's floor
     p.until(lambda s: s.room == 1 and s.xfer == 0, R)
@@ -751,12 +763,12 @@ class ModelMatchesCartridge(unittest.TestCase):
         self.assertEqual(p.s.s_dir, 2)
         self.check(p.seq + random_inputs(13, 300), "diagonal shots + seed 13")
 
-    def test_ground_slam_sentry_and_cracked_plates(self):
-        """Josh, 2026-12-02: Jake's melee is the ground slam (down + fire).
-        In the sentry hall: shots bounce off the armoured sentry; touching
-        it hurts; a slam's shockwave knocks it over; on the roof, a slam on
-        the cracked plates breaks them and he drops into the chamber. In the
-        air, down + fire dives; the strike comes on landing."""
+    def test_dive_slam_sentry_and_cracked_plates(self):
+        """Josh, 2026-12-02 / after v34: Jake's melee comes only from a jump
+        (down + fire in the air: a dive). In the sentry hall: shots bounce
+        off the armoured sentry; touching it hurts; a dive's strike sends a
+        shockwave along the floor that knocks it over; on the roof, a dive
+        onto the cracked plates breaks them (no wave) and he drops in."""
         p = Planner()
         to_room_2(p)
         clear_guard_post(p)
@@ -772,33 +784,64 @@ class ModelMatchesCartridge(unittest.TestCase):
         self.assertEqual(p.s.hp, hp - 1)
         p.until(lambda s: s.px <= 18, L)                  # back off
         p.until(lambda s: not s.inv, 0)
-        p.until(lambda s: s.sn_dir == 1 and s.sn_x < 34)  # (coming back his way)
-        p.press(D | F)                                    # the slam
-        self.assertEqual((p.s.slam, p.s.slam_t), (1, 0))
-        p.press(0, pm.SLAM_WIND)
-        self.assertEqual((p.s.slam_t, p.s.wv_t > 0, p.s.wl_on, p.s.wr_on), (pm.SLAM_WIND, True, 1, 1))
+        p.press(D | F)                                    # on the ground: nothing
+        p.press(0, 5)
+        self.assertEqual((p.s.slam, p.s.aiming, p.s.ducking), (0, 0, 0))
+        p.until(lambda s: s.px >= 30, R)                  # (a step in: the wave's reach
+        p.press(0, 10)                                    # is 36 px; the sentry keeps
+        p.until(lambda s: s.sn_dir == 0xFF and s.sn_x < 64)   # its distance from the door)
+        p.press(U, 6)
+        p.press(D | F)                                    # in the air: the dive
+        self.assertEqual((p.s.slam, p.s.vy), (2, pm.MAX_FALL))
+        p.until(lambda s: s.slam == 1, 0, 60)             # the strike as he lands
+        self.assertEqual((p.s.wv_t, p.s.wl_on, p.s.wr_on), (pm.WAVE_T_DIVE - 1, 1, 1))
+        self.assertEqual(p.s.wv_l % 2, 0)
         x = p.s.px
         p.press(L, 6)
         self.assertEqual(p.s.px, x)                       # planted while it lasts
         p.until(lambda s: not s.sn_on, 0, 30)             # knocked over
         self.assertEqual((p.s.rsolved3, p.s.sn_boom > 0), (1, True))
         p.until(lambda s: not s.slam, 0)
-        p.press(U, 6)                                     # dive: down + fire in the air
-        p.press(D | F)
-        self.assertEqual((p.s.slam, p.s.vy), (2, pm.MAX_FALL))
-        p.until(lambda s: s.slam == 1, 0, 60)             # struck on landing...
-        self.assertEqual(p.s.wv_t, pm.WAVE_T_DIVE - 1)    # ...with the longer wave
-        p.until(lambda s: not s.slam, 0)
-        goto_surface(p, 104, 88, 99)                      # the roof
-        p.until(lambda s: s.px >= 100, R)
+        goto_surface(p, *ROOF_LEFT)                       # the roof
+        p.until(lambda s: s.px >= ON_CRACKS, R)
         p.press(0, 10)
         self.assertEqual(p.s.rbroke3, 0)
+        p.press(U, 4)
         p.press(D | F)
-        p.press(0, pm.SLAM_WIND)
-        self.assertEqual(p.s.rbroke3, 1)                  # the plates give way
+        p.until(lambda s: s.slam != 2, 0, 60)
+        self.assertEqual((p.s.rbroke3, p.s.wv_t), (1, 0))  # the plates give way, no wave
         p.until(lambda s: s.grounded and not s.slam, 0, 100)
         self.assertGreater(p.s.py, 84)                    # he dropped in
-        self.check(p.seq + random_inputs(14, 300), "ground slam + seed 14")
+        self.check(p.seq + random_inputs(14, 300), "dive slam + seed 14")
+
+    def test_diving_onto_the_sentry_knocks_it_over(self):
+        """Josh, after v34: diving onto a sentry doesn't hurt - it knocks it
+        over; jumping onto it without the dive hurts."""
+        p = Planner()
+        to_room_2(p)
+        clear_guard_post(p)
+        p.until(lambda s: s.room == 3 and s.xfer == 0, R)
+        import copy
+        for k in range(0, 200, 2):                        # a plain jump onto it: hurts
+            q = copy.copy(p)
+            q.seq = []
+            q.press(0, k)
+            q.press(U | R, 12)
+            q.until(lambda s: s.grounded or s.hp < p.s.hp, R, 60)
+            if q.s.hp < p.s.hp:
+                break
+        self.assertLess(q.s.hp, p.s.hp)
+        for k in range(0, 200, 2):                        # the same, diving: knocks it over
+            q = copy.copy(p)
+            q.seq = []
+            q.press(0, k)
+            q.press(U | R, 10)
+            q.press(D | F | R)
+            q.press(R, 30)
+            if not q.s.sn_on and q.s.wv_t == 0 and q.s.slam != 2:
+                break
+        self.assertEqual((q.s.sn_on, q.s.hp), (0, p.s.hp))
+        self.check(p.seq + q.seq, "dive onto the sentry")
 
     def test_only_jake_slams(self):
         """Ace's and Max's melee moves come later: down + fire does nothing
@@ -812,6 +855,20 @@ class ModelMatchesCartridge(unittest.TestCase):
         p.press(0, 10)
         self.assertEqual((p.s.slam, p.s.aiming, p.s.s_on), (0, 0, 0))
         self.check(p.seq, "Ace: down + fire")
+
+    def test_space_during_the_oof_switches_right_after(self):
+        """Found with a changed drone path: the space bar pressed during the
+        oof's pause isn't lost - the keyboard keeps it and the switch comes
+        the moment play goes on (the model must do the same)."""
+        p = Planner()
+        to_room_2(p)
+        goto_surface(p, 80, 84, 99)
+        p.until(lambda s: s.oof, 0, 3000)                 # hit: the oof is next
+        p.press(0, 5)
+        p.press(K)                                        # space, mid-pause
+        p.press(0, 20)
+        self.assertEqual(p.s.act, 1)                      # Ace took over after it
+        self.check(p.seq, "space during the oof")
 
     def test_touching_the_shut_barrier_zaps_him(self):
         """Josh, v26: the energy barrier kills on touch, like a second shot."""

@@ -134,7 +134,9 @@ ROOMS.append(
          # with the perch. It bombs a hero below it and shoots one level
          # with it; 3 hits destroy it and open the barred door. A stepped
          # tower in the middle (its top, the perch, level with part of the
-         # loop), stairs down and back up on both sides.
+         # loop), stairs down and back up on both sides. (It starts over the
+         # far floor, well clear of the left door - CUSHION; the right door
+         # is barred while it flies.)
          drone=dict(path=[(140, 104), (140, 40), (88, 40), (20, 56), (20, 120),
                           (60, 72), (112, 64)])))
 
@@ -154,26 +156,34 @@ ROOMS.append(
              "#......................................#",  # 10
              "#......................................#",  # 11
              "#......................................#",  # 12
-             "#.....................###CCCC###########",  # 13  roof (top 104) over the chamber; its
-             "#.....................#................#",  # 14  cracked plates (C) give way to a slam
-             "#.....................#................#",  # 15
-             "#.................====#....==..........#",  # 16  stair 2 (top 128); ledge S2 under the hole
-             "#.................#####................#",  # 17
-             "#.................#####................#",  # 18
-             "..............====#####..==.............",  # 19  stair 1 (top 152); ledge S1 under the hole
-             "..............#########.................",  # 20  (crawl under it); doors: left to room 2,
-             "..............#########.................",  # 21  right to room 1
+             "#...........................###CCCC#####",  # 13  roof (top 104) over the chamber; its
+             "#...........................#..........#",  # 14  cracked plates (C) give way to a dive
+             "#...........................#..........#",  # 15
+             "#.......................====#....==....#",  # 16  stair 2 (top 128); ledge S2 under the hole
+             "#.......................#####..........#",  # 17
+             "#.......................#####..........#",  # 18
+             "....................====#####..==.......",  # 19  stair 1 (top 152); ledge S1 under the hole
+             "....................#########...........",  # 20  (crawl under it); doors: left to room 2,
+             "....................#########...........",  # 21  right to room 1
              "#======================================#",  # 22  floor (top y = 176)
              "########################################",  # 23
          ],
          elevators=[],
-         # Jake's ground slam (Josh, 2026-12-02): a sentry robot walks the
-         # floor between the left door and the stairs - armoured (shots
-         # bounce off), it hurts to touch; a slam's shockwave along the floor
-         # knocks it over. Up the stairs, the chamber with the way on is
-         # roofed over: slam the cracked plates to drop in. Inside, ledges
-         # lead back up through the hole.
-         sentry=dict(x1=30, x2=44, y=176)))
+         # Jake's melee (Josh, 2026-12-02; after v34: a dive from a jump):
+         # a sentry robot walks the floor between the left door and the
+         # stairs (well clear of the door - CUSHION) - armoured (shots
+         # bounce off), it hurts to touch; a dive's shockwave along the
+         # floor, or diving onto it, knocks it over. Up the stairs, the
+         # chamber with the way on is roofed over: dive onto the cracked
+         # plates to drop in. Inside, ledges lead back up through the hole.
+         sentry=dict(x1=56, x2=70, y=176)))
+
+# Josh (after v34): arriving through a door, a hero gets room to get his
+# bearings - no enemy right on top of him, at least in the early rooms of
+# Dominion Descent (harsher drops may come later in that phase). Checked
+# below: a sentry's whole stretch, and a drone's starting point, stay this
+# many px clear of where the heroes arrive.
+CUSHION = 32
 
 START_ROOM = 0
 START_SPAWN = (100, 156)      # sprite left edge x, top y: on the floor, clear air above
@@ -240,6 +250,17 @@ for _i, _room in enumerate(ROOMS):
     # drone takes player 3, its bombs and the hero's shots the missiles)
     assert not (_room["drone"] and _room["elevators"]), _room["name"]
     assert ("B" in "".join(_room["map"])) == bool(_room["drone"]), _room["name"]
+    # the cushion on arrival (Josh, after v34)
+    for _side in _room["exits"]:
+        _ax = ARRIVE[_side]
+        _x0, _x1 = min(_ax), max(_ax) + 6                 # the heroes' boxes
+        if _room["sentry"]:
+            _sn = _room["sentry"]
+            assert _sn["x1"] >= _x1 + CUSHION or _sn["x2"] + 7 <= _x0 - CUSHION, (_room["name"], _side)
+        if _room["drone"]:
+            _dx, _dy = _room["drone"]["path"][0]
+            assert (_dx >= _x1 + CUSHION or _dx + 7 <= _x0 - CUSHION
+                    or _dy + 7 <= ARRIVE_Y - CUSHION), (_room["name"], _side)
     # the barrier is where the code draws it and kills on touch (SetBarrier,
     # DoorTouch: column 39, rows 19-21)
     assert [(r, c) for r, row in enumerate(_room["map"]) for c, ch in enumerate(row) if ch == "B"] in (

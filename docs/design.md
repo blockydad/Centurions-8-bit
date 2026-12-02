@@ -964,4 +964,31 @@ third time, escalating per encounter) is retired.
      - Reachability: every room's challenge taken as done (now also the
        sentry down and the plates broken); a new move: jump straight up,
        then steer (up past a ledge's edge).
+   - **v35, Josh's notes on v34** (`dist/citadel_room_test_v35.car`, 112 tests):
+     - Kept (Josh): shots don't affect the sentry; touching it hurts; the
+       sentry's look; the jump-dive feel (**booked**).
+     - **Jake's melee only from a jump:** down + fire on the ground does
+       nothing; in the air it's the dive.
+     - **The landing decides what happens:** on cracked plates they break
+       (no wave, he drops through); anywhere else the shockwave.
+     - **Diving onto a sentry knocks it over** (no hurt); a plain jump onto
+       it (no dive) still hurts.
+     - **The shockwave redrawn** (Josh: two pairs of parentheses, electric
+       blue): characters on the row above the floor, "))" running right
+       and "((" running left, in the ice blue (PF1) - 6 glyphs (each pair
+       whole in a cell, or split over two when 2 px in). The missiles are
+       no longer used for it.
+     - **Arrival cushion (Josh):** arriving through a door, no enemy right
+       on top of the heroes - at least in the early rooms of Dominion
+       Descent (harsher drops may come later). rooms.py checks it: a
+       sentry's whole stretch and a drone's starting point stay CUSHION
+       (32) px clear of the arrival spots. The sentry hall's stairs and
+       chamber moved right to give the sentry its stretch (x 56-70); the
+       guard post's drone already starts far from the left door (its right
+       door is barred while it flies).
+     - Found on the way: a space press during the oof's pause is kept by
+       the keyboard and switches heroes right after; the model now does
+       the same (test).
+     - Josh's aside: brainstorm enemies that need a mix of shooting and
+       melee to beat - see the conversation of 2026-12-02.
 9. Then the missions, one at a time.
