@@ -173,6 +173,36 @@ Consequences to work through: the "all three travel together" rule and
 the waiting-hero drawing apply up to the breach; switching heroes and
 the standby grey look need rethinking for the three mini-missions.
 
+**Simultaneous missions, the timer and shields (Josh, 2026-12-02,
+tentative - details to tinker with):**
+- **Switch any time:** the player can switch between the three
+  Centurions' mini-missions whenever needed, without finishing one
+  first - all three play out "at the same time".
+- **One countdown for all three**, on screen, from the moment Dominion
+  Descent begins: all three must reach the inner citadel (Hacker and Doc
+  Terror) before it hits zero.
+- **Story:** Crystal Kane's briefing says Sky Vault beamed an
+  electromagnetic pulse that knocked out Doc Terror's *perimeter* Doom
+  drones for a while - that's why the Centurions get in unchallenged -
+  but nothing inside Dominion is expected to be affected: expect
+  constant obstacles inside. Breaching the outer room triggers the
+  fortress's self-destruct (the timer); the three doors seal behind them;
+  the only way to survive is to reach the inner citadel. Breaking into it
+  puts Hacker and Doc Terror inside the blast too, so Doc Terror has to
+  halt the self-destruct - and the final battle plays out.
+- **Space bar = shield + switch in one action:** a temporary shield
+  forms around the Centurion being left (yellow, pixelated, moving like
+  the energy door's crawl), then control switches.
+- Shields last a limited time; near expiry a warning along the top or
+  bottom of the screen says another Centurion is about to be exposed and
+  should be switched to.
+- Shielding is limited to a set number of uses for all of Dominion
+  Descent (no exploiting).
+- Open (Claude's questions for Josh): what an exposed, unattended
+  Centurion suffers; what space does with no shields left; the numbers
+  (timer length, shield length, shield count); where the on-screen
+  timer and warning live (a status line).
+
 **Max's melee (Josh, 2026-12-02): a shoulder charge that doubles as a
 push.** Triggered (down + fire) with a gap of more than a set number of
 pixels between Max and the object: a shoulder charge; inside that gap: a
@@ -190,6 +220,15 @@ push (large objects). The gap size: to tune.
 
 The 800XL's 64 KB RAM (including RAM under the OS ROM, with the OS switched
 out) is available at runtime for decompressed assets and buffers.
+
+**Reality check (2026-12-02):** the Dominion test build alone (4 rooms,
+sounds, the oof) already uses about 21 KB of the 64 KB - twice the ~10 KB
+first guessed for a whole mission - and Dominion has grown (a breach
+room, three mini-missions, the finale). Missions 1-3 are still planned
+(Josh confirmed). Claude's recommendation: move to a bigger cartridge of
+the same kind before building much more - the XEGS family goes to 128 KB,
+256 KB, 512 KB and 1 MB (.car types 14, 23, 24, 25 in atari800's list),
+switching banks the same way. To verify on the emulator and decide.
 
 ## Technical approach
 
