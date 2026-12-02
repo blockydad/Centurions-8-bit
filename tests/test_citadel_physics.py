@@ -27,7 +27,7 @@ from a8 import Atari  # noqa: E402
 
 FLOOR_Y = 156
 STEP_Y = 132
-NFRAMES = 23        # Jake frames per facing (tools/citadel/make_assets.py ORDER)
+NFRAMES = 25        # Jake frames per facing (tools/citadel/make_assets.py ORDER)
 WALK_MAX = 1.25
 
 
@@ -851,36 +851,56 @@ class GuardPost(RoomBase):
         self.assertGreater(len(reds), 20)                 # a rust-red drone, there
         self.assertEqual(self.a.peek("nlifts"), 0)        # player 3 is the drone here
 
-    def test_fire_shoots_the_way_he_faces(self):
+    def test_fire_held_reaches_out_then_shoots_on_release(self):
+        """Josh, v20: fire held = the arm reaches out past his body
+        (drawn 2 px further forward); let go = the shot leaves the fist."""
         self.enter()
         self.a.run(10)
         x = int(self.s()["x"])
-        self.a.run(1, fire=True)
+        def arm_pixels():
+            im = self.a.screen().astype(int)[24:216, 32:352]
+            cells = im[FLOOR_Y + 7, 2 * (x + 8):2 * (x + 10)]
+            return sum(1 for c in cells if c.sum() > 120)
+        self.assertEqual(arm_pixels(), 0)                 # standing: nothing out there
+        self.a.run(6, fire=True)
+        self.assertEqual((self.a.peek("aiming"), self.a.peek("s_on")), (1, 0))
+        self.assertEqual(self.a.peek("anim_f") % NFRAMES, 23)   # the aiming pose
+        self.assertEqual(self.a.peek("doff"), 2)
+        self.assertGreater(arm_pixels(), 0)               # the arm reaches out
         self.a.run(1)
+        self.a.run(1)                                     # (a frame late) let go: the shot
         self.assertEqual(self.a.peek("s_on"), 1)
         sx, sy = self.a.peek("s_x"), self.a.peek("s_y")
-        self.assertEqual(sy, FLOOR_Y + 7)                 # from his outstretched hand
-        self.assertGreaterEqual(sx, x + 8)                # in front of him, moving right
-        self.assertEqual(self.a.peek("anim_f") % NFRAMES, 15)   # the arm-out pose
+        self.assertEqual(sy, FLOOR_Y + 7)                 # from the fist
+        self.assertGreaterEqual(sx, x + 10)               # in front of it, moving right
         self.a.run(1)
         im = self.a.screen().astype(int)[24:216, 32:352]
-        row = im[sy - 1:sy + 3, 2 * (x + 6):2 * (x + 30)]
+        row = im[sy - 1:sy + 3, 2 * (x + 6):2 * (x + 34)]
         laser = [c for c in row.reshape(-1, 3) if c[0] > 150 and c[1] > 150 and c[2] < 120]
         self.assertTrue(laser)                            # the laser yellow, not his suit
+        self.a.run(3)
+        self.assertEqual(self.a.peek("anim_f") % NFRAMES, 15)   # the recoil
+        self.assertEqual(self.a.peek("doff"), 0)
         for _ in range(40):                               # flies off (or into the tower)
             self.a.run(1)
         self.assertEqual(self.a.peek("s_on"), 0)
 
-    def test_held_fire_shoots_once(self):
+    def test_held_fire_aims_and_one_release_shoots_once(self):
         self.enter()
-        self.a.run(1, fire=True)
+        self.a.run(10)
+        x = int(self.s()["x"])
         shots = 0
         prev = 0
-        for _ in range(80):
-            self.a.run(1, fire=True)
+        for i in range(80):
+            self.a.run(1, fire=True, right=i > 20)        # (planted: the stick only turns him)
             on = self.a.peek("s_on")
-            if on and not prev:
-                shots += 1
+            shots += on and not prev
+            prev = on
+        self.assertEqual((shots, int(self.s()["x"])), (0, x))
+        for _ in range(20):
+            self.a.run(1)
+            on = self.a.peek("s_on")
+            shots += on and not prev
             prev = on
         self.assertEqual(shots, 1)
 
@@ -916,15 +936,17 @@ class Combat(RoomBase):
             self.a.run(1, right=True)
         self.fail("never reached the guard post")
 
-    def test_up_and_fire_shoots_straight_up_from_the_raised_hand(self):
+    def test_fire_held_then_up_shoots_straight_up_without_jumping(self):
         self.enter()
         self.a.run(10)
-        x, y = int(self.s()["x"]), int(self.s()["y"])
-        self.a.run(1, up=True)
+        y = int(self.s()["y"])
+        self.a.run(2, fire=True)
         self.a.run(1, up=True, fire=True)
-        self.a.run(1)
+        self.a.run(1, up=True, fire=True)
         self.assertEqual((self.a.peek("s_on"), self.a.peek("s_dir")), (1, 2))
         self.assertEqual(self.a.peek("anim_f") % NFRAMES, 16)   # the arm-up pose
+        self.a.run(20, up=True, fire=True)
+        self.assertEqual(int(self.s()["y"]), y)           # no jump
 
     def test_same_laser_color_for_every_hero(self):
         self.enter()

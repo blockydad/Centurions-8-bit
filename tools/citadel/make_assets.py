@@ -316,6 +316,26 @@ FRAMES = {
                                                "gg....gg"],
     "blank": ["........"] * 20,
 }
+# aiming (Josh, v20: the arm must really reach out, not tap the chest).
+# 8 px can't hold a body and a straight arm, so these two are drawn 2 px
+# further forward (Animate: doff): the body sits where it always does,
+# turned side-on (back arm hidden), and the arm reaches 2 px past his
+# usual outline. Fire held = arm out; the shot leaves the fist on release
+# (px+10 / px-4). The old 'shoot' / 'duckshoot' frames are now the recoil.
+_H2 = [r[2:] + ".." for r in HEAD]
+FRAMES["aim"] = _H2 + ["oooo....",
+                       "ooooooog",          # the arm, fist at the end (row 7)
+                       "oooo...g",
+                       "oggo....",
+                       "oooo....",
+                       "oggo...."] + [r[2:] + ".." for r in FRAMES["idle"][12:]]
+FRAMES["duckaim"] = ["........"] * 8 + _H2[:5] + ["oooo....",
+                                                 "ooooooog",   # arm (row 14)
+                                                 "oggo...g",
+                                                 "oooooo..",   # on one knee
+                                                 "go..og..",
+                                                 "oo..oo..",
+                                                 "gg..ggg."]
 
 # zapped by enemy fire (Josh, v19): the hero turns into a cloud of
 # orange/yellow pixels that drifts upward and thins out (the rise is done
@@ -375,7 +395,7 @@ DEATH = {
                      blood=[E] * 19 + ["..r.rr.."]),
 }
 ORDER = (["idle", "walk1", "walk2", "jump", "duck", "crawl", "squash1", "squash2"]
-         + list(DEATH) + ["shoot", "shootup", "duckshoot", "zap1", "zap2", "zap3", "zap4", "blank"])
+         + list(DEATH) + ["shoot", "shootup", "duckshoot", "zap1", "zap2", "zap3", "zap4", "blank", "aim", "duckaim"])
 for k in ORDER:
     rows = DEATH[k]["body"] if k in DEATH else FRAMES[k]
     assert len(rows) == 20 and all(len(r) == 8 for r in rows), k
@@ -573,7 +593,7 @@ lines.append("death_seq:")
 lines.append("  .byte " + ",".join(str(ORDER.index(k)) for k in DEATH_SEQ))
 lines.append("zap_seq:")
 lines.append("  .byte " + ",".join(str(ORDER.index(k)) for k in ZAP_SEQ))
-for k in ("shoot", "shootup", "duckshoot", "blank"):
+for k in ("shoot", "shootup", "duckshoot", "blank", "aim", "duckaim"):
     lines.append(f"FR_{k.upper()} = {ORDER.index(k)}")
 lines.append("COL_ZAP0 = $1E      ; zap cloud: yellow")
 lines.append("COL_ZAP1 = $2C      ; orange")

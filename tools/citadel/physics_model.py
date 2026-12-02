@@ -34,6 +34,7 @@ UP, DOWN, LEFT, RIGHT = 1, 2, 4, 8      # stick bits as pushed (active high)
 KEY = 16                                # the space bar (switch heroes)
 FIRE = 32                               # the fire button
 DRONE_HP, HERO_HP, INV_FR = 3, 2, 60
+AIM_MIN = 4              # frames the arm is out before a shot leaves it
 BOMB_V, ESHOT_V, BOMB_CD, ESHOT_CD, SHOT_V, FLASH_FR, BOOM_FR = 2, 2, 30, 45, 3, 8, 48
 ARRIVE = {"left": (18, 9, 0), "right": (135, 144, 153)}   # = rooms.ARRIVE
 ARRIVE_Y = 156
@@ -114,6 +115,10 @@ class S:
     rsolved5: int = 0
     rsolved6: int = 0
     rsolved7: int = 0
+    aiming: int = 0      # fire held: arm out, planted, no new jumps
+    aim_t: int = 0
+    pend: int = 0
+    upedge: int = 0      # stick newly pushed up this frame
     # working values (not part of the compared state): this frame's lift
     # movements, overlap before the x move, which lift ev_* is now
     ev_dy: int = field(default=0, compare=False)
@@ -206,6 +211,7 @@ def _set_room(room, s):
     room.ev = room.lifts[0]
     # combat: no shots flying; the room's drone unless already destroyed
     s.s_on = s.e_on = s.e_cd = s.d_hp = s.d_boom = s.d_flash = s.d_wp = s.locked = 0
+    s.aiming = s.pend = 0
     s.d_x, s.d_y = room.drone["path"][0] if room.drone else (0, 0)
     if room.drone and not getattr(s, f"rsolved{room.index}"):
         s.d_hp, s.locked = DRONE_HP, 1
@@ -496,20 +502,41 @@ def _combat(room, s):
                 s.e_on = 0
                 setattr(s, f"rsolved{s.room}", 1)
             s.s_on = 0
-    # ---- blinking, fire ----
+    # ---- blinking, fire (aim while held, shoot on release / pushed up) ----
     if s.inv:
         s.inv -= 1
-    if s.fedge and not s.dead and not s.s_on and room.nlifts != 2:
-        s.s_on = 1
-        if s.held:
-            s.s_dir, s.s_y = 2, (s.py - 4) & 0xFF
+    if s.dead:
+        s.aiming = s.pend = 0
+        return
+    if not s.aiming:
+        if not s.fedge or room.nlifts == 2:
+            return
+        s.aiming, s.aim_t, s.pend = 1, 0, 0
+    s.aim_t = min(s.aim_t + 1, 255)
+    s.jbuf = 0                                   # no new jumps
+    if s.grounded and s.dir:                     # planted: the stick only turns him
+        s.facing = 0 if s.dir == 1 else 1
+        s.dir = 0
+    if s.fprev:
+        if s.upedge:
+            s.aiming = 2                         # wants up (waits for his last shot)
+        if s.aiming == 2 and s.held and not s.s_on:   # pushed up: straight up
+            s.aiming = s.pend = 0
+            s.s_on, s.s_dir, s.s_y = 1, 2, (s.py - 4) & 0xFF
             s.s_x = s.px if s.facing else (s.px + 6) & 0xFF
-        else:
-            if s.facing == 0:
-                s.s_dir, s.s_x = 1, (s.px + 8) & 0xFF
-            else:
-                s.s_dir, s.s_x = 0xFF, (s.px - 2) & 0xFF
-            s.s_y = (s.py + (14 if s.ducking else 7)) & 0xFF
+        return
+    s.pend = 1                                   # let go: out of the fist
+    if s.aim_t < AIM_MIN:
+        return
+    s.aiming = s.pend = 0
+    if s.s_on:
+        return
+    s.s_on = 1
+    if s.facing == 0:
+        s.s_dir, s.s_x = 1, (s.px + 10) & 0xFF
+    else:
+        s.s_dir, s.s_x = 0xFF, (s.px - 4) & 0xFF
+    s.s_y = (s.py + (14 if s.ducking else 7)) & 0xFF
 
 
 def _hero_hit(s):
@@ -552,6 +579,7 @@ def _switch(room, s):
     s.px, s.py, s.facing = _hero(s, s.act)
     s.ent_x, s.ent_y, s.ftop = s.px, s.py, s.py
     s.px_f = s.py_f = s.vx = s.vy = s.jbuf = 0
+    s.aiming = s.pend = 0
     s.coyote = COYOTE_FR
     s.xfer = SWITCH_FRAMES
 
@@ -574,8 +602,10 @@ def _read_input(s, stick):
     s.dir = d
     s.down_held = 1 if stick & DOWN else 0
     s.held = 1 if stick & UP else 0
+    s.upedge = 0
     if s.held and not s.prev_up:
         s.jbuf = JBUF_FR
+        s.upedge = 1
     s.prev_up = s.held
 
 

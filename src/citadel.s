@@ -161,6 +161,7 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .exportzp e2_y, e2_t, e2_s, nlifts, lcur
 .export cs, locked, d_hp, d_x, d_y, d_wp, d_flash, d_boom, e_on, e_x, e_y, e_vx, e_vy, e_cd
 .export s_on, s_x, s_y, s_dir, fprev, fedge, hp, inv, hhp0, hhp1, hhp2, rsolved, dtype, dpy, bar_t
+.export aiming, aim_t, pend, upedge, doff
 
 .segment "BSS"             ; page 6
 ; --- drawing the waiting heroes into the room (DrawHero) ---
@@ -207,6 +208,10 @@ hhp0:       .res 1          ; each hero's hits (the waiting ones)
 hhp1:       .res 1
 hhp2:       .res 1
 rsolved:    .res 8          ; per room: its challenge is done
+aiming:     .res 1          ; fire held: arm out, planted, no new jumps (2: up)
+aim_t:      .res 1          ; frames the arm has been out (stops at 255)
+pend:       .res 1          ; fire let go: shoot once the arm has been out AIM_MIN
+upedge:     .res 1          ; stick newly pushed up this frame
 CS_LEN = * - cs
 ; --- the current room's drone (SetRoom) ---
 dr_wp0:     .res 1          ; its path: first point in wp_x / wp_y
@@ -217,6 +222,7 @@ shoot_t:    .res 1          ; frames left in a shooting pose
 shoot_up:   .res 1          ; ...pointing up
 bar_t:      .res 1          ; frames left in the barrier's dissolve
 dpy:        .res 1          ; where the VBI draws him (rises when zapped)
+doff:       .res 1          ; ...and how far forward (the aiming frames: +-2)
 ; --- VBI: where the missiles were drawn ---
 old_dy:     .res 1          ; VBI: where the drone was drawn
 os_on:      .res 1
@@ -489,6 +495,8 @@ SetRoom:
         sta d_wp
         sta locked
         sta bar_t
+        sta aiming
+        sta pend
         ldx room
         lda rm_pf3,x                    ; PF3: the pipes' grey, or (combat
         sta COLOR3                      ; rooms) the laser color
@@ -677,7 +685,8 @@ ESHOT_CD    = 45
 SHOT_V      = 3             ; the hero's shot flies 3 px/frame
 FLASH_FR    = 8
 BOOM_FR     = 48
-SHOOT_POSE  = 10            ; frames his arm stays out after a shot
+SHOOT_POSE  = 10            ; frames of a shot's pose (2 arm out, then recoil)
+AIM_MIN     = 4             ; frames the arm is out before a shot leaves it
 Combat:
         jsr DroneStep
         jsr EnemyStep
@@ -898,25 +907,86 @@ ShotStep:
 
 @done:  rts
 
-; FireStep: blinking counts down; fire shoots
+; FireStep: blinking counts down; fire aims and shoots (Josh, v20):
+;   fire pressed  -> arm out (aiming): planted on the ground (the stick
+;                    only turns him), and the stick no longer jumps
+;   fire let go   -> the shot leaves the fist, the arm recoils (the arm is
+;                    out at least AIM_MIN frames first, so it always shows)
+;   fire held + stick pushed up -> a shot straight up, at once
+; Runs before Physics, so it can take the stick away from it.
 FireStep:
         lda inv                         ; ---- blinking after a hit ----
         beq @fi
         dec inv
-@fi:    lda fedge                       ; ---- fire ----
+@fi:    lda dead
+        beq @al
+        lda #0                          ; dead: no aiming
+        sta aiming
+        sta pend
+        rts
+@al:    lda aiming
+        bne @aim
+        lda fedge                       ; ---- fire pressed: arm out ----
         beq @x
-        lda dead
-        bne @x
-        lda s_on
-        bne @x                          ; one shot at a time
         jsr TwoLifts
         beq @x                          ; (a 2-lift room has no missiles free)
+        lda #1
+        sta aiming
+        lda #0
+        sta aim_t
+        sta pend
+@aim:   inc aim_t                       ; ---- aiming ----
+        bne @t
+        dec aim_t                       ; (stops at 255)
+@t:     lda #0                          ; no new jumps
+        sta jbuf
+        lda grounded                    ; planted: the stick only turns him
+        beq @np
+        lda dir
+        beq @np
+        ldx #0
+        cmp #1
+        beq @fc
+        inx
+@fc:    stx facing
+        lda #0
+        sta dir
+@np:    lda fprev                       ; still held: pushed up = shoot up
+        beq @rel
+        lda upedge
+        beq @hu
+        lda #2                          ; (2: wants up - if his last shot is
+        sta aiming                      ; still flying, it goes when it's gone)
+@hu:    lda aiming
+        cmp #2
+        bne @x
+        lda held
+        beq @x
+        lda s_on
+        bne @x                          ; one shot at a time
+        jmp ShootUp
+@rel:   lda #1                          ; let go: shoot when the arm is out
+        sta pend
+        lda aim_t
+        cmp #AIM_MIN
+        bcc @x
+        lda #0
+        sta aiming
+        sta pend
+        lda s_on
+        bne @x                          ; one shot at a time
+        jmp ShootOut
+@x:     rts
+
+; ShootUp: a shot straight up from the raised hand
+ShootUp:
+        lda #0
+        sta aiming
+        sta pend
         lda #1
         sta s_on
         lda #SHOOT_POSE
         sta shoot_t
-        lda held                        ; stick up: straight up, from the
-        beq @fh                         ; raised hand
         lda #2
         sta s_dir
         sta shoot_up
@@ -931,21 +1001,28 @@ FireStep:
         adc #6
 @fu:    sta s_x
         rts
-@fh:    lda #0
+
+; ShootOut: a shot out of the fist of the outstretched arm, the way he faces
+ShootOut:
+        lda #1
+        sta s_on
+        lda #SHOOT_POSE
+        sta shoot_t
+        lda #0
         sta shoot_up
-        ldx #1                          ; out of the hand, the way he faces
+        ldx #1
         lda px
         clc
-        adc #8
+        adc #10
         ldy facing
         beq @fr
         ldx #$FF
         lda px
         sec
-        sbc #2
+        sbc #4
 @fr:    sta s_x
         stx s_dir
-        lda ducking                     ; hand height: lower when squatting
+        lda ducking                     ; fist height: lower when squatting
         beq @fs
         lda #14
         bne @fy
@@ -953,7 +1030,7 @@ FireStep:
 @fy:    clc
         adc py
         sta s_y
-@x:     rts
+        rts
 
 ; HeroHit: an enemy hit the hero: one hit fewer; the last one zaps him
 HeroHit:
@@ -1177,6 +1254,8 @@ Switch:
         sta vy_l
         sta vy_h
         sta jbuf
+        sta aiming
+        sta pend
         lda #COYOTE_FR
         sta coyote
         lda #2                          ; redraw the waiting two over the next
@@ -1476,12 +1555,16 @@ ReadInput:
         and #$01
         eor #$01
         sta held
+        ldx #0
+        lda held
         beq @np
         lda prev_up
         bne @np
+        inx                             ; new push (fire held: shoots up)
         lda #JBUF_FR                    ; new push: remember it a few frames
         sta jbuf
-@np:    lda held
+@np:    stx upedge
+        lda held
         sta prev_up
         rts
 
@@ -2494,18 +2577,33 @@ Animate:
         beq @vis
         lda #FR_BLANK
         jmp @set
-@vis:   lda shoot_t
+@vis:   lda aiming                      ; fire held: arm out
+        bne @arm
+        lda shoot_t
         beq @nshoot
-        lda ducking
-        beq @su
-        lda #FR_DUCKSHOOT
-        jmp @set
-@su:    lda shoot_up
-        beq @sf
+        lda shoot_up
+        beq @so
         lda #FR_SHOOTUP
+        jmp @set
+@so:    lda shoot_t                     ; the shot leaves: arm still out...
+        cmp #SHOOT_POSE - 2
+        bcs @arm
+        lda ducking                     ; ...then the recoil
+        beq @sf
+        lda #FR_DUCKSHOOT
         jmp @set
 @sf:    lda #FR_SHOOT
         jmp @set
+@arm:   ldy #2                          ; arm out: drawn 2 px further forward
+        ldx facing
+        beq @af
+        ldy #$FE
+@af:    lda ducking
+        beq @as
+        lda #FR_DUCKAIM
+        jmp @set2
+@as:    lda #FR_AIM
+        jmp @set2
 @nshoot:
         lda ducking
         beq @stand
@@ -2541,11 +2639,13 @@ Animate:
         and #1
         clc
         adc #1                          ; walk1 / walk2, 8 frames each
-@set:   ldx facing
+@set:   ldy #0                          ; (drawn where he is)
+@set2:  ldx facing
         beq @r
         clc
         adc #NFRAMES
-@r:     sta anim_f
+@r:     sta anim_f                      ; frame and offset stored together
+        sty doff                        ; (the VBI reads both)
         rts
 
 ; Colors: Jake's normal colors; from the splat on, P1 is blood red.
@@ -2620,6 +2720,8 @@ Vbi:
         lda px
         clc
         adc #48
+        clc
+        adc doff                        ; (aiming: 2 px further forward)
         sta HPOSP0
         sta HPOSP1
         sta HPOSP2

@@ -26,7 +26,8 @@ L, R, U, D, K, F = pm.LEFT, pm.RIGHT, pm.UP, pm.DOWN, pm.KEY, pm.FIRE
 # the combat block ('cs' in page 6), in order
 CFIELDS = ["locked", "d_hp", "d_x", "d_y", "d_wp", "d_flash", "d_boom",
            "e_on", "e_x", "e_y", "e_vx", "e_vy", "e_cd", "s_on", "s_x", "s_y", "s_dir",
-           "fprev", "fedge", "hp", "inv", "hhp0", "hhp1", "hhp2"] + [f"rsolved{i}" for i in range(8)]
+           "fprev", "fedge", "hp", "inv", "hhp0", "hhp1", "hhp2"] + [f"rsolved{i}" for i in range(8)] + [
+           "aiming", "aim_t", "pend", "upedge"]
 LEDGE_D_TOP = 72
 
 
@@ -271,23 +272,27 @@ def to_room_2(p):
 
 def fight(p, limit=6000):
     """Beat the room's drone with a short look-ahead on the model: every 8
-    frames try each move (stand, walk, jump, duck, each with or without a
-    shot sideways or up), score it by what happens over the next 48 frames
-    (never die, don't get hit, land hits, stay near the drone), play the
-    best. Proves the drone can be beaten; the cartridge must then match."""
-    moves = []
-    for stick in (0, L, R, U, U | L, U | R, D, D | L, D | R):
-        for fire in (0, F):
-            moves.append((stick, fire))
+    frames try each move (stand, walk, jump, duck; a shot sideways = fire
+    held 4 frames then let go, standing or squatting, either way; a shot up
+    = fire held, then the stick pushed up, standing or at the top of a
+    jump), score it by what happens over the next 48 frames (never die,
+    don't get hit, land hits, stay near the drone), play the best. Proves
+    the drone can be beaten with Josh's v20 controls; the cartridge must
+    then match."""
+    moves = [[stick] * 8 for stick in (0, L, R, U, U | L, U | R, D, D | L, D | R)]
+    for stick in (0, L, R, D, D | L, D | R):           # sideways: hold, let go
+        moves.append([F | stick] * 4 + [stick] * 4)
+    for stick in (0, L, R):
+        moves.append([F | stick, F | U | stick] + [stick] * 6)          # straight up
+        moves.append([U | stick] * 3 + [F | stick, F | U | stick] + [stick] * 3)  # jump, then up
     seen = [p.s.d_hp]
     while p.s.d_hp and len(p.seq) < limit:
         best = None
-        for stick, fire in moves:
-            if fire and p.s.fprev:
+        for mv in moves:
+            if (mv[0] & F and p.s.fprev) or p.s.aiming:
                 continue
             s, seq = p.s, []
-            for k in range(8):
-                st = stick | (fire if k == 0 else 0)
+            for st in mv:
                 s = pm.step(p.room, s, st)
                 seq.append(st)
             t = s
@@ -514,8 +519,9 @@ class ModelMatchesCartridge(unittest.TestCase):
         try:
             for i, f in enumerate(FIELDS):
                 self.assertEqual(a.lbl[f], a.lbl["px_f"] + i, f"zero-page order changed: {f}")
-            for i, f in enumerate(CFIELDS[:24]):
-                self.assertEqual(a.lbl[f], a.lbl["cs"] + i, f"combat block order changed: {f}")
+            for i, f in enumerate(CFIELDS):
+                if not f.startswith("rsolved"):
+                    self.assertEqual(a.lbl[f], a.lbl["cs"] + i, f"combat block order changed: {f}")
             room = pm.World.from_rooms(ROOMS)
             a.run(30)
             model = read(a)
@@ -615,6 +621,53 @@ class ModelMatchesCartridge(unittest.TestCase):
         self.assertEqual(hps, [2, 1, "dead"])              # two hits, then zapped
         self.assertEqual((end.room, end.px, end.py, end.hp), (2, 18, 156, 2))
         self.check(seq + random_inputs(9, 300), "perch + seed 9")
+
+    def test_aim_and_shoot_controls(self):
+        """Josh, v20: fire held = arm out, planted (the stick only turns
+        him), no jumping; let go = the shot leaves the fist (never before
+        the arm has been out 4 frames); fire held + stick up = a shot
+        straight up, no jump."""
+        p = Planner()
+        to_room_2(p)
+        p.press(0, 10)
+        x0 = p.s.px
+        p.press(F, 2)
+        p.press(F | R, 20)                       # walk while aiming: planted
+        self.assertEqual((p.s.aiming, p.s.px, p.s.facing, p.s.s_on), (1, x0, 0, 0))
+        p.press(F | L, 3)                        # ...the stick turns him
+        self.assertEqual((p.s.px, p.s.facing), (x0, 1))
+        p.press(0)                               # let go: out of the left fist
+        self.assertEqual((p.s.aiming, p.s.s_on, p.s.s_dir), (0, 1, 0xFF))
+        self.assertEqual((p.s.s_x, p.s.s_y), (x0 - 4, p.s.py + 7))
+        p.press(0, 60)
+        p.press(F)                               # a quick tap: the arm still shows
+        p.press(0)
+        self.assertEqual((p.s.aiming, p.s.s_on), (1, 0))
+        p.press(0, 2)
+        self.assertEqual((p.s.aiming, p.s.s_on), (0, 1))
+        p.press(0, 60)
+        y0 = p.s.py
+        p.press(F, 3)
+        p.press(F | U)                           # fire held, pushed up: up, no jump
+        self.assertEqual((p.s.s_on, p.s.s_dir, p.s.aiming), (1, 2, 0))
+        p.press(F | U, 20)
+        self.assertEqual((p.s.py, p.s.grounded), (y0, 1))
+        p.press(0, 60)
+        p.press(F, 4)                            # a shot sideways...
+        p.press(0)
+        self.assertEqual(p.s.s_dir, 0xFF)
+        p.press(F)
+        p.press(F | U)                           # ...and up while it still flies:
+        self.assertEqual((p.s.aiming, p.s.s_dir), (2, 0xFF))
+        for _ in range(80):                      # goes once the first is gone
+            p.press(F | U)
+            if p.s.s_dir == 2:
+                break
+        self.assertEqual((p.s.s_on, p.s.s_dir, p.s.aiming), (1, 2, 0))
+        p.press(0, 60)
+        p.press(U, 3)                            # fire free again: up jumps
+        self.assertLess(p.s.py, y0)
+        self.check(p.seq + random_inputs(11, 400), "aim controls + seed 11")
 
     def test_ceiling_grace(self):
         for target, dies in ((14, 0), (15, 0), (16, 1)):    # 1, 2, 3 px under the ledge

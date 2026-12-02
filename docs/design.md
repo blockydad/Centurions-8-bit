@@ -743,6 +743,25 @@ third time, escalating per encounter) is retired.
         Falls and lifts keep the blood-and-melt death.
    - Still to come for this room: an incentive to go down (Josh's point 2:
      e.g. a pickup or a switch on the far floor). Sound: Josh has ideas.
+   - **v21 (`dist/citadel_room_test_v21.car`, 85 tests): shooting
+     controls, decided by Josh after v20** (this changes the signed-off
+     controls only as he asked; everything else stays):
+     - Fire pressed = arm out (aiming). Fire let go = the shot leaves the
+       fist and the arm recoils. The arm is always out at least 4 frames
+       before the shot, so even a quick tap shows it.
+     - Fire held + stick pushed up = a shot straight up at that moment
+       (the arm swings up). While fire is held, up never jumps.
+     - If the last shot is still flying when he pushes up, the up-shot
+       goes as soon as it's gone (fire and up still held).
+     - Claude's call, for Josh to judge: while aiming on the ground he is
+       planted (the stick only turns him); in the air he keeps his air
+       control. Squatting + fire = kneeling aim.
+     - Art: 8 px can't hold a body plus a straight arm, so the aiming
+       frames are drawn 2 px further forward, body turned side-on; the arm
+       reaches 2 px past his usual outline. The v20 "arm out" frame is now
+       the recoil.
+     - Dissolving door and zap death: approved by Josh, kept.
+     - Josh has a further proposal to help the arm action read; pending.
    - **ROM nearly full** (about 1.2 KB left in the 16 KB test cartridge):
      the next big step needs the bank-switched cartridge.
 9. Then the missions, one at a time.

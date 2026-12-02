@@ -28,7 +28,8 @@ numbered, linear instructions whenever something is needed from him.
   ducking, waiting for and riding lifts; `tests/test_room_reachability.py`
   enforces it (~30–40 s per room). Mark ceiling/decoration-only blocks `x`.
 - **Physics/controls are signed off by Josh:** don't retune unless asked.
-  Jump = stick up; fire is reserved for shooting; no ladders (elevators).
+  Jump = stick up (not while fire is held: fire + up shoots up, v21); fire
+  is reserved for shooting; no ladders (elevators).
 - **Test before Josh:** every gameplay behavior (movement, collision, timing)
   gets an automated test that runs the real 6502 code in the emulator. A change
   reaches Josh only after its tests pass. Josh judges look and feel in Altirra.
