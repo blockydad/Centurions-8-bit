@@ -35,6 +35,7 @@ KEY = 16                                # the space bar (switch heroes)
 FIRE = 32                               # the fire button
 DRONE_HP, HERO_HP, INV_FR = 3, 2, 60
 AIM_MIN = 4              # frames the arm is out before a shot leaves it
+OOF_FRAMES = 16          # the "oof" pauses play this many frames (PlayOof)
 BOMB_V, ESHOT_V, BOMB_CD, ESHOT_CD, SHOT_V, FLASH_FR, BOOM_FR = 2, 2, 30, 45, 3, 8, 48
 ARRIVE = {"left": (18, 9, 0), "right": (135, 144, 153)}   # = rooms.ARRIVE
 ARRIVE_Y = 156
@@ -119,6 +120,7 @@ class S:
     aim_t: int = 0
     pend: int = 0
     upedge: int = 0      # stick newly pushed up this frame
+    oof: int = 0         # first hit: the "oof" plays at the start of the next step
     # working values (not part of the compared state): this frame's lift
     # movements, overlap before the x move, which lift ev_* is now
     ev_dy: int = field(default=0, compare=False)
@@ -126,6 +128,7 @@ class S:
     lov: int = field(default=0, compare=False)
     lov2: int = field(default=0, compare=False)
     lcur: int = field(default=0, compare=False)
+    stall: int = field(default=0, compare=False)   # frames still paused by the "oof"
     pfeet: int = field(default=0, compare=False)
 
 
@@ -407,6 +410,12 @@ def step(where, s, stick):
     room.locked = s.locked
     s = replace(s)
     s.lcur = 0
+    if s.oof:                                    # PlayOof: play paused, nothing read
+        s.oof, s.stall = 0, OOF_FRAMES - 1
+        return s
+    if s.stall:
+        s.stall -= 1
+        return s
     _read_input(s, stick)
     s.swreq = 1 if stick & KEY else 0
     fire = 1 if stick & FIRE else 0
@@ -549,6 +558,7 @@ def _hero_hit(s):
         s.dead, s.dead_t = 1, 0
     else:
         s.inv = INV_FR
+        s.oof = 1                                # "oof!" (Josh's voice), next step
 
 
 def _drone_touches(s):

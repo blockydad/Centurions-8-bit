@@ -975,6 +975,28 @@ class Combat(RoomBase):
             self.a.run(10, up=True, fire=True)
             self.assertEqual(int(self.s()["y"]), y)       # never a jump
 
+    def test_first_hit_oof_pauses_play_16_frames(self):
+        """The first hit plays Josh's recorded "oof": play stops for 16
+        frames (the step that plays it, then 15 with no VBI), then goes on
+        with him blinking."""
+        import test_physics_model as M
+        p = M.Planner()
+        M.to_room_2(p)
+        M.goto_surface(p, 80, 84, 99)
+        self.replay(p.seq)
+        for _ in range(3000):
+            self.a.run(1)
+            if self.a.peek("inv"):
+                break
+        self.assertEqual(self.a.peek("hp"), 1)
+        steps = []
+        for _ in range(24):
+            self.a.run(1)
+            steps.append(self.a.peek("frames"))
+        moved = [b != a for a, b in zip(steps, steps[1:])]
+        self.assertEqual(moved[:15], [False] * 15)       # paused while it plays
+        self.assertTrue(all(moved[16:]))                 # then a step every frame
+
     def test_same_laser_color_for_every_hero(self):
         self.enter()
         self.a.run(10)

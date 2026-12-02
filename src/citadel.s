@@ -26,6 +26,7 @@ FRAMERAM = $3800            ; hero frames, copied from bank 1 at power-on
 CARTBANK = $D500            ; XEGS cartridge: write a bank number (0-7) here
 BANK_PLAY = 0               ; the bank switched in during play (rooms)
 BANK_FRAMES = 1
+BANK_SOUND = 2              ; recorded sounds (played with play paused)
 P0MEM   = PMG + $400        ; single-line players: P0 $3400, P1 $3500, P2 $3600
 P3MEM   = PMG + $700        ; first elevator
 MMEM    = PMG + $300        ; missiles: second elevator
@@ -165,7 +166,7 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .exportzp e2_y, e2_t, e2_s, nlifts, lcur
 .export cs, locked, d_hp, d_x, d_y, d_wp, d_flash, d_boom, e_on, e_x, e_y, e_vx, e_vy, e_cd
 .export s_on, s_x, s_y, s_dir, fprev, fedge, hp, inv, hhp0, hhp1, hhp2, rsolved, dtype, dpy, bar_t
-.export aiming, aim_t, pend, upedge, doff, jake_frames, FRAMERAM
+.export aiming, aim_t, pend, upedge, oof, doff, jake_frames, FRAMERAM
 
 .segment "BSS"             ; page 6
 ; --- drawing the waiting heroes into the room (DrawHero) ---
@@ -216,6 +217,7 @@ aiming:     .res 1          ; fire held: arm out, planted, no new jumps (2: up)
 aim_t:      .res 1          ; frames the arm has been out (stops at 255)
 pend:       .res 1          ; fire let go: shoot once the arm has been out AIM_MIN
 upedge:     .res 1          ; stick newly pushed up this frame
+oof:        .res 1          ; first hit: play the "oof" at the start of the next step
 CS_LEN = * - cs
 ; --- the current room's drone (SetRoom) ---
 dr_wp0:     .res 1          ; its path: first point in wp_x / wp_y
@@ -280,6 +282,11 @@ fr_hi:  .repeat NFRAMES * 2, I
         .endrepeat
 .assert FRAMERAM + FRAMES_LEN <= $5000, error, "hero frames overrun their RAM"
 poff:   .byte 0, 20, 40
+
+.segment "BANK2"
+oof_sample:
+.incbin "oof.nib"
+.assert * - oof_sample = OOF_BYTES, error, "oof.nib is not OOF_BYTES long"
 
 .segment "CODE"
 
@@ -438,7 +445,11 @@ Main:
         sta vbi_done
 @wait:  lda vbi_done
         beq @wait
-        jsr ReadInput
+        lda oof                         ; hit: the "oof" first, play paused
+        beq @go
+        jsr PlayOof
+        jmp Main
+@go:    jsr ReadInput
         lda xfer
         beq @play
         jsr Transfer                    ; new room: draw it, play paused
@@ -1073,6 +1084,73 @@ ShootOut:
         sta s_y
         rts
 
+; PlayOof: Josh's recorded "oof" (assets/audio/oof.nib, bank 2) through
+; POKEY channel 1 in volume-only mode: 4-bit samples, one every 2 scanlines
+; (7850 Hz), timed by WSYNC. Play is paused meanwhile: the VBI is switched
+; off (it reads nothing from the switched bank, but it would break the
+; timing) and switched back on before the frame's own VBI is due. Starts at
+; a fixed line, so the pause is always the same: OOF_FRAMES steps (this one
+; and 15 more VBIs that never come). The model counts the same.
+OOF_BYTES  = 1001           ; 2002 samples = 4004 lines (tools/citadel/make_sound.py)
+OOF_SYNC   = 50             ; start on line 100 (VCOUNT 50): ends on line 174,
+                            ; 15 frames on, well before the VBI at 248
+PlayOof:
+        lda #0
+        sta oof
+        sta NMIEN                       ; no VBI while it plays
+        sei
+        lda #BANK_SOUND
+        sta CARTBANK
+        lda #<oof_sample
+        sta ptr
+        lda #>oof_sample
+        sta ptr+1
+        lda #<OOF_BYTES
+        sta dst
+        lda #>OOF_BYTES
+        sta dst+1
+        lda #0
+        sta AUDCTL
+@sync:  lda VCOUNT
+        cmp #OOF_SYNC
+        bne @sync
+        ldy #0
+@lp:    lda (ptr),y                     ; two samples per byte, high nibble first
+        tax
+        lsr
+        lsr
+        lsr
+        lsr
+        ora #$10
+        sta WSYNC
+        sta WSYNC
+        sta AUDC1
+        txa
+        and #$0F
+        ora #$10
+        sta WSYNC
+        sta WSYNC
+        sta AUDC1
+        iny
+        bne @c
+        inc ptr+1
+@c:     lda dst                         ; one byte fewer
+        bne @d
+        dec dst+1
+@d:     dec dst
+        lda dst
+        ora dst+1
+        bne @lp
+        lda #0
+        sta AUDC1                       ; silent
+        sta vbi_done
+        lda #BANK_PLAY
+        sta CARTBANK
+        lda #$40                        ; the VBI again
+        sta NMIEN
+        cli
+        rts
+
 ; HeroHit: an enemy hit the hero: one hit fewer; the last one zaps him
 HeroHit:
         dec hp
@@ -1085,6 +1163,8 @@ HeroHit:
         rts
 @ok:    lda #INV_FR
         sta inv
+        lda #1                          ; "oof!" (Josh's voice), next step
+        sta oof
         rts
 
 ; DroneTouches: A = 1 if the living drone (d_x..+7, d_y..+7) overlaps his

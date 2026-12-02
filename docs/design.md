@@ -810,4 +810,16 @@ third time, escalating per encounter) is retired.
        Other banks are switched in only briefly, with play paused (e.g.
        a sound sample), then bank 0 again.
      - Same game as v22: nothing should look or play differently.
+   - **v24: the first sound, Josh's "oof"** (`dist/citadel_room_test_v24.car`,
+     87 tests). Josh recorded 4 takes (`assets/audio/oof_takes_josh.m4a`);
+     `tools/citadel/make_sound.py` cuts them, filters, boosts the quiet
+     parts and turns each into 2002 4-bit samples (0.26 s at 7850 Hz,
+     1001 bytes) with a short fade in and out. The game uses take 3 (the
+     shortest); previews of all four as the Atari plays them:
+     `previews/oof_take<N>_atari.wav`.
+     - Plays on the first enemy hit (the one that starts the blink),
+       through POKEY channel 1 in volume-only mode, one sample every 2
+       scanlines (WSYNC). Play pauses for exactly 16 frames (a hit-stop),
+       VBI off meanwhile; the model counts the same pause.
+     - Sample lives in bank 2 (switched in only while it plays).
 9. Then the missions, one at a time.

@@ -27,7 +27,7 @@ L, R, U, D, K, F = pm.LEFT, pm.RIGHT, pm.UP, pm.DOWN, pm.KEY, pm.FIRE
 CFIELDS = ["locked", "d_hp", "d_x", "d_y", "d_wp", "d_flash", "d_boom",
            "e_on", "e_x", "e_y", "e_vx", "e_vy", "e_cd", "s_on", "s_x", "s_y", "s_dir",
            "fprev", "fedge", "hp", "inv", "hhp0", "hhp1", "hhp2"] + [f"rsolved{i}" for i in range(8)] + [
-           "aiming", "aim_t", "pend", "upedge"]
+           "aiming", "aim_t", "pend", "upedge", "oof"]
 LEDGE_D_TOP = 72
 
 

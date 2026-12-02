@@ -42,7 +42,13 @@ GRACTL   = $D01D
 PMBASE   = $D407
 CHBASE   = $D409
 WSYNC    = $D40A
+VCOUNT   = $D40B    ; scanline / 2
 NMIEN    = $D40E
+
+; --- POKEY ---
+AUDF1    = $D200
+AUDC1    = $D201    ; bit 4 set: volume only (bits 0-3 go straight out: samples)
+AUDCTL   = $D208
 
 ; --- OS vectors ---
 SETVBV   = $E45C    ; A=7 deferred VBI, X=hi, Y=lo
