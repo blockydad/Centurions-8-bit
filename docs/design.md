@@ -156,7 +156,8 @@ Effects get priority over music; each effect claims a voice.
    turned down.
 Status: all booked by Josh (v25-v29): oof take 4, lift-off "pulse of
 wind", landing thud, footsteps, v25 squish, zap, pew, drone sounds,
-explosion, door swell-and-fade, two-voice lift hum.
+explosion, door swell-and-fade, two-voice lift hum, the drone's tritone
+rotor hum (v33).
 
 ### Open (Josh, after v22): the two waiting heroes
 Josh isn't satisfied with two heroes standing as inactive decor, and asks
@@ -919,5 +920,5 @@ third time, escalating per encounter) is retired.
      with 15 (else the note jumps up); sfx.py checks it.
    - **v33:** Josh: the minor third is better; now an augmented fourth /
      diminished fifth (the tritone, 6 semitones): AUDF 21 / 30, 194 / 137 Hz
-     (5.94 semitones), the low note kept.
+     (5.94 semitones), the low note kept. **Booked by Josh.**
 9. Then the missions, one at a time.
