@@ -27,7 +27,7 @@ from a8 import Atari  # noqa: E402
 
 FLOOR_Y = 156
 STEP_Y = 132
-NFRAMES = 26        # Jake frames per facing (tools/citadel/make_assets.py ORDER)
+NFRAMES = 29        # Jake frames per facing (tools/citadel/make_assets.py ORDER)
 WALK_MAX = 1.25
 
 
@@ -933,7 +933,7 @@ class GuardPost(RoomBase):
         for st in seq:
             self.a.run(1, left=bool(st & M.L), right=bool(st & M.R), up=bool(st & M.U),
                        down=bool(st & M.D), fire=bool(st & M.F))
-        self.assertEqual(self.a.peek("room"), 1)          # out the far door
+        self.assertEqual(self.a.peek("room"), 3)          # out the far door (the sentry hall)
         self.assertEqual(self.a.peek("rsolved", 8)[2], 1)
         for _ in range(60):                               # and back in: still open
             self.a.run(1, left=True)
@@ -1284,7 +1284,8 @@ class Sound(RoomBase):
     def test_no_hum_left_ringing_after_the_2_lift_room(self):
         """Josh, v27: leaving the 2-lift room while a lift moved left its
         tone ringing in the next room. Leave while both hum; the guard post
-        (drone down, nothing moving) must then be quiet."""
+        (now the sentry hall: sentry down, nothing moving) must then be
+        quiet."""
         import os as _os
         self.to_room_1()
         for _ in range(900):                              # both lifts moving
@@ -1294,9 +1295,9 @@ class Sound(RoomBase):
         self.assertTrue(self.a.peek("ev_s") & 1 and self.a.peek("e2_s") & 1)
         for _ in range(120):                              # out of the left door
             self.a.run(1, left=True)
-            if self.a.peek("room") == 2 and self.a.peek("xfer") == 0:
+            if self.a.peek("room") == 3 and self.a.peek("xfer") == 0:
                 break
-        self.assertEqual(self.a.peek("room"), 2)
+        self.assertEqual(self.a.peek("room"), 3)          # (the sentry hall, cleared)
         self.a.run(40)
         fmt = self.a.rec("/tmp/a8_after.raw")
         self.a.run(60)
@@ -1366,3 +1367,94 @@ class EnergyBarrier(RoomBase):
         g = sorted(seen)[0]
         rots = {g[k:] + g[:k] for k in range(8)}
         self.assertTrue(seen <= rots)                      # the same shape, turned
+
+
+class SentryHall(RoomBase):
+    """Jake's ground slam in the sentry hall (room 3), on the cartridge's
+    screen: the sentry (player 3, brass), the slam poses, the shockwave
+    (missiles 1 and 2), the cracked plates opening."""
+
+    def arrive(self):
+        import test_physics_model as M
+        p = M.Planner()
+        M.to_room_2(p)
+        M.clear_guard_post(p)
+        p.until(lambda s: s.room == 3 and s.xfer == 0, M.R)
+        self.replay(p.seq)
+        self.a.run(2)
+        self.assertEqual(self.a.peek("room"), 3)
+        return p
+
+    def cell(self, r, c):
+        return self.a.mem(0x2000 + r * 40 + c)[0]
+
+    def test_sentry_drawn_walking(self):
+        self.arrive()
+        self.assertEqual(self.a.peek("sn_on"), 1)
+        x = self.a.peek("sn_x")
+        self.a.run(1)
+        im = self.a.screen().astype(int)[24:216, 32:352]
+        x = self.a.peek("sn_x")
+        top = 176 - 16
+        box = im[top:top + 16, 2 * (x - 2):2 * (x + 10)]
+        self.assertGreater(int((box.sum(axis=2) > 150).sum()), 40)   # something's there
+        self.assertEqual([self.cell(13, c) for c in (25, 26, 27, 28)], [22] * 4)   # cracked plates
+
+    def test_slam_pose_wave_and_knockover(self):
+        self.arrive()
+        self.a.run(1, down=True, fire=True)
+        self.a.run(2)
+        self.assertEqual(self.a.peek("anim_f") % NFRAMES, 26)        # wind-up
+        self.a.run(7)
+        self.assertEqual(self.a.peek("anim_f") % NFRAMES, 27)        # the strike
+        self.assertGreater(self.a.peek("wv_t"), 0)
+        self.a.run(2)
+        im = self.a.screen().astype(int)[24:216, 32:352]
+        wl, wr = self.a.peek("wv_l"), self.a.peek("wv_r")
+        row = im[174, :]                                             # just above the floor
+        yellow = [x // 2 for x in range(320) if row[x][0] > 150 and row[x][1] > 150 and row[x][2] < 120]
+        self.assertTrue(any(abs(x - wr) <= 6 for x in yellow), (wl, wr, yellow[:10]))
+        for _ in range(30):
+            self.a.run(1)
+            if not self.a.peek("sn_on"):
+                break
+        self.assertEqual(self.a.peek("sn_on"), 0)                    # knocked over
+        self.assertEqual(self.a.peek("rsolved", 8)[3], 1)
+
+    def test_slam_on_the_roof_opens_the_plates(self):
+        import test_physics_model as M
+        p = self.arrive()
+        M.slam_sentry(p)
+        M.goto_surface(p, 104, 88, 99)
+        p.until(lambda s: s.px >= 100, M.R)
+        p.press(0, 10)
+        self.setUp()
+        self.replay(p.seq)
+        self.a.run(2)
+        self.assertEqual([self.cell(13, c) for c in (25, 26, 27, 28)], [22] * 4)
+        self.a.run(1, down=True, fire=True)
+        self.a.run(12)
+        self.assertEqual(self.a.peek("rbroke", 8)[3], 1)
+        self.assertEqual([self.cell(13, c) for c in (25, 26, 27, 28)], [0] * 4)   # open
+        self.assertEqual([self.cell(13, c) for c in (24, 29)], [1, 1])            # the rest stays
+        for _ in range(60):
+            self.a.run(1)
+        self.assertGreater(self.s()["y"], 84)                        # dropped in
+
+    def test_slam_sounds(self):
+        heard = set()
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "citadel"))
+        from sfx import EFFECTS
+        self.arrive()
+        rng = {n: (self.a.lbl["sfx_" + n], self.a.lbl["sfx_" + n] + 2 * len(f) + 1)
+               for n, (c, f) in EFFECTS.items()}
+        self.a.run(4, fire=True)                                     # a shot: clank off its armour
+        for i in range(70):
+            self.a.run(1, down=(i == 40), fire=(i == 40))            # ...then a slam
+            pl, ph = self.a.peek("sfx_pl", 4), self.a.peek("sfx_ph", 4)
+            for k in range(4):
+                ad = ph[k] << 8 | pl[k]
+                if ph[k]:
+                    heard |= {n for n, (lo, hi) in rng.items() if lo <= ad < hi}
+        for n in ("clank", "slam", "boom"):
+            self.assertIn(n, heard)

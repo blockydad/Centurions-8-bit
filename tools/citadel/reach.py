@@ -19,9 +19,9 @@ only up to the moment he dies.
 
 Cells marked 'x' in a room (ceiling/decoration only) are not required.
 
-A room's drone is taken as already shot down (its barred door open): the
-planned run in tests/test_physics_model.py proves it can be shot from the
-perch. Rooms are checked one at a time, from every way into them (the start
+A room's challenge is taken as already done - its drone shot down (its
+barred door open), its sentry knocked over, its cracked plates broken: the
+planned runs in tests/test_physics_model.py prove each can be done. Rooms are checked one at a time, from every way into them (the start
 spot, and each door with a room behind it); every door must be reachable
 too, so Jake can always go on and come back. A move that takes Jake
 through a door counts as reaching that door.
@@ -53,7 +53,8 @@ def surfaces(room):
             ok, kind = False, None
             if c < len(room[r]):
                 cell = room[r][c]
-                clear = r - need_rows >= 0 and all(room[r - k][c] == "." for k in range(1, need_rows + 1))
+                clear = r - need_rows >= 0 and all(room[r - k][c] in ".BC" for k in range(1, need_rows + 1))
+                # (barriers and cracked plates: open, the room being done)
                 ok = cell in SOLID_CELLS and clear
                 kind = cell in CEILING_ONLY if ok else None
             if ok and run and run["ceiling_only"] == kind:
@@ -88,6 +89,9 @@ def full_moves():
                     out.append([(min(hold, steer_frames), U | d),
                                 (max(0, steer_frames - hold), d),
                                 (MAX_FRAMES, after)])
+        if d:
+            for k in (6, 12, 20):                              # straight up, then steer
+                out.append([(k, U), (MAX_FRAMES, U | d)])      # (up past a ledge's edge)
         out.append([(MAX_FRAMES, d)])                          # walk (off an edge)
         out.append([(MAX_FRAMES, D | d)])                      # duck and shuffle
         out.append([(60, D | d), (MAX_FRAMES, d)])             # duck through, then walk
@@ -161,6 +165,7 @@ def cleared_start(room, x, y):
     down, its barrier open - see the note at the top)."""
     s = room.start(x, y)
     setattr(s, f"rsolved{room.index}", 1)
+    setattr(s, f"rbroke{room.index}", 1)
     pm._set_room(room, s)
     return s
 
@@ -188,6 +193,7 @@ def analyze(i=START_ROOM, starts=None, elevators=None, defs=ROOMS):
             seen.add(first)
             todo.append(first)
     fm, qm = full_moves(), quick_moves()
+    done = {f"rsolved{i}": 1, f"rbroke{i}": 1}       # (the room's challenge done)
 
     def at_phase(st, ph):
         st = replace(st)
@@ -209,14 +215,14 @@ def analyze(i=START_ROOM, starts=None, elevators=None, defs=ROOMS):
                 for x in range(ev["x"] - 5, ev["x"] + pm.EV_W, 3):
                     st = at_phase(pm.S(px=x & 0xFF, py=(y - HEIGHT_PX) & 0xFF, grounded=1,
                                        coyote=pm.COYOTE_FR, on_ev=k, room=i,
-                                       ftop=(y - HEIGHT_PX) & 0xFF), ph)
+                                       ftop=(y - HEIGHT_PX) & 0xFF, **done), ph)
                     for sc in qm:
                         found |= play(room, surf, st, sc)
         else:
             t = surf[node]
             for x in range(t["x0"] - 5, t["x1"] + 1, 2):
                 base = pm.S(px=x & 0xFF, py=t["y"] - HEIGHT_PX, grounded=1, coyote=pm.COYOTE_FR,
-                        room=i, ftop=t["y"] - HEIGHT_PX)
+                            room=i, ftop=t["y"] - HEIGHT_PX, **done)
                 st0 = at_phase(base, phases[0])
                 if where(surf, pm.step(room, st0, 0)) != node:
                     continue                          # not a real standing spot

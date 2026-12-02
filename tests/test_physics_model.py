@@ -27,7 +27,9 @@ L, R, U, D, K, F = pm.LEFT, pm.RIGHT, pm.UP, pm.DOWN, pm.KEY, pm.FIRE
 CFIELDS = ["locked", "d_hp", "d_x", "d_y", "d_wp", "d_flash", "d_boom",
            "e_on", "e_x", "e_y", "e_vx", "e_vy", "e_cd", "s_on", "s_x", "s_y", "s_dir",
            "fprev", "fedge", "hp", "inv", "hhp0", "hhp1", "hhp2"] + [f"rsolved{i}" for i in range(8)] + [
-           "aiming", "aim_t", "pend", "upedge", "oof", "bar_d"]
+           "aiming", "aim_t", "pend", "upedge", "oof", "bar_d",
+           "slam", "slam_t", "wv_l", "wv_r", "wl_on", "wr_on", "wv_y", "wv_t",
+           "sn_on", "sn_x", "sn_dir", "sn_boom"] + [f"rbroke{i}" for i in range(8)]
 LEDGE_D_TOP = 72
 
 
@@ -245,9 +247,10 @@ def lift_grace_inputs(target):
 
 
 def door_inputs():
-    """Through the guard post (drone shot down) into room 1, get crushed
-    under its lift (respawn at the door), then back to the guard post: its
-    barrier stays open, its drone stays destroyed."""
+    """Through the guard post (drone shot down) and the sentry hall (sentry
+    knocked over, cracked plates broken) into room 1, get crushed under its
+    lift (respawn at the door), then back to the sentry hall: its sentry
+    stays down, its plates stay broken."""
     p = Planner()
     to_room_1(p)
     assert (p.s.px, p.s.ent_x, p.s.ent_y) == (18, 18, 156)       # first of three in line
@@ -256,8 +259,8 @@ def door_inputs():
     p.until(lambda s: s.dead, 0)                         # ...and stay there
     p.until(lambda s: not s.dead, 0)
     assert (p.s.room, p.s.px, p.s.py) == (1, 18, 156), "respawn where he came in"
-    p.until(lambda s: s.room == 2 and s.xfer == 0, L)
-    assert (p.s.px, p.s.d_hp, p.s.locked) == (135, 0, 0), "back in the guard post, still clear"
+    p.until(lambda s: s.room == 3 and s.xfer == 0, L)
+    assert (p.s.px, p.s.sn_on, p.s.rbroke3) == (135, 0, 1), "back in the sentry hall, still clear"
     p.press(0, 10)
     return p.seq
 
@@ -352,11 +355,46 @@ def clear_guard_post(p):
     goto_surface(p, 176, 136, 155)
 
 
+def slam_sentry(p):
+    """Room 3: wait for the sentry to walk into reach, then slam (Jake's
+    melee, down + fire): its shockwave knocks it over. The moment to slam
+    is found on the model: the first wait after which the slam gets it
+    and he takes no hit."""
+    import copy
+    for k in range(0, 300, 2):
+        q = copy.copy(p)
+        q.seq = []
+        q.press(0, k)
+        q.press(D | F)
+        q.press(0, 40)
+        if not q.s.sn_on and q.s.hp == p.s.hp and not q.s.dead:
+            p.press(0, k)
+            p.press(D | F)
+            p.press(0, 40)
+            return k
+    raise AssertionError("planner: no slam gets the sentry")
+
+
+def clear_sentry_hall(p):
+    """Room 3 (Josh, 2026-12-02): slam the sentry over, up the stairs to the
+    roof, onto its cracked plates, slam through, drop into the chamber, out
+    of the right door into room 1."""
+    slam_sentry(p)
+    goto_surface(p, 104, 88, 99)                     # the roof, left of the cracks
+    p.until(lambda s: s.px >= 100, R)                # onto the cracked plates
+    p.press(0, 10)
+    p.press(D | F)                                   # slam
+    p.until(lambda s: s.grounded and s.py + 20 > 104 and not s.slam, 0, 200)
+    goto_surface(p, 176, 140, 150)                   # down to the chamber's floor
+    p.until(lambda s: s.room == 1 and s.xfer == 0, R)
+
+
 _TO_ROOM_1 = {}
 
 
 def to_room_1(p):
-    """From the start, through the guard post into room 1 (planned once,
+    """From the start, through the guard post and the sentry hall into room
+    1 (planned once,
     then reused: the planning takes a while)."""
     if not p.seq and "done" in _TO_ROOM_1:
         p.seq, p.s = list(_TO_ROOM_1["done"][0]), _TO_ROOM_1["done"][1]
@@ -364,7 +402,8 @@ def to_room_1(p):
     fresh = not p.seq
     to_room_2(p)
     clear_guard_post(p)
-    p.until(lambda s: s.room == 1 and s.xfer == 0, R)
+    p.until(lambda s: s.room == 3 and s.xfer == 0, R)
+    clear_sentry_hall(p)
     if fresh:
         _TO_ROOM_1["done"] = (list(p.seq), p.s)
 
@@ -490,7 +529,7 @@ def guard_post_inputs():
     p.until(lambda s: not s.locked, 0)          # (the door opens 1.25 s later)
     p.press(0, 20)
     goto_surface(p, 176, 136, 155)
-    p.until(lambda s: s.room == 1 and s.xfer == 0, R)
+    p.until(lambda s: s.room == 3 and s.xfer == 0, R)
     return p.seq, locked_before, hp, after
 
 
@@ -521,7 +560,7 @@ class ModelMatchesCartridge(unittest.TestCase):
             for i, f in enumerate(FIELDS):
                 self.assertEqual(a.lbl[f], a.lbl["px_f"] + i, f"zero-page order changed: {f}")
             for i, f in enumerate(CFIELDS):
-                if not f.startswith("rsolved"):
+                if not f.startswith(("rsolved", "rbroke")):
                     self.assertEqual(a.lbl[f], a.lbl["cs"] + i, f"combat block order changed: {f}")
             room = pm.World.from_rooms(ROOMS)
             a.run(30)
@@ -711,6 +750,68 @@ class ModelMatchesCartridge(unittest.TestCase):
         p.press(F | U, 3)                        # straight up still straight up
         self.assertEqual(p.s.s_dir, 2)
         self.check(p.seq + random_inputs(13, 300), "diagonal shots + seed 13")
+
+    def test_ground_slam_sentry_and_cracked_plates(self):
+        """Josh, 2026-12-02: Jake's melee is the ground slam (down + fire).
+        In the sentry hall: shots bounce off the armoured sentry; touching
+        it hurts; a slam's shockwave knocks it over; on the roof, a slam on
+        the cracked plates breaks them and he drops into the chamber. In the
+        air, down + fire dives; the strike comes on landing."""
+        p = Planner()
+        to_room_2(p)
+        clear_guard_post(p)
+        p.until(lambda s: s.room == 3 and s.xfer == 0, R)
+        self.assertEqual((p.s.sn_on, p.s.rbroke3), (1, 0))
+        p.press(F, 4)                                     # a shot at it...
+        p.press(0)
+        self.assertEqual(p.s.s_on, 1)
+        p.until(lambda s: not s.s_on)
+        self.assertEqual(p.s.sn_on, 1)                    # ...bounces off its armour
+        hp = p.s.hp
+        p.until(lambda s: s.hp < hp or s.dead, R, 400)    # walk into it: hurts
+        self.assertEqual(p.s.hp, hp - 1)
+        p.until(lambda s: s.px <= 18, L)                  # back off
+        p.until(lambda s: not s.inv, 0)
+        p.until(lambda s: s.sn_dir == 1 and s.sn_x < 34)  # (coming back his way)
+        p.press(D | F)                                    # the slam
+        self.assertEqual((p.s.slam, p.s.slam_t), (1, 0))
+        p.press(0, pm.SLAM_WIND)
+        self.assertEqual((p.s.slam_t, p.s.wv_t > 0, p.s.wl_on, p.s.wr_on), (pm.SLAM_WIND, True, 1, 1))
+        x = p.s.px
+        p.press(L, 6)
+        self.assertEqual(p.s.px, x)                       # planted while it lasts
+        p.until(lambda s: not s.sn_on, 0, 30)             # knocked over
+        self.assertEqual((p.s.rsolved3, p.s.sn_boom > 0), (1, True))
+        p.until(lambda s: not s.slam, 0)
+        p.press(U, 6)                                     # dive: down + fire in the air
+        p.press(D | F)
+        self.assertEqual((p.s.slam, p.s.vy), (2, pm.MAX_FALL))
+        p.until(lambda s: s.slam == 1, 0, 60)             # struck on landing...
+        self.assertEqual(p.s.wv_t, pm.WAVE_T_DIVE - 1)    # ...with the longer wave
+        p.until(lambda s: not s.slam, 0)
+        goto_surface(p, 104, 88, 99)                      # the roof
+        p.until(lambda s: s.px >= 100, R)
+        p.press(0, 10)
+        self.assertEqual(p.s.rbroke3, 0)
+        p.press(D | F)
+        p.press(0, pm.SLAM_WIND)
+        self.assertEqual(p.s.rbroke3, 1)                  # the plates give way
+        p.until(lambda s: s.grounded and not s.slam, 0, 100)
+        self.assertGreater(p.s.py, 84)                    # he dropped in
+        self.check(p.seq + random_inputs(14, 300), "ground slam + seed 14")
+
+    def test_only_jake_slams(self):
+        """Ace's and Max's melee moves come later: down + fire does nothing
+        for them yet."""
+        p = Planner()
+        p.press(0, 10)
+        p.press(K)
+        p.press(0, 40)
+        self.assertEqual(p.s.act, 1)
+        p.press(D | F)
+        p.press(0, 10)
+        self.assertEqual((p.s.slam, p.s.aiming, p.s.s_on), (0, 0, 0))
+        self.check(p.seq, "Ace: down + fire")
 
     def test_touching_the_shut_barrier_zaps_him(self):
         """Josh, v26: the energy barrier kills on touch, like a second shot."""

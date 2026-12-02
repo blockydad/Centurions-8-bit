@@ -34,6 +34,9 @@ class Reachability(unittest.TestCase):
     def test_room_2_guard_post(self):
         self.check_room(2)
 
+    def test_room_3_sentry_hall(self):
+        self.check_room(3)
+
     def test_every_room_can_be_entered(self):
         # every room but the first has at least one door in (from a room
         # that exists), and the doors' arrival spots are on the floor

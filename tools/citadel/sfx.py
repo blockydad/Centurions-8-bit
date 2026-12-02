@@ -56,6 +56,16 @@ EFFECTS = {
     # 6. the drone hit: an obnoxious buzzing "whaaa"; destroyed: an explosion
     "whaa":   (3, fx(BUZZ, ramp(36, 72, 22), [13] * 14 + ramp(12, 2, 8))),
     "boom":   (3, fx(NOISE, ramp(30, 255, 45), [15, 15, 14, 14, 13] + ramp(13, 1, 40))),
+    # Jake's ground slam (2026-12-02): the strike - a heavy low boom, noise
+    # dropping deep and dying over a third of a second (his own channel)
+    "slam":   (1, fx(NOISE, [40, 70] + ramp(110, 255, 18), [15, 14] + ramp(13, 1, 18))),
+    # cracked plates giving way: a gritty crumble, noise sliding down with
+    # a rattling volume (the room's channel)
+    "crumble": (4, fx(NOISE, ramp(20, 160, 24),
+                      [12, 8, 11, 7, 11, 6, 10, 6, 9, 5, 9, 5, 8, 4, 7, 4, 6, 3, 5, 3, 4, 2, 2, 1])),
+    # a shot bouncing off the sentry's armour: a short high clank (the gun's
+    # channel, cutting off the pew)
+    "clank":  (2, fx(GRIT, [6, 8, 6, 10], [12, 10, 6, 2])),
     # 7. the energy door: a buzz that swells up, then is turned down over
     # the dissolve (Josh, v26: no punch at the start) - 32 frames
     "door":   (4, fx(BUZZ, [28, 30] * 16, ramp(1, 11, 10) + ramp(11, 1, 22))),

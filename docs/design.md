@@ -159,12 +159,24 @@ wind", landing thud, footsteps, v25 squish, zap, pew, drone sounds,
 explosion, door swell-and-fade, two-voice lift hum, the drone's tritone
 rotor hum (v33).
 
-### Open (Josh, after v22): the two waiting heroes
-Josh isn't satisfied with two heroes standing as inactive decor, and asks
-how a final boss fight would work with only one active. Either their
-waiting gets a story reason and a gameplay role, or the Citadel's design
-is rethought. Claude's options are in the conversation of 2026-12-01; to
-decide.
+### The waiting heroes: Josh's answer (2026-12-02)
+(Josh, after v22, wasn't satisfied with two heroes standing as inactive
+decor.) **Decided - Dominion Descent's structure:**
+1. Mission briefing from Crystal Kane.
+2. Max's melee breaches the way in: he charges through a door into an
+   outer room that has three exits to different parts of Dominion.
+3. From there each Centurion goes on his own mini-mission inside
+   Dominion (one hero in play at a time, no one waiting as decor).
+4. All three lead to the final clash with Hacker / Doc Terror. How that
+   sequence works (sprites, control in single-player) - later.
+Consequences to work through: the "all three travel together" rule and
+the waiting-hero drawing apply up to the breach; switching heroes and
+the standby grey look need rethinking for the three mini-missions.
+
+**Max's melee (Josh, 2026-12-02): a shoulder charge that doubles as a
+push.** Triggered (down + fire) with a gap of more than a set number of
+pixels between Max and the object: a shoulder charge; inside that gap: a
+push (large objects). The gap size: to tune.
 
 ## Memory budget (64 KB cartridge, first estimate)
 
@@ -731,7 +743,8 @@ third time, escalating per encounter) is retired.
      input for every hero, each doing his own move. It replaces the
      kneeling shot (Claude's v21 addition, never asked for) when melee is
      built. **Decided (Josh, 2026-12-02): Jake - A, the ground slam; Ace -
-     A, the jet kick. Max: open** (Josh isn't keen on the heave or the
+     A, the jet kick. Max: shoulder charge / push (see "The waiting
+     heroes")** (Josh wasn't keen on the heave or the
      slide; he's thinking on it). The proposals as made -
      Jake: A ground slam (shockwave; breaks cracked floors) or B shoulder
      charge; Ace: A jet kick (boost forward-up; crosses gaps others can't)
@@ -923,4 +936,32 @@ third time, escalating per encounter) is retired.
    - **v33:** Josh: the minor third is better; now an augmented fourth /
      diminished fifth (the tritone, 6 semitones): AUDF 21 / 30, 194 / 137 Hz
      (5.94 semitones), the low note kept. **Booked by Josh.**
+   - **v34: Jake's ground slam and the sentry hall**
+     (`dist/citadel_room_test_v34.car`, 110 tests).
+     - **New room 3, the sentry hall,** between the guard post and the
+       inner hall (guard post right -> sentry hall -> inner hall). A sentry
+       robot (player 3, 8 x 16, brass) walks the floor by the left door:
+       armoured (shots clank off it), it hurts to touch. Up two stairs, the
+       roof over a chamber has 4 cracked plates; the chamber holds the way
+       on (the right door) and two small ledges under the hole to climb
+       back out (crawl under the lower one to reach its far side).
+     - **The slam (down + fire, Jake only for now):** on the ground - fists
+       up 8 frames, then the strike: he drops to one knee, fists into the
+       floor; a shockwave runs out both ways along the floor (missiles 1
+       and 2, 2 px a frame for 12 frames, 24 px each way; stops at a wall
+       or an edge); planted 20 frames in all. In the air - a dive, feet
+       first at full speed; the strike on landing, a longer wave (36 px).
+       Falls still count from the jump's peak.
+     - The wave knocks the sentry over (it explodes, stays down). A strike
+       on cracked plates breaks all the room's plates at once; they stay
+       broken.
+     - Down + fire no longer kneels to aim (it's the melee); while aiming,
+       down doesn't duck. Ace and Max: down + fire does nothing yet.
+     - Sounds: the strike (heavy low boom), the plates (gritty crumble), a
+       shot off the armour (short clank).
+     - Under the hood: the charset moved to bank 1 (copied at power-on);
+       new code runs from bank 0 (CODE0, in during all of play).
+     - Reachability: every room's challenge taken as done (now also the
+       sentry down and the plates broken); a new move: jump straight up,
+       then steer (up past a ledge's edge).
 9. Then the missions, one at a time.

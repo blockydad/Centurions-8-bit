@@ -8,6 +8,8 @@ A room is 40 x 24 cells; each cell is 4 px wide and 8 px tall.
        check does not require Jake to be able to stand on it
   'B'  energy barrier across a door: solid until the room's challenge is
        done (its drone destroyed), then open air
+  'C'  cracked plate: solid until Jake's ground slam breaks it (all of a
+       room's cracked plates go together), then open air
   '.'  open air
 
 Rooms are flip-screen: a gap in the left or right wall is a door, and
@@ -63,7 +65,7 @@ ROOMS = [
          # to the level of ledge D
          elevators=[dict(x=4, top=72, bottom=176, wait_bottom=60, wait_top=60)]),
 
-    dict(name="inner hall", background="panels", exits=dict(left=2),
+    dict(name="inner hall", background="panels", exits=dict(left=3),
          map=[
              "########################################",  # 0
              "#......................................#",  # 1
@@ -98,7 +100,7 @@ ROOMS = [
 ]
 
 ROOMS.append(
-    dict(name="guard post", background="panels", exits=dict(left=0, right=1),
+    dict(name="guard post", background="panels", exits=dict(left=0, right=3),
          map=[
              "########################################",  # 0
              "#......................................#",  # 1
@@ -120,7 +122,7 @@ ROOMS.append(
              "#............##################........#",  # 17
              "#............##################........#",  # 18
              "........=====##################===.....B",  # 19  stair 1 / far step 3 (top 152); doors:
-             "........##########################.....B",  # 20  left to room 0, right to room 1 -
+             "........##########################.....B",  # 20  left to room 0, right to room 3 -
              "........##########################.....B",  # 21  barred (B) until the drone is down
              "#======================================#",  # 22  floor (top y = 176)
              "########################################",  # 23
@@ -135,6 +137,43 @@ ROOMS.append(
          # loop), stairs down and back up on both sides.
          drone=dict(path=[(140, 104), (140, 40), (88, 40), (20, 56), (20, 120),
                           (60, 72), (112, 64)])))
+
+ROOMS.append(
+    dict(name="sentry hall", background="panels", exits=dict(left=2, right=1),
+         map=[
+             "########################################",  # 0
+             "#......................................#",  # 1
+             "#......................................#",  # 2
+             "#......................................#",  # 3
+             "#......................................#",  # 4
+             "#......................................#",  # 5
+             "#......................................#",  # 6
+             "#......................................#",  # 7
+             "#......................................#",  # 8
+             "#......................................#",  # 9
+             "#......................................#",  # 10
+             "#......................................#",  # 11
+             "#......................................#",  # 12
+             "#.....................###CCCC###########",  # 13  roof (top 104) over the chamber; its
+             "#.....................#................#",  # 14  cracked plates (C) give way to a slam
+             "#.....................#................#",  # 15
+             "#.................====#....==..........#",  # 16  stair 2 (top 128); ledge S2 under the hole
+             "#.................#####................#",  # 17
+             "#.................#####................#",  # 18
+             "..............====#####..==.............",  # 19  stair 1 (top 152); ledge S1 under the hole
+             "..............#########.................",  # 20  (crawl under it); doors: left to room 2,
+             "..............#########.................",  # 21  right to room 1
+             "#======================================#",  # 22  floor (top y = 176)
+             "########################################",  # 23
+         ],
+         elevators=[],
+         # Jake's ground slam (Josh, 2026-12-02): a sentry robot walks the
+         # floor between the left door and the stairs - armoured (shots
+         # bounce off), it hurts to touch; a slam's shockwave along the floor
+         # knocks it over. Up the stairs, the chamber with the way on is
+         # roofed over: slam the cracked plates to drop in. Inside, ledges
+         # lead back up through the hole.
+         sentry=dict(x1=30, x2=44, y=176)))
 
 START_ROOM = 0
 START_SPAWN = (100, 156)      # sprite left edge x, top y: on the floor, clear air above
@@ -193,6 +232,10 @@ for _i, _room in enumerate(ROOMS):
     _m = _room["map"]
     assert 0 <= len(_room["elevators"]) <= 2, _room["name"]
     _room.setdefault("drone", None)
+    _room.setdefault("sentry", None)
+    # the sentry walks on player 3 like a drone flies: one or the other, and
+    # no lifts
+    assert not (_room["sentry"] and (_room["drone"] or _room["elevators"])), _room["name"]
     # combat budget (design.md): a room with a drone has no lifts (the
     # drone takes player 3, its bombs and the hero's shots the missiles)
     assert not (_room["drone"] and _room["elevators"]), _room["name"]

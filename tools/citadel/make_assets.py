@@ -92,6 +92,11 @@ GLYPHS[BARRIER] = char(["0300", "0300", "3330", "0300", "0300", "0333", "0300", 
 GLYPHS[29] = char(["0300", "0000", "3030", "0300", "0000", "0303", "0300", "0000"])
 GLYPHS[30] = char(["0000", "0300", "0000", "0000", "0300", "0000", "0003", "0000"])
 GLYPHS[31] = char(["0000", "0000", "0000", "0300", "0000", "0000", "0000", "0000"])
+# a cracked plate ('C'): Jake's ground slam breaks it (solid until then; the
+# 6502's Probe asks 'rbroke' for this code). A plate split by dark cracks,
+# a red glint in one (the warning colour: "this gives").
+CRACKED = 22
+GLYPHS[CRACKED] = char(["2202", "2101", "2011", "0130", "2101", "1011", "2110", "0000"])
 # combat rooms: the room's grey (PF3) is the laser color there, so their
 # rock border uses ice instead of grey for its speckle (glyphs 20, 21)
 GLYPHS[20] = char([r.replace("3", "2") for r in ROCK_A])
@@ -113,12 +118,14 @@ def cell_code(i, r, c):
     if sym in "#x":
         border = r in (0, len(room) - 1) or c in (0, len(room[0]) - 1)
         if border:
-            if ROOMS[i].get("drone"):
+            if ROOMS[i].get("drone") or ROOMS[i].get("sentry"):
                 return 20 + (r + c) % 2             # (combat room: ice speckle)
             return INVERSE | (26 + (r + c) % 2)     # the mountain around the base
         return 1 if sym == "#" else 3
     if sym == "B":
         return BARRIER
+    if sym == "C":
+        return CRACKED
     if sym == "=":
         left = c == 0 or room[r][c - 1] != "="
         right = c == 39 or room[r][c + 1] != "="
@@ -343,6 +350,75 @@ FRAMES["shootdiag"] = _H2[:2] + ["gssss..g",
                                  "oggo....",
                                  "oooo....",
                                  "oggo...."] + [r[2:] + ".." for r in FRAMES["idle"][12:]]
+# Jake's ground slam (Josh, 2026-12-02; down + fire): wind-up - both fists
+# up by his head; strike - down on one knee, fists driven into the floor;
+# dive (down + fire in the air) - feet first, fists raised to hammer down.
+FRAMES["slam1"] = [
+    "gg.ggg..",
+    "oogggggg",
+    "o.gssss.",
+    "o.gssgs.",
+    "oo.sss.o",
+    ".ooggooo",
+    "..oooo.o",
+    "..oggo.o",
+    "..oooo.g",
+    "..oggo..",
+    "..oooo..",
+    "..oggo..",
+    "..oo.oo.",
+    "..oo.oo.",
+    "..go.og.",
+    "..oo.oo.",
+    "..oo.oo.",
+    "..oo.oo.",
+    "..oo.oo.",
+    "..gg.ggg",
+]
+FRAMES["slam2"] = [
+    "........",
+    "........",
+    "........",
+    "........",
+    "...ggg..",
+    "..ggggg.",
+    "..gssss.",
+    "..gssgs.",
+    "...sss..",
+    "..oggo..",
+    ".oooooo.",
+    "oooggoo.",
+    "o.oooo.o",
+    "o.oggo.o",
+    "o.oooo.o",
+    "oooooooo",
+    "oo.ooo.o",
+    "g..g.oog",
+    "gg.gg.gg",
+    "gg..ggg.",
+]
+FRAMES["dive"] = [
+    "g..ggg.g",
+    "o.gggggo",
+    "o.gsssso",
+    "o.gssgso",
+    "o..sss.o",
+    "o.oggo.o",
+    "oooooooo",
+    "..oggo..",
+    "..oooo..",
+    "..oggo..",
+    "..oooo..",
+    "..oggo..",
+    "..oooo..",
+    "..oooo..",
+    "..ogoo..",
+    "..oooo..",
+    "..oooo..",
+    "..oooo..",
+    "..gggg..",
+    "..gggg..",
+]
 FRAMES["duckaim"] = ["........"] * 8 + _H2[:5] + ["oooo....",
                                                  "ooooooog",   # arm (row 14)
                                                  "oggo...g",
@@ -409,7 +485,7 @@ DEATH = {
                      blood=[E] * 19 + ["..r.rr.."]),
 }
 ORDER = (["idle", "walk1", "walk2", "jump", "duck", "crawl", "squash1", "squash2"]
-         + list(DEATH) + ["shoot", "shootup", "duckshoot", "zap1", "zap2", "zap3", "zap4", "blank", "aim", "duckaim", "shootdiag"])
+         + list(DEATH) + ["shoot", "shootup", "duckshoot", "zap1", "zap2", "zap3", "zap4", "blank", "aim", "duckaim", "shootdiag", "slam1", "slam2", "dive"])
 for k in ORDER:
     rows = DEATH[k]["body"] if k in DEATH else FRAMES[k]
     assert len(rows) == 20 and all(len(r) == 8 for r in rows), k
@@ -494,6 +570,7 @@ lines.append("sb_hi: .byte " + ",".join(f">{n}" for n in _sb))
 lines.append(f"NROOMS = {len(ROOMS)}")
 assert len(ROOMS) <= 8                      # rsolved has 8 slots
 lines.append(f"BARRIER = {BARRIER}")
+lines.append(f"CRACKED = {CRACKED}")
 # the Doom drone (player 3, 8 x 8): a hovering eye-pod with stub wings,
 # two frames (rotor blur), and two explosion frames
 DRONE_FRAMES = {
@@ -537,6 +614,52 @@ for k in ("fly1", "fly2", "boom1", "boom2"):
     assert len(rows) == 8 and all(len(r) == 8 for r in rows), k
     lines.append("  .byte " + ",".join(f"${int(r.replace('X', '1').replace('.', '0'), 2):02X}" for r in rows))
 lines.append("COL_DRONE = $34      ; rust red")
+# the sentry robot (player 3, 8 x 16): a squat armoured walker - a domed
+# head with one eye slit, a heavy shield-plate body, piston legs; two
+# walking frames (legs), and the drone's two explosion frames (scaled 2x up)
+SENTRY_FRAMES = {
+    "walk1": ["..XXXX..",
+              ".XXXXXX.",
+              ".X....X.",
+              ".XXXXXX.",
+              "XXXXXXXX",
+              "X.XXXX.X",
+              "XXXXXXXX",
+              "X.XXXX.X",
+              "XXXXXXXX",
+              ".XXXXXX.",
+              "..X..X..",
+              "..X..X..",
+              ".XX..XX.",
+              ".X....X.",
+              ".X....X.",
+              "XX....XX"],
+    "walk2": ["..XXXX..",
+              ".XXXXXX.",
+              ".X....X.",
+              ".XXXXXX.",
+              "XXXXXXXX",
+              "X.XXXX.X",
+              "XXXXXXXX",
+              "X.XXXX.X",
+              "XXXXXXXX",
+              ".XXXXXX.",
+              "..X..X..",
+              "..X..X..",
+              "..XXXX..",
+              "..X..X..",
+              ".XX..XX.",
+              ".X....X."],
+}
+for k in ("boom1", "boom2"):
+    SENTRY_FRAMES[k] = [r for r in DRONE_FRAMES[k] for _ in (0, 1)]
+lines.append("; the sentry: walk1, walk2, boom1, boom2 (16 rows each)")
+lines.append("sentry_gfx:")
+for k in ("walk1", "walk2", "boom1", "boom2"):
+    rows = SENTRY_FRAMES[k]
+    assert len(rows) == 16 and all(len(r) == 8 for r in rows), k
+    lines.append("  .byte " + ",".join(f"${int(r.replace('X', '1').replace('.', '0'), 2):02X}" for r in rows))
+lines.append("COL_SENTRY = $16     ; dull brass")
 lines.append(f"COL_LASER = ${COL_LASER:02X}      ; every shot and bomb (combat rooms: PF3, the missiles' color)")
 lines.append("COL_BOOM = $2C       ; orange-yellow")
 lines.append(f"START_ROOM = {START_ROOM}")
@@ -549,7 +672,8 @@ lines.append("  .byte " + ",".join(f"${c:02X}" for c in PIPE_CODE_R))
 lines.append("")
 lines.append("; per room (index = room number): its lifts (1 or 2: lift 0 at")
 lines.append("; [room], lift 1 at [NROOMS + room]), pipe columns, neighbours")
-cols = {"rm_nl": [], "rm_left": [], "rm_right": [], "rm_drone": [], "rm_wp0": [], "rm_nwp": []}
+cols = {"rm_nl": [], "rm_left": [], "rm_right": [], "rm_drone": [], "rm_wp0": [], "rm_nwp": [],
+        "rm_sentry": [], "rm_sn_x1": [], "rm_sn_x2": [], "rm_sn_y": [], "rm_cracks": []}
 wp_x, wp_y = [], []
 for i, room in enumerate(ROOMS):
     cols["rm_nl"].append(len(room["elevators"]))
@@ -557,6 +681,14 @@ for i, room in enumerate(ROOMS):
     cols["rm_right"].append(room["exits"].get("right", 0xFF))
     d = room.get("drone")
     cols["rm_drone"].append(1 if d else 0)
+    sn = room.get("sentry")
+    cols["rm_sentry"].append(1 if sn else 0)
+    cols["rm_sn_x1"].append(sn["x1"] if sn else 0)
+    cols["rm_sn_x2"].append(sn["x2"] if sn else 0)
+    cols["rm_sn_y"].append(sn["y"] if sn else 0)
+    crow = sorted({r for r, row in enumerate(room["map"]) if "C" in row})
+    assert len(crow) <= 1, room["name"]          # (OpenCracks clears one row)
+    cols["rm_cracks"].append(crow[0] if crow else 0)
     cols["rm_wp0"].append(len(wp_x))
     cols["rm_nwp"].append(len(d["path"]) if d else 1)
     for x, y in (d["path"] if d else [(0, 0)]):
@@ -578,7 +710,8 @@ for k in range(2):
                        ("rm_pipe", pipe)):
             lcols[key].append(v)
 cols["wp_x"], cols["wp_y"] = wp_x, wp_y
-cols["rm_pf3"] = [COL_LASER if room.get("drone") else COLORS["PF3"] for room in ROOMS]
+cols["rm_pf3"] = [COL_LASER if room.get("drone") or room.get("sentry") else COLORS["PF3"]
+                  for room in ROOMS]
 for k, vals in list(cols.items()) + list(lcols.items()):
     lines.append(f"{k}: .byte " + ",".join(str(v) for v in vals))
 lines.append("room_lo: .byte " + ",".join(f"<room_map{i}" for i in range(len(ROOMS))))
@@ -591,7 +724,7 @@ for i, room in enumerate(ROOMS):
     for r in range(len(room["map"])):
         codes = [cell_code(i, r, c) for c in range(40)]
         for c, code in enumerate(codes):    # the look never changes solidity
-            if code != BARRIER:
+            if code not in (BARRIER, CRACKED):
                 assert SOLID.get(code, 0) == (room["map"][r][c] in SOLID_CELLS), (i, r, c)
         lines.append("  .byte " + ",".join(f"${code:02X}" for code in codes))
 lines.append('.segment "RODATA"')
@@ -611,7 +744,8 @@ lines.append("death_seq:")
 lines.append("  .byte " + ",".join(str(ORDER.index(k)) for k in DEATH_SEQ))
 lines.append("zap_seq:")
 lines.append("  .byte " + ",".join(str(ORDER.index(k)) for k in ZAP_SEQ))
-for k in ("shoot", "shootup", "duckshoot", "blank", "aim", "duckaim", "shootdiag"):
+for k in ("shoot", "shootup", "duckshoot", "blank", "aim", "duckaim", "shootdiag",
+          "slam1", "slam2", "dive"):
     lines.append(f"FR_{k.upper()} = {ORDER.index(k)}")
 lines.append("COL_ZAP0 = $1E      ; zap cloud: yellow")
 lines.append("COL_ZAP1 = $2C      ; orange")

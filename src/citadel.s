@@ -172,6 +172,7 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .exportzp e2_y, e2_t, e2_s, nlifts, lcur
 .export cs, locked, d_hp, d_x, d_y, d_wp, d_flash, d_boom, e_on, e_x, e_y, e_vx, e_vy, e_cd
 .export s_on, s_x, s_y, s_dir, fprev, fedge, hp, inv, hhp0, hhp1, hhp2, rsolved, dtype, dpy, bar_t
+.export slam, slam_t, wv_l, wv_r, wl_on, wr_on, wv_y, wv_t, sn_on, sn_x, sn_dir, sn_boom, rbroke
 .export aiming, aim_t, pend, upedge, oof, bar_d, doff, jake_frames, FRAMERAM
 .export sfx_req, sfx_pl, sfx_ph, oof_sample, BARGLYPH
 
@@ -228,6 +229,21 @@ pend:       .res 1          ; aiming 1: fire let go, shoot once the arm has been
 upedge:     .res 1          ; stick newly pushed up this frame
 oof:        .res 1          ; first hit: play the "oof" at the start of the next step
 bar_d:      .res 1          ; drone destroyed: frames until the door's barrier goes
+slam:       .res 1          ; Jake's ground slam: 1 on the ground (slam_t counts the
+slam_t:     .res 1          ; wind-up, strike, recovery), 2 diving at the ground
+wv_x:                       ; its shockwave: two fronts running out along the floor
+wv_l:       .res 1          ; (wv_x,0 left, wv_x,1 right)
+wv_r:       .res 1
+w_on:
+wl_on:      .res 1          ; (w_on,x: that front still running)
+wr_on:      .res 1
+wv_y:       .res 1          ; the surface they run on (its top y)
+wv_t:       .res 1          ; frames the wave still runs
+sn_on:      .res 1          ; the room's sentry robot: walking
+sn_x:       .res 1
+sn_dir:     .res 1          ; 1 right, $FF left
+sn_boom:    .res 1          ; knocked over: frames of its explosion
+rbroke:     .res 8          ; per room: its cracked plates are broken
 CS_LEN = * - cs
 ; --- the current room's drone (SetRoom) ---
 dr_wp0:     .res 1          ; its path: first point in wp_x / wp_y
@@ -247,6 +263,15 @@ pdead:      .res 1          ; dead last step (for the death sounds)
 pgnd:       .res 1          ; on the ground last step (for the landing thud)
 pfr:        .res 1          ; frame shown last step (for the footsteps)
 rawdir:     .res 1          ; this step's stick left/right, before aiming plants him
+sentryrm:   .res 1          ; this room has a sentry (player 3 is it)
+sn_top:     .res 1          ; its top y (its feet: sn_feet - it walks one floor)
+sn_feet:    .res 1
+ow_y:       .res 1          ; the shockwave as drawn last (VWaves)
+wvk:        .res 1          ; (SlamStep: which front)
+h_x0:       .res 1          ; SnHit: the box to test against the sentry
+h_x1:       .res 1
+h_y0:       .res 1
+h_y1:       .res 1
 ; --- VBI: where the missiles were drawn ---
 old_dy:     .res 1          ; VBI: where the drone was drawn
 os_on:      .res 1
@@ -364,15 +389,8 @@ start:
         inc dst+1
         dex
         bne @fc
-        lda #BANK_PLAY                  ; rooms and the rest: bank 0, for play
-        sta CARTBANK
-
-        lda #<dlist
-        sta SDLSTL
-        lda #>dlist
-        sta SDLSTL+1
-        lda #<charset                   ; character set -> RAM (4 pages)
-        sta ptr
+        lda #<charset                   ; character set -> RAM (4 pages, also
+        sta ptr                         ; from bank 1)
         lda #>charset
         sta ptr+1
         lda #<CHARRAM
@@ -389,6 +407,13 @@ start:
         inc dst+1
         dex
         bne @ch
+        lda #BANK_PLAY                  ; rooms, standby images, the code in
+        sta CARTBANK                    ; bank 0 (CODE0): bank 0, for play
+
+        lda #<dlist
+        sta SDLSTL
+        lda #>dlist
+        sta SDLSTL+1
         lda #>CHARRAM
         sta CHBAS
         lda #COL_PF0
@@ -566,7 +591,31 @@ SetRoom:
         sta bar_d
         sta aiming
         sta pend
+        sta slam
+        sta wv_t
+        sta wl_on
+        sta wr_on
+        sta sn_on
+        sta sn_boom
         ldx room
+        lda rm_sentry,x                 ; the room's sentry (if any): walking
+        sta sentryrm                    ; right from its stretch's left end,
+        lda rm_sn_x1,x                  ; unless already knocked over
+        sta sn_x
+        lda rm_sn_y,x
+        sta sn_feet
+        sec
+        sbc #16
+        sta sn_top
+        lda #1
+        sta sn_dir
+        lda sentryrm
+        beq @nosn
+        lda rsolved,x
+        bne @nosn
+        lda #1
+        sta sn_on
+@nosn:
         lda rm_pf3,x                    ; PF3: the pipes' grey, or (combat
         sta COLOR3                      ; rooms) the laser color
         lda rm_wp0,x                    ; the room's drone (if any) starts at
@@ -717,7 +766,11 @@ Transfer:
         cmp #2                          ; barred door already opened?
         bne @x2
         ldx room
-        lda rm_drone,x
+        lda rbroke,x                    ; (cracked plates already broken?)
+        beq @nb
+        jsr OpenCracks
+        ldx room
+@nb:    lda rm_drone,x
         beq @x2
         lda locked
         bne @x2
@@ -761,11 +814,18 @@ AIM_MIN     = 4             ; frames the arm is out before a shot leaves it
 UP_GRACE    = 3             ; pushed up: shoot on the 3rd frame, so a diagonal push
                             ; whose side arrives a frame or two late still counts
 DIAG_V      = 2             ; a diagonal shot: 2 px across and 2 up a frame
+SLAM_WIND   = 8             ; ground slam: fist up 8 frames, then the strike...
+SLAM_END    = 20            ; ...and he's planted till frame 20
+WAVE_V      = 2             ; the shockwave: each front 2 px a frame
+WAVE_T      = 12            ; ...for 12 frames (24 px each way)
+WAVE_T_DIVE = 18            ; ...18 after a dive (36 px)
 Combat:
         jsr DoorStep
         jsr DroneStep
+        jsr SentryStep
         jsr EnemyStep
         jsr ShotStep
+        jsr SlamStep
         jsr FireStep
         jmp DoorTouch
 
@@ -965,8 +1025,8 @@ ShotStep:
         sbc #SHOT_V
         sta s_y
         cmp #192
-        bcs @soff                       ; off the top
-        jmp @sp
+        bcc @sp
+        jmp @soff                       ; off the top
 @sh:    lda s_dir
         bmi @sl
         lda s_x
@@ -986,7 +1046,31 @@ ShotStep:
         lda s_y
         jsr Probe
         bne @soff                       ; hit something solid
-        jsr ShotHits
+        lda sn_on                       ; the sentry: armoured, it bounces off
+        beq @nsn
+        lda s_x
+        sta h_x0
+        clc
+        adc #1
+        sta h_x1
+        lda s_y
+        sta h_y0
+        ldx #1
+        lda s_dir
+        cmp #1
+        beq @hb
+        cmp #$FF
+        beq @hb
+        ldx #3
+@hb:    txa
+        clc
+        adc s_y
+        sta h_y1
+        jsr SnHit
+        beq @nsn
+        SFX "CLANK"
+        jmp @soff
+@nsn:   jsr ShotHits
         beq @done
         dec d_hp                        ; hit the drone
         lda #FLASH_FR
@@ -1081,19 +1165,41 @@ FireStep:
         beq @nf
         lda #0
         sta jbuf
-@nf:    lda aiming
+@nf:    lda slam                        ; (slamming: no gun)
+        bne @r0
+        lda aiming
         bne @aim
         lda fedge                       ; ---- fire pressed: arm out ----
         beq @r0
         jsr TwoLifts
         bne @go                         ; (a 2-lift room has no missiles free)
 @r0:    rts
-@go:    lda #1
+@go:    lda down_held                   ; down + fire: the melee move (Josh,
+        beq @ar                         ; 2026-12-02) - Jake's: the ground slam
+        lda act
+        bne @r0
+        lda grounded
+        beq @dive
+        lda #1
+        sta slam
+        lda #0
+        sta slam_t
+        rts
+@dive:  lda #2                          ; in the air: dive at the ground
+        sta slam
+        lda #<MAX_FALL
+        sta vy_l
+        lda #>MAX_FALL
+        sta vy_h
+        rts
+@ar:    lda #1
         sta aiming
         lda #0
         sta aim_t
         sta pend
-@aim:   inc aim_t                       ; ---- aiming ----
+@aim:   lda #0                          ; ---- aiming: down doesn't duck ----
+        sta down_held
+        inc aim_t
         bne @t
         dec aim_t                       ; (stops at 255)
 @t:     lda dir                         ; (the stick's side, before planting)
@@ -1490,6 +1596,345 @@ SetBarrier:
         rts
 
 ; ---------------------------------------------------------------------------
+.segment "CODE0"            ; (bank 0: switched in all through play)
+
+; SentryStep: the sentry walks its stretch of floor, 1 px a frame, turning
+; at each end; touching it hurts. Knocked over: its explosion runs down.
+SentryStep:
+        lda sn_boom
+        beq @nb
+        dec sn_boom
+@nb:    lda sn_on
+        beq @x
+        lda sn_x
+        clc
+        adc sn_dir
+        sta sn_x
+        ldy room
+        cmp rm_sn_x2,y
+        bcc @c1
+        lda #$FF
+        sta sn_dir
+        bne @t
+@c1:    cmp rm_sn_x1,y
+        beq @rt
+        bcs @t
+@rt:    lda #1
+        sta sn_dir
+@t:     lda dead
+        bne @x
+        lda inv
+        bne @x
+        lda px                          ; his box against it
+        sta h_x0
+        clc
+        adc #6
+        sta h_x1
+        jsr BoxTop
+        sta h_y0
+        lda py
+        clc
+        adc #19
+        sta h_y1
+        jsr SnHit
+        beq @x
+        jmp HeroHit
+@x:     rts
+
+; SnHit: A = 1 if the box h_x0..h_x1, h_y0..h_y1 overlaps the walking
+; sentry (8 x 16, sn_x, sn_top)
+SnHit:
+        lda h_x1
+        cmp sn_x
+        bcc @no
+        lda sn_x
+        clc
+        adc #7
+        cmp h_x0
+        bcc @no
+        lda h_y1
+        cmp sn_top
+        bcc @no
+        lda sn_top
+        clc
+        adc #15
+        cmp h_y0
+        bcc @no
+        lda #1
+        rts
+@no:    lda #0
+        rts
+
+; SlamStep: Jake's ground slam (Josh, 2026-12-02). On the ground: fist up
+; SLAM_WIND frames, then the strike - the cracked plates under him break, a
+; shockwave runs out both ways along the floor - and he stays planted till
+; SLAM_END. Diving (from the air): straight down at full speed; the strike
+; comes as he lands, with a longer wave. The wave knocks the sentry over.
+SlamStep:
+        lda dead
+        beq @al
+        lda #0
+        sta slam
+        jmp @wave
+@al:    lda slam
+        beq @wave
+        cmp #2
+        bne @gr
+        lda grounded                    ; diving: landed?
+        beq @fall
+        lda #WAVE_T_DIVE
+        jsr Strike
+        jmp @plant
+@fall:  lda #<MAX_FALL
+        sta vy_l
+        lda #>MAX_FALL
+        sta vy_h
+        jmp @plant
+@gr:    inc slam_t
+        lda slam_t
+        cmp #SLAM_WIND
+        bne @g2
+        lda #WAVE_T
+        jsr Strike
+@g2:    lda slam_t
+        cmp #SLAM_END
+        bcc @plant
+        lda #0
+        sta slam
+@plant: lda slam                        ; planted: no walking, jumping, ducking
+        beq @wave
+        lda #0
+        sta dir
+        sta jbuf
+        sta down_held
+@wave:  lda wv_t                        ; ---- the shockwave ----
+        bne @w
+        rts
+@w:     dec wv_t
+        ldx #0
+@fr:    stx wvk
+        lda w_on,x
+        beq @nx
+        lda wv_x,x
+        clc
+        adc wv_dv,x
+        sta wv_x,x
+        cmp #160
+        bcs @kill                       ; off the screen
+        lsr
+        lsr
+        sta col
+        lda wv_y                        ; floor under it?
+        jsr Probe
+        beq @kill
+        lda wv_y                        ; a wall in its way?
+        sec
+        sbc #1
+        jsr Probe
+        bne @kill
+        lda wv_t                        ; spent?
+        beq @kill
+        lda sn_on                       ; the sentry knocked over?
+        beq @nx
+        lda wv_y
+        cmp sn_feet
+        bne @nx
+        ldx wvk
+        lda wv_x,x
+        cmp sn_x
+        bcc @nx
+        lda sn_x
+        clc
+        adc #7
+        cmp wv_x,x
+        bcc @nx
+        lda #0
+        sta sn_on
+        lda #BOOM_FR
+        sta sn_boom
+        ldy room
+        lda #1
+        sta rsolved,y
+        SFX "BOOM"
+        jmp @nx
+@kill:  ldx wvk
+        lda #0
+        sta w_on,x
+@nx:    ldx wvk
+        inx
+        cpx #2
+        bne @fr
+        rts
+
+wv_dv:  .byte $100 - WAVE_V, WAVE_V
+
+; Strike: the slam hits the ground (A = how long its wave runs): cracked
+; plates under his feet break (all the room's, at once); the wave starts
+; from under his middle, both ways
+Strike:
+        sta wv_t
+        lda #1
+        sta slam
+        lda #SLAM_WIND
+        sta slam_t
+        lda py
+        clc
+        adc #20
+        sta wv_y
+        ldx room
+        lda rbroke,x
+        bne @nc
+        lda px
+        clc
+        adc #1
+        lsr
+        lsr
+        sta col
+        lda wv_y
+        jsr CellIs
+        bne @brk
+        lda px
+        clc
+        adc #6
+        lsr
+        lsr
+        sta col
+        lda wv_y
+        jsr CellIs
+        beq @nc
+@brk:   ldx room
+        lda #1
+        sta rbroke,x
+        jsr OpenCracks
+        SFX "CRUMBLE"
+@nc:    lda px
+        clc
+        adc #3
+        sta wv_l
+        sta wv_r
+        lda #1
+        sta wl_on
+        sta wr_on
+        SFX "SLAM"
+        rts
+
+; OpenCracks: the room's cracked plates (all in one row, rm_cracks) show
+; open air
+OpenCracks:
+        ldx room
+        lda rm_cracks,x
+        tax
+        lda rowlo,x
+        sta sptr
+        clc
+        adc rmoff
+        sta rptr
+        lda rowhi,x
+        sta sptr+1
+        adc rmoff+1
+        sta rptr+1
+        ldy #39
+@c:     lda (rptr),y
+        cmp #CRACKED
+        bne @n
+        lda #0
+        sta (sptr),y
+@n:     dey
+        bpl @c
+        rts
+
+; VSentry (VBI): player 3 = the sentry at sn_x, sn_top: walking (legs swap
+; every 4 px), its explosion, or nothing
+VSentry:
+        lda #0
+        sta SIZEP3
+        lda sn_x
+        clc
+        adc #48
+        sta HPOSP3
+        lda sn_top
+        clc
+        adc #VOFF
+        tax
+        ldy #0
+        lda sn_on
+        beq @boom
+        lda sn_x
+        and #4
+        beq @f
+        ldy #16
+        bne @f
+@boom:  lda sn_boom
+        beq @none
+        ldy #32
+        and #8
+        beq @f
+        ldy #48
+@f:     lda #16
+        sta vk
+@row:   lda sentry_gfx,y
+        sta P3MEM,x
+        inx
+        iny
+        dec vk
+        bne @row
+        rts
+@none:  lda #0
+        ldy #16
+@clr:   sta P3MEM,x
+        inx
+        dey
+        bne @clr
+        rts
+
+; VWaves (VBI): the shockwave's fronts, missiles 1 (left) and 2 (right):
+; 4 px wide, the 2 lines just above the floor they run on
+VWaves:
+        ldx ow_y                        ; erase where they were
+        beq @e
+        lda MMEM-2,x
+        and #$C3
+        sta MMEM-2,x
+        lda MMEM-1,x
+        and #$C3
+        sta MMEM-1,x
+@e:     lda #0
+        sta ow_y
+        lda wv_t
+        beq @x
+        lda wv_l
+        clc
+        adc #48
+        sta HPOSM1
+        lda wv_r
+        clc
+        adc #48
+        sta HPOSM2
+        lda #0
+        ldx wl_on
+        beq @l
+        ora #$0C
+@l:     ldx wr_on
+        beq @r
+        ora #$30
+@r:     sta vk
+        beq @x
+        lda wv_y
+        clc
+        adc #VOFF
+        tax
+        stx ow_y
+        lda MMEM-2,x
+        ora vk
+        sta MMEM-2,x
+        lda MMEM-1,x
+        ora vk
+        sta MMEM-1,x
+@x:     rts
+
+.segment "CODE"
+
+; ---------------------------------------------------------------------------
 ; NextHero: X = the hero after X (0 -> 1 -> 2 -> 0).
 NextHero:
         inx
@@ -1556,6 +2001,7 @@ Switch:
         sta jbuf
         sta aiming
         sta pend
+        sta slam
         lda #COYOTE_FR
         sta coyote
         lda #2                          ; redraw the waiting two over the next
@@ -1611,10 +2057,19 @@ EraseHero:
         bcs @nr
         lda (rptr),y
         cmp #BARRIER                    ; (the barrier: only while it's shut -
-        bne @put                        ; Josh, v26: switching heroes by the
+        bne @ck                         ; Josh, v26: switching heroes by the
         lda locked                      ; opened door brought it back)
         beq @put
         lda #BARRIER
+        bne @put
+@ck:    cmp #CRACKED                    ; (cracked plates: only till broken)
+        bne @put
+        ldx room
+        lda rbroke,x
+        beq @kc
+        lda #0
+        beq @put
+@kc:    lda #CRACKED
 @put:   sta (sptr),y
         iny
         dex
@@ -2840,10 +3295,39 @@ Probe:
         lda (ptr),y
         cmp #BARRIER                    ; a barred door: solid while shut
         beq @bar
+        cmp #CRACKED                    ; cracked plates: solid till broken
+        beq @cr
         tay
         lda solid_tab,y
         rts
 @bar:   lda locked
+        rts
+@cr:    ldx room
+        lda rbroke,x
+        eor #1
+        rts
+
+; CellIs: A = y, col = column: Z clear (bne) if the room's map has code
+; CRACKED there
+CellIs:
+        lsr
+        lsr
+        lsr
+        tax
+        lda rowlo,x
+        clc
+        adc rmoff
+        sta ptr
+        lda rowhi,x
+        adc rmoff+1
+        sta ptr+1
+        ldy col
+        lda (ptr),y
+        cmp #CRACKED
+        beq @y
+        lda #0
+        rts
+@y:     lda #1
         rts
 
 ; ---------------------------------------------------------------------------
@@ -2884,7 +3368,20 @@ Animate:
         beq @vis
         lda #FR_BLANK
         jmp @set
-@vis:   lda aiming                      ; fire held: arm out...
+@vis:   lda slam                        ; the ground slam: wind-up, strike,
+        beq @nsl                        ; or diving
+        cmp #2
+        bne @sl1
+        lda #FR_DIVE
+        jmp @set
+@sl1:   lda slam_t
+        cmp #SLAM_WIND
+        bcs @sl2
+        lda #FR_SLAM1
+        jmp @set
+@sl2:   lda #FR_SLAM2
+        jmp @set
+@nsl:   lda aiming                      ; fire held: arm out...
         beq @na
         cmp #1
         beq @arm
@@ -3019,7 +3516,15 @@ BodySounds:
 
 ; Colors: Jake's normal colors; from the splat on, P1 is blood red.
 Colors:
-        lda nlifts                      ; player 3: the lift's grey, or the drone
+        lda sentryrm                    ; player 3: the sentry (brass; burning
+        beq @ns                         ; when knocked over)...
+        lda sn_on
+        beq @sb
+        lda #COL_SENTRY
+        bne @p3
+@sb:    lda #COL_BOOM
+        bne @p3
+@ns:    lda nlifts                      ; ...the lift's grey, or the drone
         bne @lc
         lda d_flash
         and #2
@@ -3140,7 +3645,11 @@ Vbi:
 
         lda nlifts
         bne @lift0
-        jsr VDrone                      ; no lifts: player 3 is the drone
+        lda sentryrm
+        beq @vd
+        jsr VSentry                     ; no lifts: player 3 is the sentry...
+        jmp @lifts_done
+@vd:    jsr VDrone                      ; ...or the drone
         jmp @lifts_done
 @lift0: lda #1                          ; lifts: player 3 double width
         sta SIZEP3
@@ -3177,6 +3686,7 @@ Vbi:
         cmp #2
         beq @l2
         jsr VShots
+        jsr VWaves                      ; (Jake's shockwave: missiles 1, 2)
         jmp @nol2
 @l2:    lda #$55
         sta SIZEM
@@ -3433,7 +3943,8 @@ VShots:
         lda #$01
         bne @sz
 @nar:   lda #$00
-@sz:    sta SIZEM
+@sz:    ora #$14                        ; (missiles 1, 2 - the shockwave - wide)
+        sta SIZEM
         lda os_on                       ; erase where they were (4 lines each)
         beq @e1
         lda os_y

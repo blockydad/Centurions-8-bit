@@ -38,6 +38,11 @@ AIM_MIN = 4              # frames the arm is out before a shot leaves it
 UP_GRACE = 3             # pushed up: shoot on the 3rd frame (a late diagonal side counts)
 DIAG_V = 2               # a diagonal shot: 2 px across and 2 up a frame
 OOF_FRAMES = 16          # the "oof" pauses play this many frames (PlayOof)
+SLAM_WIND = 8            # ground slam: fist up 8 frames, then the strike...
+SLAM_END = 20            # ...and he's planted till frame 20
+WAVE_V = 2               # the shockwave: each front 2 px a frame
+WAVE_T = 12              # ...for 12 frames (24 px each way)
+WAVE_T_DIVE = 18         # ...18 after a dive (36 px)
 DOOR_DELAY = 75          # frames from the drone's explosion to the door opening
 BOMB_V, ESHOT_V, BOMB_CD, ESHOT_CD, SHOT_V, FLASH_FR, BOOM_FR = 2, 2, 30, 45, 3, 8, 48
 ARRIVE = {"left": (18, 9, 0), "right": (135, 144, 153)}   # = rooms.ARRIVE
@@ -125,6 +130,26 @@ class S:
     upedge: int = 0      # stick newly pushed up this frame
     oof: int = 0         # first hit: the "oof" plays at the start of the next step
     bar_d: int = 0       # drone destroyed: frames until the door's barrier goes
+    slam: int = 0        # Jake's ground slam: 1 on the ground (wind-up, strike,
+    slam_t: int = 0      #   recovery: slam_t counts), 2 diving at the ground
+    wv_l: int = 0        # its shockwave: two fronts running out along the floor
+    wv_r: int = 0
+    wv_y: int = 0        # (the surface they run on: its top y)
+    wv_t: int = 0        # frames the wave still runs
+    wl_on: int = 0
+    wr_on: int = 0
+    sn_on: int = 0       # the room's sentry robot: walking
+    sn_x: int = 0
+    sn_dir: int = 0      # 1 right, $FF left
+    sn_boom: int = 0     # knocked over: frames of its explosion
+    rbroke0: int = 0     # per room: its cracked plates are broken
+    rbroke1: int = 0
+    rbroke2: int = 0
+    rbroke3: int = 0
+    rbroke4: int = 0
+    rbroke5: int = 0
+    rbroke6: int = 0
+    rbroke7: int = 0
     # working values (not part of the compared state): this frame's lift
     # movements, overlap before the x move, which lift ev_* is now
     ev_dy: int = field(default=0, compare=False)
@@ -147,11 +172,16 @@ class Room:
     """One room. Rooms joined by doors belong to a World; a Room made on its
     own is a world of one (no doors)."""
 
-    def __init__(self, rows, elevators, spawn=(0, 0), solid="#=x", exits=None, drone=None):
-        # 1 solid, 0 air, 2 a barred door's barrier (solid while locked)
-        self.flat = [1 if c in solid else 2 if c == "B" else 0 for r in rows for c in r]
+    def __init__(self, rows, elevators, spawn=(0, 0), solid="#=x", exits=None, drone=None,
+                 sentry=None):
+        # 1 solid, 0 air, 2 a barred door's barrier (solid while locked),
+        # 3 a cracked plate (solid until broken)
+        self.flat = [1 if c in solid else 2 if c == "B" else 3 if c == "C" else 0
+                     for r in rows for c in r]
         self.drone = drone               # dict(path=[(x, y), ...]) or None
+        self.sentry = sentry             # dict(x1, x2, y) or None
         self.locked = 0
+        self.broke = 0
         if isinstance(elevators, dict):
             elevators = [elevators]
         # dict(x, top, bottom, wait_bottom, wait_top) each; a missing second
@@ -170,7 +200,12 @@ class Room:
             row = 23
         i = row * 40 + col
         v = self.flat[i] if i < len(self.flat) else 1
-        return self.locked if v == 2 else v
+        return self.locked if v == 2 else (0 if self.broke else 1) if v == 3 else v
+
+    def cracked(self, y, col):
+        row = min((y & 0xFF) >> 3, 23)
+        i = row * 40 + col
+        return i < len(self.flat) and self.flat[i] == 3
 
     def start(self, x, y, heroes=None):
         """State right after boot: the hero in control at (x, y) in this
@@ -204,7 +239,7 @@ class World:
     def from_rooms(cls, defs, solid="#=x"):
         """From rooms.ROOMS."""
         return cls([Room(d["map"], d["elevators"], solid=solid, exits=d["exits"],
-                         drone=d.get("drone")) for d in defs])
+                         drone=d.get("drone"), sentry=d.get("sentry")) for d in defs])
 
 
 def _set_room(room, s):
@@ -219,10 +254,15 @@ def _set_room(room, s):
     # combat: no shots flying; the room's drone unless already destroyed
     s.s_on = s.e_on = s.e_cd = s.d_hp = s.d_boom = s.d_flash = s.d_wp = s.locked = 0
     s.aiming = s.pend = s.bar_d = 0
+    s.slam = s.wv_t = s.wl_on = s.wr_on = s.sn_on = s.sn_boom = 0
     s.d_x, s.d_y = room.drone["path"][0] if room.drone else (0, 0)
     if room.drone and not getattr(s, f"rsolved{room.index}"):
         s.d_hp, s.locked = DRONE_HP, 1
+    s.sn_x, s.sn_dir = (room.sentry["x1"] if room.sentry else 0), 1
+    if room.sentry and not getattr(s, f"rsolved{room.index}"):
+        s.sn_on = 1
     room.locked = s.locked
+    room.broke = getattr(s, f"rbroke{room.index}")
     s.ent_x, s.ent_y = s.px, s.py
 
 
@@ -412,6 +452,7 @@ def step(where, s, stick):
     room = world.rooms[s.room]
     room.ev = room.lifts[0]
     room.locked = s.locked
+    room.broke = getattr(s, f"rbroke{room.index}")
     s = replace(s)
     s.lcur = 0
     if s.oof:                                    # PlayOof: play paused, nothing read
@@ -446,6 +487,7 @@ def step(where, s, stick):
     room = world.rooms[s.room]
     room.ev = room.lifts[0]
     room.locked = s.locked
+    room.broke = getattr(s, f"rbroke{room.index}")
     _both(room, s, _squash_lift)
     return s
 
@@ -489,6 +531,7 @@ def _combat(room, s):
                 else:
                     s.e_x, s.e_vx = (s.d_x - 2) & 0xFF, (-ESHOT_V) & 0xFF
                 s.e_cd, s.e_on = ESHOT_CD, 1
+    _sentry(room, s)
     # ---- the enemy's shot / bomb ----
     if s.e_on:
         s.e_x = (s.e_x + s.e_vx) & 0xFF
@@ -517,6 +560,9 @@ def _combat(room, s):
             off = s.s_x >= 159
         if off or room.probe(s.s_y, s.s_x >> 2):
             s.s_on = 0
+        elif s.sn_on and _hits_sentry(room, s, s.s_x, s.s_x + 1, s.s_y,
+                                      s.s_y + (1 if s.s_dir in (1, 0xFF) else 3)):
+            s.s_on = 0                           # armoured: the shot bounces off
         elif _shot_hits(s):
             s.d_hp -= 1
             s.d_flash = FLASH_FR
@@ -526,8 +572,86 @@ def _combat(room, s):
                 s.bar_d = DOOR_DELAY
                 setattr(s, f"rsolved{s.room}", 1)
             s.s_on = 0
+    _slam(room, s)
     _fire(room, s)
     _door_touch(room, s)
+
+
+def _sentry_top(room):
+    return (room.sentry["y"] - 16) & 0xFF
+
+
+def _hits_sentry(room, s, x0, x1, y0, y1):
+    """Does the box x0..x1, y0..y1 overlap the walking sentry (8 x 16, feet
+    on room.sentry y)?"""
+    top = _sentry_top(room)
+    return (x1 & 0xFF) >= s.sn_x and ((s.sn_x + 7) & 0xFF) >= (x0 & 0xFF) \
+        and (y1 & 0xFF) >= top and ((top + 15) & 0xFF) >= (y0 & 0xFF)
+
+
+def _sentry(room, s):
+    """SentryStep: the sentry walks its stretch of floor, 1 px a frame,
+    turning at each end; touching it hurts."""
+    if s.sn_boom:
+        s.sn_boom -= 1
+    if not s.sn_on:
+        return
+    s.sn_x = (s.sn_x + s.sn_dir) & 0xFF
+    if s.sn_x >= room.sentry["x2"]:
+        s.sn_dir = 0xFF
+    elif s.sn_x <= room.sentry["x1"]:
+        s.sn_dir = 1
+    if not s.dead and not s.inv and _hits_sentry(room, s, s.px, s.px + 6, _box_top(s), s.py + 19):
+        _hero_hit(s)
+
+
+def _slam(room, s):
+    """SlamStep: Jake's ground slam (Josh, 2026-12-02). On the ground: fist
+    up SLAM_WIND frames, then the strike - the cracked plates under him
+    break, a shockwave runs out both ways along the floor - and he stays
+    planted till SLAM_END. Diving (from the air): straight down at full
+    speed; the strike comes as he lands, with a longer wave. The wave
+    knocks the sentry over."""
+    if s.dead:
+        s.slam = 0
+    elif s.slam == 2:
+        if s.grounded:
+            _strike(room, s, WAVE_T_DIVE)
+        else:
+            s.vy = MAX_FALL
+    elif s.slam == 1:
+        s.slam_t += 1
+        if s.slam_t == SLAM_WIND:
+            _strike(room, s, WAVE_T)
+        if s.slam_t >= SLAM_END:
+            s.slam = 0
+    if s.slam:                                   # planted, no jumping, no ducking
+        s.dir = s.jbuf = s.down_held = 0
+    if s.wv_t:                                   # ---- the shockwave ----
+        s.wv_t -= 1
+        for side, v in (("l", -WAVE_V), ("r", WAVE_V)):
+            if not getattr(s, f"w{side}_on"):
+                continue
+            x = (getattr(s, f"wv_{side}") + v) & 0xFF
+            setattr(s, f"wv_{side}", x)
+            if (x >= 160 or not room.probe(s.wv_y, x >> 2)
+                    or room.probe((s.wv_y - 1) & 0xFF, x >> 2) or not s.wv_t):
+                setattr(s, f"w{side}_on", 0)     # off the floor, into a wall, or spent
+            elif s.sn_on and s.wv_y == room.sentry["y"] and s.sn_x <= x <= ((s.sn_x + 7) & 0xFF):
+                s.sn_on, s.sn_boom = 0, BOOM_FR  # knocked over
+                setattr(s, f"rsolved{s.room}", 1)
+
+
+def _strike(room, s, wave_t):
+    s.slam, s.slam_t = 1, SLAM_WIND
+    y = (s.py + 20) & 0xFF                       # the surface under his feet
+    for col in (((s.px + 1) & 0xFF) >> 2, ((s.px + 6) & 0xFF) >> 2):
+        if room.cracked(y, col) and not room.broke:
+            setattr(s, f"rbroke{s.room}", 1)
+            room.broke = 1
+    s.wv_y, s.wv_t = y, wave_t
+    s.wv_l = s.wv_r = (s.px + 3) & 0xFF
+    s.wl_on = s.wr_on = 1
 
 
 BAR_PX, BAR_TOP, BAR_BOT = 39 * 4 - 7, 19 * 8, 22 * 8 - 1
@@ -550,10 +674,20 @@ def _fire(room, s):
         return
     if s.fprev:
         s.jbuf = 0                               # fire held: no jumping, ever
+    if s.slam:
+        return
     if not s.aiming:
         if not s.fedge or room.nlifts == 2:
             return
+        if s.down_held:                          # down + fire: the melee move
+            if s.act == 0:                       # (Jake's: the ground slam)
+                if s.grounded:
+                    s.slam, s.slam_t = 1, 0
+                else:
+                    s.slam, s.vy = 2, MAX_FALL
+            return
         s.aiming, s.aim_t, s.pend = 1, 0, 0
+    s.down_held = 0                              # aiming: down doesn't duck
     s.aim_t = min(s.aim_t + 1, 255)
     rawdir = s.dir                               # (the stick's side, before planting)
     if s.grounded and s.dir:                     # planted: the stick only turns him
@@ -634,7 +768,7 @@ def _switch(room, s):
     s.px, s.py, s.facing = _hero(s, s.act)
     s.ent_x, s.ent_y, s.ftop = s.px, s.py, s.py
     s.px_f = s.py_f = s.vx = s.vy = s.jbuf = 0
-    s.aiming = s.pend = 0
+    s.aiming = s.pend = s.slam = 0
     s.coyote = COYOTE_FR
     s.xfer = SWITCH_FRAMES
 
