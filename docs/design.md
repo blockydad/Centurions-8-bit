@@ -1083,6 +1083,15 @@ third time, escalating per encounter) is retired.
      power-on is random, so every switchable bank keeps $9FFC free and the
      game picks its own). Same layout as before; banks 3-14 free (96 KB).
      Same game as v37. Josh's AVGCart supports type 14.
+   - **v39: the sentry's patrol, less rhythmic** (`dist/citadel_room_test_v39.car`, 115 tests).
+     Its patrol is a loop of legs in rooms.py (`sentry["path"]`: where it
+     walks to, then how many frames it stands there), still 1 px a frame
+     on its stretch (x 56-70): to 70, stand 20; back to 63, stand 40; to
+     67, stand 12; to 56, stand 28; to 61 and at once back to 59 (a
+     double-take), stand 16; to 70 without stopping; to 56, stand 36;
+     round again (about 4 s a loop). The servo whine stops while it stands
+     still; the clank still comes every 8 px it walks. Touching it hurts
+     standing or walking. Mirrored in the model (sn_leg, sn_wait).
      - Josh's aside: brainstorm enemies that need a mix of shooting and
        melee to beat - see the conversation of 2026-12-02.
 9. Then the missions, one at a time.

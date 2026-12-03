@@ -176,7 +176,7 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .exportzp e2_y, e2_t, e2_s, nlifts, lcur
 .export cs, locked, d_hp, d_x, d_y, d_wp, d_flash, d_boom, e_on, e_x, e_y, e_vx, e_vy, e_cd
 .export s_on, s_x, s_y, s_dir, fprev, fedge, hp, inv, hhp0, hhp1, hhp2, rsolved, dtype, dpy, bar_t
-.export slam, slam_t, wv_l, wv_r, wl_on, wr_on, wv_y, wv_t, sn_on, sn_x, sn_dir, sn_boom, rbroke
+.export slam, slam_t, wv_l, wv_r, wl_on, wr_on, wv_y, wv_t, sn_on, sn_x, sn_dir, sn_boom, sn_leg, sn_wait, rbroke
 .export aiming, aim_t, pend, upedge, oof, bar_d, doff, jake_frames, FRAMERAM
 .export sfx_req, sfx_pl, sfx_ph, oof_sample, BARGLYPH
 
@@ -247,6 +247,8 @@ sn_on:      .res 1          ; the room's sentry robot: walking
 sn_x:       .res 1
 sn_dir:     .res 1          ; 1 right, $FF left
 sn_boom:    .res 1          ; knocked over: frames of its explosion
+sn_leg:     .res 1          ; its patrol: the leg it's on (rm_sn_p0 + this in sn_px/sn_pw)
+sn_wait:    .res 1          ; ...frames it still stands there
 rbroke:     .res 8          ; per room: its cracked plates are broken
 CS_LEN = * - cs
 ; --- the current room's drone (SetRoom) ---
@@ -609,6 +611,8 @@ SetRoom:
         sta wr_on
         sta sn_on
         sta sn_boom
+        sta sn_leg
+        sta sn_wait
         sta own
         sta own+1
         ldx room
@@ -1607,33 +1611,50 @@ SetBarrier:
 ; ---------------------------------------------------------------------------
 .segment "CODE0"            ; (bank 0: switched in all through play)
 
-; SentryStep: the sentry walks its stretch of floor, 1 px a frame, turning
-; at each end; touching it hurts. Knocked over: its explosion runs down.
+; SentryStep: the sentry patrols its stretch of floor, 1 px a frame: legs
+; of (where it walks to, frames it then stands there), round and round
+; (rooms.py; Josh, after v36: less rhythmic). Touching it hurts. Knocked
+; over: its explosion runs down.
 SentryStep:
         lda sn_boom
         beq @nb
         dec sn_boom
 @nb:    lda sn_on
-        beq @x
-        lda sn_x
+        bne @on
+        rts
+@on:    lda sn_wait                     ; standing still
+        beq @go
+        dec sn_wait
+        jmp @nf
+@go:    ldy room
+        lda sn_leg
         clc
-        adc sn_dir
-        sta sn_x
-        ldy room
-        cmp rm_sn_x2,y
-        bcc @c1
+        adc rm_sn_p0,y
+        tax
+        lda sn_px,x                     ; where this leg goes
+        cmp sn_x
+        beq @arr
+        lda #1                          ; a step towards it
+        bcs @d
         lda #$FF
-        sta sn_dir
-        bne @t
-@c1:    cmp rm_sn_x1,y
-        beq @rt
-        bcs @t
-@rt:    lda #1
-        sta sn_dir
-@t:     lda sn_x                        ; a footfall every 8 px: its clank
-        and #7
-        bne @nf
+@d:     sta sn_dir
+        clc
+        adc sn_x
+        sta sn_x
+        and #7                          ; a footfall every 8 px: its clank
+        bne @nc
         SFX "SSTEP"
+@nc:    lda sn_px,x
+        cmp sn_x
+        bne @nf
+@arr:   lda sn_pw,x                     ; there: it stands, then the next leg
+        sta sn_wait
+        inc sn_leg
+        lda sn_leg
+        cmp rm_sn_pn,y
+        bcc @nf
+        lda #0
+        sta sn_leg
 @nf:    lda dead
         bne @x
         lda px                          ; his box against it
@@ -3883,9 +3904,15 @@ VSound:
         lda dhum_f,x
         sta AUDF1+6
 @dx:    lda sn_on                       ; ---- a walking sentry's servo whine,
-        beq @sx                         ; channel 4, warbling with its stride ----
-        lda sfx_ph+3
+        beq @sx                         ; channel 4, warbling with its stride;
+        lda sfx_ph+3                    ; quiet while it stands still ----
         bne @sx
+        lda sn_wait
+        beq @sw
+        lda #0
+        sta AUDC1+6
+        rts
+@sw:
         lda sn_x
         and #7
         tax

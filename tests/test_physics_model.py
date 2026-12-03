@@ -29,7 +29,7 @@ CFIELDS = ["locked", "d_hp", "d_x", "d_y", "d_wp", "d_flash", "d_boom",
            "fprev", "fedge", "hp", "inv", "hhp0", "hhp1", "hhp2"] + [f"rsolved{i}" for i in range(8)] + [
            "aiming", "aim_t", "pend", "upedge", "oof", "bar_d",
            "slam", "slam_t", "wv_l", "wv_r", "wl_on", "wr_on", "wv_y", "wv_t",
-           "sn_on", "sn_x", "sn_dir", "sn_boom"] + [f"rbroke{i}" for i in range(8)]
+           "sn_on", "sn_x", "sn_dir", "sn_boom", "sn_leg", "sn_wait"] + [f"rbroke{i}" for i in range(8)]
 LEDGE_D_TOP = 72
 
 
@@ -822,11 +822,11 @@ class ModelMatchesCartridge(unittest.TestCase):
         clear_guard_post(p)
         p.until(lambda s: s.room == 3 and s.xfer == 0, R)
         import copy
-        for k in range(0, 200, 2):                        # a plain jump onto it: hurts
-            q = copy.copy(p)
-            q.seq = []
-            q.press(0, k)
-            q.press(U | R, 12)
+        for k, j in ((k, j) for k in range(0, 400, 2) for j in (12, 8, 16)):
+            q = copy.copy(p)                              # a plain jump onto it: hurts
+            q.seq = []                                    # (v39: it stops and turns
+            q.press(0, k)                                 # mid-stretch - a few jumps)
+            q.press(U | R, j)
             q.until(lambda s: s.grounded or s.hp < p.s.hp, R, 60)
             if q.s.hp < p.s.hp:
                 break

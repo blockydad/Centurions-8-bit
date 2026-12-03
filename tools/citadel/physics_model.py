@@ -142,6 +142,8 @@ class S:
     sn_x: int = 0
     sn_dir: int = 0      # 1 right, $FF left
     sn_boom: int = 0     # knocked over: frames of its explosion
+    sn_leg: int = 0      # its patrol: the leg it's on (room.sentry["path"])
+    sn_wait: int = 0     # ...frames it still stands there
     rbroke0: int = 0     # per room: its cracked plates are broken
     rbroke1: int = 0
     rbroke2: int = 0
@@ -255,7 +257,7 @@ def _set_room(room, s):
     # combat: no shots flying; the room's drone unless already destroyed
     s.s_on = s.e_on = s.e_cd = s.d_hp = s.d_boom = s.d_flash = s.d_wp = s.locked = 0
     s.aiming = s.pend = s.bar_d = 0
-    s.slam = s.wv_t = s.wl_on = s.wr_on = s.sn_on = s.sn_boom = 0
+    s.slam = s.wv_t = s.wl_on = s.wr_on = s.sn_on = s.sn_boom = s.sn_leg = s.sn_wait = 0
     s.d_x, s.d_y = room.drone["path"][0] if room.drone else (0, 0)
     if room.drone and not getattr(s, f"rsolved{room.index}"):
         s.d_hp, s.locked = DRONE_HP, 1
@@ -594,17 +596,24 @@ def _hits_sentry(room, s, x0, x1, y0, y1):
 
 
 def _sentry(room, s):
-    """SentryStep: the sentry walks its stretch of floor, 1 px a frame,
-    turning at each end; touching it hurts."""
+    """SentryStep: the sentry patrols its stretch of floor, 1 px a frame:
+    legs of (where it walks to, frames it then stands there), round and
+    round (rooms.py; Josh, after v36: less rhythmic). Touching it hurts."""
     if s.sn_boom:
         s.sn_boom -= 1
     if not s.sn_on:
         return
-    s.sn_x = (s.sn_x + s.sn_dir) & 0xFF
-    if s.sn_x >= room.sentry["x2"]:
-        s.sn_dir = 0xFF
-    elif s.sn_x <= room.sentry["x1"]:
-        s.sn_dir = 1
+    if s.sn_wait:                                # standing still
+        s.sn_wait -= 1
+    else:
+        path = room.sentry["path"]
+        tx, tw = path[s.sn_leg]
+        if tx != s.sn_x:                         # a step towards it
+            s.sn_dir = 1 if tx > s.sn_x else 0xFF
+            s.sn_x = (s.sn_x + s.sn_dir) & 0xFF
+        if tx == s.sn_x:                         # there: it stands, then the next leg
+            s.sn_wait = tw
+            s.sn_leg = (s.sn_leg + 1) % len(path)
     if not s.dead and _hits_sentry(room, s, s.px, s.px + 6, _box_top(s), s.py + 19):
         if s.slam == 2:                          # diving onto it: he knocks it over
             s.sn_on, s.sn_boom = 0, BOOM_FR

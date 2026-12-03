@@ -666,7 +666,9 @@ lines.append("")
 lines.append("; per room (index = room number): its lifts (1 or 2: lift 0 at")
 lines.append("; [room], lift 1 at [NROOMS + room]), pipe columns, neighbours")
 cols = {"rm_nl": [], "rm_left": [], "rm_right": [], "rm_drone": [], "rm_wp0": [], "rm_nwp": [],
-        "rm_sentry": [], "rm_sn_x1": [], "rm_sn_x2": [], "rm_sn_y": [], "rm_cracks": []}
+        "rm_sentry": [], "rm_sn_x1": [], "rm_sn_x2": [], "rm_sn_y": [], "rm_cracks": [],
+        "rm_sn_p0": [], "rm_sn_pn": []}
+sn_px, sn_pw = [], []
 wp_x, wp_y = [], []
 for i, room in enumerate(ROOMS):
     cols["rm_nl"].append(len(room["elevators"]))
@@ -679,6 +681,11 @@ for i, room in enumerate(ROOMS):
     cols["rm_sn_x1"].append(sn["x1"] if sn else 0)
     cols["rm_sn_x2"].append(sn["x2"] if sn else 0)
     cols["rm_sn_y"].append(sn["y"] if sn else 0)
+    cols["rm_sn_p0"].append(len(sn_px))          # its patrol: legs in sn_px / sn_pw
+    cols["rm_sn_pn"].append(len(sn["path"]) if sn else 1)
+    for x, w in (sn["path"] if sn else [(0, 0)]):
+        sn_px.append(x)
+        sn_pw.append(w)
     crow = sorted({r for r, row in enumerate(room["map"]) if "C" in row})
     assert len(crow) <= 1, room["name"]          # (OpenCracks clears one row)
     cols["rm_cracks"].append(crow[0] if crow else 0)
@@ -703,6 +710,7 @@ for k in range(2):
                        ("rm_pipe", pipe)):
             lcols[key].append(v)
 cols["wp_x"], cols["wp_y"] = wp_x, wp_y
+cols["sn_px"], cols["sn_pw"] = sn_px, sn_pw
 cols["rm_pf3"] = [COL_LASER if room.get("drone") or room.get("sentry") else COLORS["PF3"]
                   for room in ROOMS]
 for k, vals in list(cols.items()) + list(lcols.items()):

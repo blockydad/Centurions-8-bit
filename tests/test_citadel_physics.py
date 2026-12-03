@@ -1384,14 +1384,29 @@ class Sound(RoomBase):
         p.until(lambda s: s.room == 3 and s.xfer == 0, M.R)
         heard = self.heard_during(p.seq, 60)
         self.assertIn("sstep", heard)
+        # (v39: it stands still now and then - the whine while it walks
+        # its longest leg, 56 to 70; quiet while it stands at 63)
+        for _ in range(600):
+            if (self.a.peek("sn_leg"), self.a.peek("sn_wait"), self.a.peek("sn_x")) == (0, 0, 56):
+                break
+            self.a.run(1)
         fmt = self.a.rec("/tmp/a8_sentry.raw")
-        self.a.run(40)
+        self.a.run(12)
         self.a.rec(None)
         x = self.a.pcm("/tmp/a8_sentry.raw", fmt)
         f = np.fft.rfftfreq(len(x), 1 / fmt[0])
         pw = np.abs(np.fft.rfft(x * np.hanning(len(x)))) ** 2
         band = pw[(f > 420) & (f < 520)].max() / (pw[(f > 60) & (f < 1500)].mean() + 1e-12)
         self.assertGreater(band, 8)                        # the whine
+        for _ in range(600):
+            if self.a.peek("sn_leg") == 2 and self.a.peek("sn_x") == 63:
+                break
+            self.a.run(1)
+        self.a.run(8)                                      # (its last clank dies away)
+        fmt = self.a.rec("/tmp/a8_sentry3.raw")
+        self.a.run(26)
+        self.a.rec(None)
+        self.assertLess(np.std(self.a.pcm("/tmp/a8_sentry3.raw", fmt)), 0.002)   # standing: quiet
         M.slam_sentry(p)
         self.setUp()
         self.replay(p.seq)
@@ -1446,6 +1461,34 @@ class SentryHall(RoomBase):
 
     def cell(self, r, c):
         return self.a.mem(0x2000 + r * 40 + c)[0]
+
+    def test_sentry_patrol_is_not_a_metronome(self):
+        """Josh, after v36: its patrol less rhythmic. It stands still for
+        different lengths of time and turns short of its stretch's ends
+        too - the legs in rooms.py, played by the cartridge."""
+        from rooms import ROOMS
+        path = ROOMS[3]["sentry"]["path"]
+        self.arrive()
+        xs = []
+        for _ in range(2 * sum(w for _, w in path) + 4 * 14 * len(path)):
+            xs.append(self.a.peek("sn_x"))
+            self.a.run(1)
+        runs, n = [], 1                                    # how long it stands still
+        for a, b in zip(xs, xs[1:]):
+            if a == b:
+                n += 1
+            else:
+                if n > 1:
+                    runs.append(n)
+                n = 1
+        self.assertGreaterEqual(len(set(runs)), 4)         # pauses of different lengths
+        turns = {xs[i] for i in range(1, len(xs) - 1)
+                 if (xs[i] - xs[i - 1]) * (xs[i + 1] - xs[i]) < 0}
+        stops = {xs[i] for i in range(1, len(xs) - 1)
+                 if xs[i] != xs[i - 1] and xs[i] == xs[i + 1]}
+        self.assertTrue({x for x, _ in path} <= turns | stops, (turns, stops))
+        self.assertTrue(any(56 < x < 70 for x in turns | stops))   # turns short of the ends
+        self.assertEqual((min(xs), max(xs)), (56, 70))     # on its stretch
 
     def test_sentry_drawn_walking(self):
         self.arrive()

@@ -176,7 +176,12 @@ ROOMS.append(
          # floor, or diving onto it, knocks it over. Up the stairs, the
          # chamber with the way on is roofed over: dive onto the cracked
          # plates to drop in. Inside, ledges lead back up through the hole.
-         sentry=dict(x1=56, x2=70, y=176)))
+         # Its patrol (Josh, after v36: less rhythmic): legs of (where it
+         # walks to, frames it then stands there), round and round from x1
+         # - uneven turns, a double-take, pauses of different lengths.
+         sentry=dict(x1=56, x2=70, y=176,
+                     path=[(70, 20), (63, 40), (67, 12), (56, 28),
+                           (61, 0), (59, 16), (70, 0), (56, 36)])))
 
 # Josh (after v34): arriving through a door, a hero gets room to get his
 # bearings - no enemy right on top of him, at least in the early rooms of
@@ -256,6 +261,9 @@ for _i, _room in enumerate(ROOMS):
         _x0, _x1 = min(_ax), max(_ax) + 6                 # the heroes' boxes
         if _room["sentry"]:
             _sn = _room["sentry"]
+            # its patrol stays on its stretch and comes back to where it starts
+            assert all(_sn["x1"] <= _x <= _sn["x2"] and 0 <= _w <= 255 for _x, _w in _sn["path"]), _room["name"]
+            assert _sn["path"][-1][0] == _sn["x1"] and 1 <= len(_sn["path"]) <= 32, _room["name"]
             assert _sn["x1"] >= _x1 + CUSHION or _sn["x2"] + 7 <= _x0 - CUSHION, (_room["name"], _side)
         if _room["drone"]:
             _dx, _dy = _room["drone"]["path"][0]
