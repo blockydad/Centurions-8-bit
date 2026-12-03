@@ -96,16 +96,17 @@ class RoomBase(unittest.TestCase):
 
 
 class Cartridge(RoomBase):
-    """The 64 KB XEGS cartridge (type 13): eight 8 KB banks."""
+    """The 128 KB XEGS cartridge (type 14): sixteen 8 KB banks (bank 15
+    fixed at $A000). Before v38: 64 KB (type 13)."""
 
-    def test_is_a_64k_xegs_cartridge_and_boots_into_the_room(self):
+    def test_is_a_128k_xegs_cartridge_and_boots_into_the_room(self):
         car = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
                                 "build", "citadel.car"), "rb").read()
         self.assertEqual(car[:4], b"CART")
-        self.assertEqual(int.from_bytes(car[4:8], "big"), 13)
-        self.assertEqual(len(car), 16 + 65536)
+        self.assertEqual(int.from_bytes(car[4:8], "big"), 14)
+        self.assertEqual(len(car), 16 + 131072)
         rom = car[16:]
-        for b in range(7):                               # no "right cartridge" in any bank
+        for b in range(15):                              # no "right cartridge" in any bank
             self.assertNotEqual(rom[b * 0x2000 + 0x1FFC], 0, f"bank {b}")
         # the hero frames were copied from bank 1 into RAM at power-on
         lbl = self.a.lbl

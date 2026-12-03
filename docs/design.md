@@ -207,10 +207,20 @@ tentative - details to tinker with):**
   should be switched to.
 - Shielding is limited to a set number of uses for all of Dominion
   Descent (no exploiting).
-- Open (Claude's questions for Josh): what an exposed, unattended
-  Centurion suffers; what space does with no shields left; the numbers
-  (timer length, shield length, shield count); where the on-screen
-  timer and warning live (a status line).
+- **Josh's answers (2026-12-02):**
+  1. A shield runs out before the player switches back: that Centurion
+     at once takes the equivalent of a hit; still not switched back to
+     after a further interval (5 s to start with), he dies.
+  2. No shields left: space still switches, and the vulnerability timer
+     doubles (Claude's reading: the left-behind Centurion is unshielded,
+     and the interval before he dies doubles to 10 s; to confirm). May be
+     revisited if scenarios make it unplayable.
+  3. Numbers to start from (Claude's: 15 min clock, 45 s shields, 5
+     shields) are fine as *game* time, not real minutes: today's test
+     challenges are far too simple to justify them; they get tuned once
+     real, harder challenges exist.
+- Still open: where the on-screen timer and warning live (a status line,
+  top or bottom).
 
 **Next build (Josh, 2026-12-02): remove the waiting (inactive)
 Centurions from the test rooms** - the design is moving away from them
@@ -1066,6 +1076,13 @@ third time, escalating per encounter) is retired.
      stays for now). Space still switches: the next hero appears where
      he was last left. Josh: fine; the switching itself isn't worth polishing - the
      shield-and-switch replaces it.
+   - **v38: the 128 KB cartridge** (`dist/citadel_room_test_v38.car`).
+     XEGS 128 KB (.car type 14, `src/cart128.cfg`): sixteen 8 KB banks,
+     bank 15 fixed at $A000, the four low bits written to $D500 pick the
+     bank at $8000 (atari800 DOC/cart.txt; on real hardware the bank at
+     power-on is random, so every switchable bank keeps $9FFC free and the
+     game picks its own). Same layout as before; banks 3-14 free (96 KB).
+     Same game as v37. Josh's AVGCart supports type 14.
      - Josh's aside: brainstorm enemies that need a mix of shooting and
        melee to beat - see the conversation of 2026-12-02.
 9. Then the missions, one at a time.
