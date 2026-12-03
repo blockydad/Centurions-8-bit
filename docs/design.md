@@ -84,6 +84,24 @@ save would set them up for the transfer and restore the sound settings
 afterwards. A cartridge alone can't store anything; saving needs a disk
 drive (or the SD-card disk emulation some multicarts offer).
 
+### Enemy numbers per room (Decided, Josh, 2026-12-03)
+- Enemies get more numerous room by room as each Centurion's Dominion
+  path goes on, by mixing every sprite trick available. With one
+  Centurion drawn (players 0-2) and no lifts:
+  1. player 3: one free-moving sprite enemy (today's drone / sentry);
+  2. the four missiles as a fifth player: a second sprite enemy (shots
+     then drawn as background characters);
+  3. reusing player 3 (and the fifth player) further down the screen,
+     repositioned mid-frame: about 3-5 sprite enemies, no two sharing a
+     horizontal band - suits rooms of stacked floors. Not built yet:
+     to be proven in the emulator first;
+  4. enemies drawn as background characters (turrets, wall guns,
+     crawlers, energy fields): several more, coarser movement, room
+     colours only.
+- Lifts take sprites too (lift 1 player 3, lift 2 the missiles), so each
+  room trades lifts against enemies. The room generator gets these
+  limits as rules per room type.
+
 ### Difficulty levels (Proposed, Josh asked if feasible: yes)
 - Chosen once on the start screen. Three levels, named after characters
   from the show (Decided, Josh, 2026-12-03):
