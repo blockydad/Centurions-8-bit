@@ -85,8 +85,12 @@ afterwards. A cartridge alone can't store anything; saving needs a disk
 drive (or the SD-card disk emulation some multicarts offer).
 
 ### Difficulty levels (Proposed, Josh asked if feasible: yes)
-- Chosen once on the start screen, e.g. Easy / Normal / Hard.
-- Cheap on a 64 KB cartridge: one small table of numbers per level
+- Chosen once on the start screen. Three levels, named after characters
+  from the show (Decided, Josh, 2026-12-03):
+  - **Lucy**: Easy
+  - **Traumatizer**: Intermediate
+  - **Uniborg**: Hard
+- Cheap on the cartridge (128 KB since v38): one small table of numbers per level
   (enemy speed, fire rate and hit points, how many hits or lives the
   heroes get, capsule contents), read by the same code: a few dozen bytes,
   no extra levels or art.
