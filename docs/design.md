@@ -213,7 +213,7 @@ tentative - details to tinker with):**
      after a further interval (5 s to start with), he dies.
   2. No shields left: space still switches, and the vulnerability timer
      doubles (Claude's reading: the left-behind Centurion is unshielded,
-     and the interval before he dies doubles to 10 s; to confirm). May be
+     and the interval before he dies doubles to 10 s; confirmed by Josh). May be
      revisited if scenarios make it unplayable.
   3. Numbers to start from (Claude's: 15 min clock, 45 s shields, 5
      shields) are fine as *game* time, not real minutes: today's test
