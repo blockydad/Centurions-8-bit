@@ -1064,7 +1064,8 @@ third time, escalating per encounter) is retired.
    - **v37** (`dist/citadel_room_test_v37.car`, 114 tests): the waiting heroes are
      no longer drawn (SHOW_WAITING = 0 in src/citadel.s; the drawing code
      stays for now). Space still switches: the next hero appears where
-     he was last left.
+     he was last left. Josh: fine; the switching itself isn't worth polishing - the
+     shield-and-switch replaces it.
      - Josh's aside: brainstorm enemies that need a mix of shooting and
        melee to beat - see the conversation of 2026-12-02.
 9. Then the missions, one at a time.
