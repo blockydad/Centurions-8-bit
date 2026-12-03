@@ -216,8 +216,7 @@ tentative - details to tinker with):**
 Centurions from the test rooms** - the design is moving away from them
 and they get in the way of testing. Space still switches meanwhile
 (Josh: option A): the hero left behind just isn't drawn; the next one
-appears where he was last left. Built after Josh's hardware test of
-v36.
+appears where he was last left. Built in v37.
 
 **Max's melee (Josh, 2026-12-02): a shoulder charge that doubles as a
 push.** Triggered (down + fire) with a gap of more than a set number of
@@ -1058,6 +1057,14 @@ third time, escalating per encounter) is retired.
      sentry's sound - a quiet servo whine (pure tone ~430-500 Hz)
      warbling with its stride on channel 4, and a gritty clank every
      other step; gone once it's knocked over.
+   - **Josh tested v36 on the 800XL: the sound problems are all fixed.**
+     Next for the sentry (a later build): give its patrol some
+     irregularity (pauses, varied stride) so its clanks aren't so
+     rhythmic.
+   - **v37** (`dist/citadel_room_test_v37.car`, 114 tests): the waiting heroes are
+     no longer drawn (SHOW_WAITING = 0 in src/citadel.s; the drawing code
+     stays for now). Space still switches: the next hero appears where
+     he was last left.
      - Josh's aside: brainstorm enemies that need a mix of shooting and
        melee to beat - see the conversation of 2026-12-02.
 9. Then the missions, one at a time.

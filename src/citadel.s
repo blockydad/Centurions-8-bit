@@ -27,6 +27,10 @@ SCREEN  = $2000             ; 40 x 24 room characters (960 bytes)
 CHARRAM = $2800             ; the character set, copied to RAM (waiting heroes
                             ; are drawn into glyphs 96-119)
 HGLYPH  = 96
+SHOW_WAITING = 0            ; the two waiting heroes drawn in the room? (Josh,
+                            ; after v36: no - the Dominion design is moving to
+                            ; separate missions; space still switches, the next
+                            ; hero appearing where he was last left)
 PMG     = $3000             ; player/missile area (2 KB aligned)
 FRAMERAM = $3800            ; hero frames, copied from bank 1 at power-on
 CARTBANK = $D500            ; XEGS cartridge: write a bank number (0-7) here
@@ -2210,6 +2214,9 @@ GlyphPtr:
 ; his pixels laid over it. The standby images come pre-shifted for each of
 ; the 4 pixel offsets in a cell (make_assets.py), so this fits in a frame.
 DrawHero:
+.if SHOW_WAITING = 0
+        rts                             ; (not drawn - Josh, after v36)
+.endif
         jsr HeroCells
         lda slot                        ; the slot's 12 glyphs: gb, cbase
         beq @g0

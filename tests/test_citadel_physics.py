@@ -555,15 +555,16 @@ class DuckAndLift(RoomBase):
     def test_pipe_reaches_from_the_floor_to_the_lift(self):
         pipe_col = (LIFT_X0 + 4) // 4
         for frames in (1, 50, 30, 40, 200):              # lift at various heights
-            self.a.run(frames)
-            ev = self.a.peek("ev_y")
+            self.a.run(frames - 1)
+            ev0 = self.a.peek("ev_y")                    # (the pipe may still show the
+            self.a.run(1)                                # previous frame's lift: a row
+            ev = self.a.peek("ev_y")                     # it was or wasn't in then is
             col = [self.a.mem(0x2000 + r * 40 + pipe_col, 2) for r in range(1, 22)]
-            top = ev + 4                                 # pipe starts under the lift
-            for r, (lc, rc) in zip(range(1, 22), col):
-                fill = max(0, min(8, r * 8 + 8 - top))
-                if fill == 0:
+            for r, (lc, rc) in zip(range(1, 22), col):   # either way; v37 shifted the
+                fills = [max(0, min(8, r * 8 + 8 - (e + 4))) for e in (ev0, ev)]   # timing)
+                if not any(fills):
                     self.assertEqual((lc, rc), (0, 0), f"row {r}, lift {ev}")
-                else:
+                elif all(fills):
                     self.assertTrue(lc & 0x80 and rc & 0x80, f"row {r}, lift {ev}")
 
     def test_pipe_is_grey_with_a_checkered_shadow_edge(self):
@@ -760,17 +761,18 @@ HERO_X = [100, 60, 84]
 
 
 class Heroes(RoomBase):
-    """Three heroes: space switches; the two waiting are drawn into the room."""
+    """Three heroes: space switches; the two waiting aren't drawn (v37)."""
 
     def drawn_cells(self, x):
         """Screen codes of the 3 x 4 cells a hero standing at x covers."""
         return [self.a.mem(0x2000 + r * 40 + c)[0] & 0x7F
                 for r in range(FLOOR_Y // 8, FLOOR_Y // 8 + 3) for c in range(x // 4, x // 4 + 3)]
 
-    def test_the_two_waiting_heroes_are_drawn_in_the_room(self):
-        for x in HERO_X[1:]:                      # Ace and Max: hero glyphs
-            self.assertTrue(all(96 <= g < 120 for g in self.drawn_cells(x)), x)
-        self.assertFalse(any(96 <= g < 120 for g in self.drawn_cells(100)))   # Jake: a sprite
+    def test_the_two_waiting_heroes_are_not_drawn(self):
+        """Josh, after v36: the waiting heroes are no longer drawn (the
+        design moves to separate missions)."""
+        for x in HERO_X:
+            self.assertFalse(any(96 <= g < 120 for g in self.drawn_cells(x)), x)
 
     def test_space_switches_jake_ace_max_and_back(self):
         for k in (1, 2, 0):
@@ -779,10 +781,8 @@ class Heroes(RoomBase):
             self.assertEqual(self.a.peek("act"), k)
             self.assertEqual(int(self.s()["x"]), HERO_X[k])
             self.assertEqual(tuple(self.a.mem(0x02C0, 3)), HERO_COLORS[k])   # his colors
-            waiting = [HERO_X[j] for j in range(3) if j != k]
-            for x in waiting:
-                self.assertTrue(all(96 <= g < 120 for g in self.drawn_cells(x)), (k, x))
-            self.assertFalse(any(96 <= g < 120 for g in self.drawn_cells(HERO_X[k])), k)
+            for x in HERO_X:                      # (no one drawn as he waits)
+                self.assertFalse(any(96 <= g < 120 for g in self.drawn_cells(x)), (k, x))
 
     def test_switching_pauses_play_two_frames(self):
         self.a.run(1, key=" ")
