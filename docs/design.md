@@ -261,6 +261,11 @@ tentative - details to tinker with):**
     escalate too (harder puzzles, savvier drones and sentries, ...).
   - The status line therefore shows: the countdown, shields left, and
     each Centurion's lives (not on Lucy).
+  - (Josh, 2026-12-04) Status line look: Claude mocks one up, Josh
+    reacts. Continue screen: an arcade "CONTINUE? 9... 8..." countdown,
+    showing the continues left. **Lives and continues are cumulative
+    across the whole game**, not per mission - and there will be ways to
+    earn extra lives along the way.
 
 **Next build (Josh, 2026-12-02): remove the waiting (inactive)
 Centurions from the test rooms** - the design is moving away from them
