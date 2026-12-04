@@ -1150,6 +1150,8 @@ third time, escalating per encounter) is retired.
      after v41: the v41 smoke looked oddly clumpy), only coloured medium
      grey (P0/P2 $08) and white (P1 $0E), after the same electric flicker.
      The smoke frames and the double-width drawing are gone. Sizzle as booked.
+     **Josh, after v43: the energy-door death is booked; the sentry's sound
+     (v42) checks out.**
      - Josh's aside: brainstorm enemies that need a mix of shooting and
        melee to beat - see the conversation of 2026-12-02.
 9. Then the missions, one at a time.
