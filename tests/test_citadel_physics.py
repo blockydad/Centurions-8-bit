@@ -1474,6 +1474,16 @@ class Sound(RoomBase):
         f = np.fft.rfftfreq(len(x), 1 / fmt[0])
         band = pw[(f > 420) & (f < 520)].max() / (pw[(f > 60) & (f < 1500)].mean() + 1e-12)
         self.assertGreater(band, 8)                        # standing: the whine goes on
+        # (Josh, after v40: its wobble too - the pitch, frame by frame,
+        # still swings across its range while it stands)
+        n = fmt[0] // 60
+        hz = []
+        for k in range(len(x) // n):
+            w = x[k * n:(k + 1) * n] - x[k * n:(k + 1) * n].mean()
+            ac = np.correlate(w, w, "full")[n - 1:]
+            lo, hi = fmt[0] // 560, fmt[0] // 400           # periods of 400-560 Hz
+            hz.append(fmt[0] / (lo + int(np.argmax(ac[lo:hi]))))
+        self.assertGreater(max(hz) - min(hz), 25, hz)      # the wobble
         M.slam_sentry(p)
         self.setUp()
         self.replay(p.seq)

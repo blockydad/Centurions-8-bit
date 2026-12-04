@@ -1137,6 +1137,14 @@ third time, escalating per encounter) is retired.
        to bank 0 (in whenever the VBI plays them), and the unused waiting-
        hero images moved out of bank 0 to bank 3 (the code asserts
        SHOW_WAITING = 0 until they're moved back).
+     - Josh, after v41: the sizzle is **booked**. The smoke looked oddly
+       clumpy: v43 makes the evaporation exactly the zap's, in greys.
+   - **v42** (`dist/citadel_room_test_v42.car`): the sentry's whine *and*
+     its wobble are steady (Josh, after v40: v40 kept the whine on but its
+     wobble still followed its steps, so it stalled whenever the sentry
+     stopped - still glitchy). The wobble now steps one value a frame
+     (RTCLOK2 & 7), the same 8-frame swing as when it walked; only the
+     clank follows its steps.
      - Josh's aside: brainstorm enemies that need a mix of shooting and
        melee to beat - see the conversation of 2026-12-02.
 9. Then the missions, one at a time.

@@ -122,7 +122,8 @@ for _f in DRONE_HUM["audf"]:
 
 # The sentry's servo whine (Josh, after v35), on channel 4 while it walks:
 # a third profile, neither the lifts' low soft tones nor the drone's raspy
-# rotor - a quiet mid-pitched pure tone (~430-500 Hz) warbling with its
-# stride (one value per px of its walk, sn_x & 7), broken by its footfall
-# clank every 8 px ("sstep").
+# rotor - a quiet mid-pitched pure tone (~430-500 Hz) with a wobble, one
+# value a frame round and round (v42; Josh, after v40: whine and wobble
+# both steady, walking or standing - only the footfall clank, "sstep",
+# every 8 px it walks, follows its movement).
 SENTRY_WHINE = dict(dist=PURE, vol=2, audf=(70, 68, 66, 64, 63, 64, 66, 68))

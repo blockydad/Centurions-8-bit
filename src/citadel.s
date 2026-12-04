@@ -3972,12 +3972,12 @@ VSound:
         tax
         lda dhum_f,x
         sta AUDF1+6
-@dx:    lda sn_on                       ; ---- a walking sentry's servo whine,
-        beq @sx                         ; channel 4, warbling with its stride;
-        lda sfx_ph+3                    ; on while it stands still too (Josh,
-        bne @sx                         ; after v39: a cut-out sounds like a glitch) ----
-        lda sn_x
-        and #7
+@dx:    lda sn_on                       ; ---- a live sentry's servo whine,
+        beq @sx                         ; channel 4: on, and warbling, all the
+        lda sfx_ph+3                    ; time - walking or standing (Josh, after
+        bne @sx                         ; v39/v40: any break sounds like a glitch) ----
+        lda RTCLOK2                     ; (its wobble: one step a frame, as
+        and #7                          ; when it walked 1 px a frame)
         tax
         lda swhine_f,x
         sta AUDF1+6
