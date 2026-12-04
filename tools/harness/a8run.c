@@ -6,6 +6,7 @@
                       4 left, 8 right), TRIG (1 = fire pressed) and KEY (an
                       ASCII code held down, e.g. 32 = space; 0 = none) -> "ok FRAME"
      peek ADDR LEN    hex ADDR, decimal LEN -> "hex bytes"
+     pc               the 6502's program counter (debugging) -> "hex"
      poke ADDR HEX    write the bytes HEX (pairs of hex digits) to RAM from hex
                       ADDR (tools: e.g. a sound to audition) -> "ok"
      shot FILE        write the screen as a binary PPM (384x240) -> "ok"
@@ -20,6 +21,7 @@
 #include <string.h>
 #include "libatari800.h"
 void POKEY_PutByte(unsigned short addr, unsigned char byte);   /* (pokey.h) */
+extern unsigned short CPU_regPC;                                  /* (cpu.h) */
 
 extern int Colours_table[256];
 
@@ -60,6 +62,8 @@ int main(int argc, char **argv)
 			unsigned char *m = libatari800_get_main_memory_ptr();
 			for (unsigned i = 0; i < b; i++) printf("%02x", m[(a + i) & 0xffff]);
 			printf("\n");
+		} else if (!strcmp(cmd, "pc")) {
+			printf("%04x\n", CPU_regPC);
 		} else if (!strcmp(cmd, "poke")) {
 			static char hex[4096];
 			sscanf(line, "%*s %x %4095s", &a, hex);

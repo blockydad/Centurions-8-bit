@@ -1295,6 +1295,22 @@ third time, escalating per encounter) is retired.
      6. three short solo paths to the citadel door; all three there:
         placeholder final-battle screen; time out / lives out: game over
         -> Continue screen.
+   - **v50: step 1, the status line** (`dist/citadel_room_test_v50.car`, 139 tests).
+     Under the room (after 2 blank lines), one line of mode 2 text in the
+     OS's own font (ROM, page $E0) - the game's charset holds only room
+     graphics: `TIME 15:00  SHIELD 5  JAKE 5 ACE 5 MAX 5` (40 characters,
+     RAM at $2400), light text (COLPF1 $0C) on deep blue (COLPF2 $90); the
+     hero in control's name in inverse. A display list interrupt on the
+     room's last row switches font and colours for that line (the OS VBI's
+     shadows put the room's back each frame). The countdown (placeholder
+     15:00, game time) ticks a second every 60 frames and stops at 00:00;
+     shields and lives are placeholders (nothing uses them yet). Lessons:
+     - nothing may sit between the boot code and Main - the boot runs on
+       into it (the first try put the DLI routine there: the boot fell
+       into its RTI and crashed; found with a new harness command, "pc");
+     - memory: banks 0 and 15 were full - the sound-effect tables now
+       live in bank 3 and are copied to RAM ($2C00) at power-on, like the
+       hero frames. Next squeeze: the room maps (a RAM copy per room).
    - **v47: Max's melee, and a room that needs it**
      (`dist/citadel_room_test_v47.car`, 133 tests; Josh, 2026-12-03).
      - **Shoulder charge:** on the ground, fire held, the stick one way then

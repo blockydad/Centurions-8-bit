@@ -866,8 +866,8 @@ lines.append("; sound effects (tools/citadel/sfx.py): per frame AUDC, AUDF; AUDC
 for i, (name, (ch, frames)) in enumerate(EFFECTS.items()):
     lines.append(f"SFX_{name.upper()} = {i + 1}   ; channel {ch}")
     lines.append(f"SFXCH_{name.upper()} = {ch - 1}")
-lines.append('.segment "BANK0"      ; (v41: the fixed bank was full; bank 0 is in')
-lines.append("                      ; whenever the VBI plays them)")
+lines.append('.segment "SFXDATA"    ; (v50: kept in bank 3, copied to RAM at power-on -')
+lines.append("                      ; banks 0 and 15 are full; the VBI plays them from RAM)")
 for name, (ch, frames) in EFFECTS.items():
     lines.append(f"sfx_{name}: .byte " + ",".join(f"${c:02X},${f:02X}" for c, f in frames) + ",0")
 lines.append('.segment "RODATA"')
@@ -883,6 +883,22 @@ lines.append("hum_f: .byte " + ",".join(str(v) for lf in LIFT_HUM["lifts"] for v
 lines.append(".export " + ", ".join(f"sfx_{n}" for n in EFFECTS))
 lines.append("sfx_lo: .byte " + ",".join(f"<sfx_{n}" for n in EFFECTS))
 lines.append("sfx_hi: .byte " + ",".join(f">sfx_{n}" for n in EFFECTS))
+# the status line (v50; Josh: at the bottom): mode 2 text in the OS's own
+# font - 40 characters, ANTIC codes (ATASCII 32-95 -> 0-63). Placeholder
+# numbers: the countdown from TIME_MIN, 5 shields, 5 lives each.
+STATUS_TEXT = "TIME 15:00  SHIELD 5  JAKE 5 ACE 5 MAX 5"
+assert len(STATUS_TEXT) == 40
+lines.append(".segment \"RODATA\"")
+lines.append("status_tmpl: .byte " + ",".join(str(ord(ch) - 32) for ch in STATUS_TEXT))
+lines.append("TIME_MIN = 15          ; the countdown starts here (placeholder, game time)")
+lines.append(f"ST_MIN = {STATUS_TEXT.index('15')}")
+lines.append(f"ST_SEC = {STATUS_TEXT.index(':') + 1}")
+lines.append(f"ST_ZERO = {ord('0') - 32}")
+_nm = [(STATUS_TEXT.index(n), STATUS_TEXT.index(n) + len(n)) for n in ("JAKE", "ACE", "MAX")]
+lines.append("st_nm0: .byte " + ",".join(str(a) for a, _ in _nm) + "   ; the names: first...")
+lines.append("st_nm1: .byte " + ",".join(str(b) for _, b in _nm) + "   ; ...and one past the last")
+lines.append("COL_STATBG = $90       ; status line: deep blue...")
+lines.append("COL_STATFG = $0C       ; ...light text")
 open(os.path.join(OUT, "citadel_assets.inc"), "w").write("\n".join(lines) + "\n")
 
 charset = []

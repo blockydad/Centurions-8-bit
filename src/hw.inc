@@ -36,6 +36,9 @@ SIZEP1   = $D009
 SIZEP2   = $D00A
 SIZEP3   = $D00B
 SIZEM    = $D00C
+COLPF1   = $D017    ; (mode 2 text: its luminance)
+COLPF2   = $D018    ; (mode 2 text: its background)
+COLBK    = $D01A
 GRACTL   = $D01D
 
 ; --- ANTIC ---

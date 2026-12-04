@@ -1789,3 +1789,63 @@ class Breach(RoomBase):
                          [crate, crate + 1, crate + 2, crate + 3])
         self.assertNotIn(self.cell(20, 12), range(crate, crate + 4))    # its old cells: the room's
         self.assertNotIn(self.cell(21, 13), range(crate, crate + 4))
+
+
+class StatusLine(RoomBase):
+    """v50 (Josh, 2026-12-04: at the bottom): the countdown, shields and
+    lives on a text line under the room - the OS's own font, its own
+    colours (a display list interrupt). Placeholder numbers; only the
+    countdown moves."""
+
+    def text(self):
+        return bytes(c & 0x7F for c in self.a.mem(self.a.lbl["STATUS"], 40))
+
+    def test_reads_as_placed(self):
+        t = "".join(chr(c + 32) for c in self.text())
+        self.assertEqual(t[:4], "TIME")
+        self.assertEqual(t[10:], "  SHIELD 5  JAKE 5 ACE 5 MAX 5")
+        inv = [c >> 7 for c in self.a.mem(self.a.lbl["STATUS"], 40)]
+        self.assertEqual([i for i in range(40) if inv[i]], [22, 23, 24, 25])   # JAKE: in control
+
+    def test_countdown_ticks_once_a_second_and_stops_at_zero(self):
+        def mmss():
+            t = "".join(chr(c + 32) for c in self.text())
+            return t[5:10]
+        while self.a.peek("tfr") != 0:
+            self.a.run(1)
+        start = (self.a.peek("tmin"), self.a.peek("tsec"))
+        self.a.run(60)
+        m, sec = self.a.peek("tmin"), self.a.peek("tsec")
+        self.assertEqual(m * 60 + sec, start[0] * 60 + start[1] - 1)
+        self.assertEqual(mmss(), f"{m:02d}:{sec:02d}")
+        self.a.poke(self.a.lbl["tmin"], [1])                # (fast-forward: 1:01)
+        self.a.poke(self.a.lbl["tsec"], [1])
+        self.a.run(120)
+        self.assertEqual(mmss(), "00:59")                  # over the minute
+        self.a.poke(self.a.lbl["tmin"], [0])
+        self.a.poke(self.a.lbl["tsec"], [2])
+        self.a.run(300)
+        self.assertEqual((self.a.peek("tmin"), self.a.peek("tsec"), mmss()), (0, 0, "00:00"))
+
+    def test_the_hero_in_control_is_in_inverse(self):
+        self.a.run(1, key=" ")
+        self.a.run(8)
+        self.assertEqual(self.a.peek("act"), 1)
+        inv = [c >> 7 for c in self.a.mem(self.a.lbl["STATUS"], 40)]
+        self.assertEqual([i for i in range(40) if inv[i]], [29, 30, 31])       # ACE
+
+    def test_drawn_under_the_room_in_the_os_font(self):
+        """On screen: a line of light text on deep blue under the room's
+        last row; the room itself drawn as before (its colours, its font)."""
+        im = self.a.screen().astype(int)
+        band = im[24 + 192 + 2:24 + 192 + 10, 32:352]       # (2 blank lines, then 8 of text)
+        bg = np.median(band.reshape(-1, 3), axis=0)
+        self.assertGreater(bg[2], bg[0] + 20)              # deep blue
+        light = (band.sum(axis=2) > bg.sum() + 200)
+        self.assertGreater(light.sum(), 300)               # text
+        # 'T' (the OS font's: a top bar, a stem) at the first character -
+        # 8 screen pixels wide (mode 2: half a colour clock a pixel)
+        t = light[:, 0:8]
+        self.assertTrue(t[1].sum() == 6 and t[3, 3:5].all() and not t[3, 0:3].any())
+        room = im[24:216, 32:352]
+        self.assertLess(np.abs(room.mean(axis=(0, 1)) - np.array([20, 20, 40])).max(), 60)

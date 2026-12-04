@@ -32,6 +32,8 @@ SHOW_WAITING = 0            ; the two waiting heroes drawn in the room? (Josh,
                             ; separate missions; space still switches, the next
                             ; hero appearing where he was last left)
 PMG     = $3000             ; player/missile area (2 KB aligned)
+STATUS  = $2400             ; the status line: 40 characters (ANTIC codes)
+ROMFONT = $E0               ; the OS's own font (page), for the status line
 FRAMERAM = $3800            ; hero frames, copied from bank 1 at power-on
 CARTBANK = $D500            ; XEGS cartridge: write a bank number (0-7) here
 BANK_PLAY = 0               ; the bank switched in during play (rooms)
@@ -177,7 +179,7 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .export cs, locked, d_hp, d_x, d_y, d_wp, d_flash, d_boom, e_on, e_x, e_y, e_vx, e_vy, e_cd
 .export s_on, s_x, s_y, s_dir, fprev, fedge, hp, inv, hhp0, hhp1, hhp2, rsolved, dtype, dpy, bar_t
 .export slam, slam_t, wv_l, wv_r, wl_on, wr_on, wv_y, wv_t, sn_on, sn_x, sn_dir, sn_boom, sn_leg, sn_wait, kick, kdir, charge, cdir, mback, mwin, mprev, bcol, bpush, rbroke, rcoff
-.export aiming, aim_t, pend, upedge, oof, bar_d, doff, jake_frames, FRAMERAM, zap_seq
+.export aiming, aim_t, pend, upedge, oof, bar_d, doff, jake_frames, FRAMERAM, zap_seq, tmin, tsec, tfr, STATUS
 .export sfx_req, sfx_pl, sfx_ph, oof_sample, BARGLYPH, LIVEGLYPH, LIVE, CRATE
 
 .segment "BSS"             ; page 6
@@ -285,6 +287,9 @@ sn_feet:    .res 1
 brow:       .res 1          ; the crate's top row ($FF: none)
 obcol:      .res 1          ; where DrawCrate last drew it ($FF: not drawn)
 pushv:      .res 1          ; frames left showing Max's push pose
+tmin:       .res 1          ; the countdown (status line): minutes,
+tsec:       .res 1          ; seconds,
+tfr:        .res 1          ; frames into this second
 owr:        .res 1          ; the shockwave as drawn last (DrawWaves): its row,
 owc:        .res 2          ; per front its first column and how many cells (0-2)
 own:        .res 2
@@ -311,13 +316,18 @@ l_pipe:     .res 2
 charset:
 .include "citadel_charset.inc"
 
+.import __SFXDATA_LOAD__, __SFXDATA_RUN__, __SFXDATA_SIZE__
+
 .segment "DLIST"
 dlist:
         .byte $70, $70, $70             ; 24 blank lines
         .byte $44, <SCREEN, >SCREEN     ; mode 4 + screen address
-        .repeat 23
+        .repeat 22
         .byte $04
         .endrepeat
+        .byte $84                       ; (the last row: its DLI sets up...)
+        .byte $10                       ; 2 blank lines
+        .byte $42, <STATUS, >STATUS     ; ...the status line: mode 2 text (v50)
         .byte $41, <dlist, >dlist       ; wait for vertical blank, restart
 
 .segment "RODATA"
@@ -433,8 +443,28 @@ start:
         inc dst+1
         dex
         bne @ch
-        lda #BANK_PLAY                  ; rooms, sound effects, the code in
-        sta CARTBANK                    ; bank 0 (CODE0): bank 0, for play
+        lda #3                          ; sound effects -> RAM (from bank 3, v50)
+        sta CARTBANK
+        lda #<__SFXDATA_LOAD__
+        sta ptr
+        lda #>__SFXDATA_LOAD__
+        sta ptr+1
+        lda #<__SFXDATA_RUN__
+        sta dst
+        lda #>__SFXDATA_RUN__
+        sta dst+1
+        ldx #>(__SFXDATA_SIZE__ + 255)
+        ldy #0
+@sx:    lda (ptr),y
+        sta (dst),y
+        iny
+        bne @sx
+        inc ptr+1
+        inc dst+1
+        dex
+        bne @sx
+        lda #BANK_PLAY                  ; rooms and the code in bank 0
+        sta CARTBANK                    ; (CODE0): bank 0, for play
 
         lda #<dlist
         sta SDLSTL
@@ -511,10 +541,17 @@ start:
         lda xfer
         bne @cp
 
+        jsr StatusInit                  ; the status line's text
+        lda #<Dli                       ; its display list interrupt
+        sta VDSLST
+        lda #>Dli
+        sta VDSLST+1
         lda #7                          ; deferred vertical blank -> Vbi
         ldx #>Vbi
         ldy #<Vbi
         jsr SETVBV
+        lda #$C0                        ; VBI and DLI
+        sta NMIEN
         lda #$3E                        ; normal playfield, single-line PMG, DL on
         sta SDMCTL
 
@@ -554,6 +591,7 @@ Main:
         jsr Squash
 @anim:  jsr Barrier
         jsr DrawCrate
+        jsr Status
         jsr Animate
         jsr DrawWaves
         lda ev_y                        ; lift tops for the VBI (lcur = 0 here)
@@ -564,6 +602,20 @@ Main:
         bne Main
         inc frames+1
         jmp Main
+
+; (the boot runs straight on into Main: nothing may sit between them)
+; Dli: on the room's last row - the status line below it is mode 2 text in
+; the OS's own font, its colours (the VBI's shadows put the room's back)
+Dli:    pha
+        lda #ROMFONT
+        sta WSYNC
+        sta CHBASE
+        lda #COL_STATBG
+        sta COLPF2
+        lda #COL_STATFG
+        sta COLPF1
+        pla
+        rti
 
 ; ---------------------------------------------------------------------------
 ; SetRoom: make 'room' current: its lifts (reset to waiting at the bottom)
@@ -1509,7 +1561,7 @@ PlayOof:
         sta vbi_done
         lda #BANK_PLAY
         sta CARTBANK
-        lda #$40                        ; the VBI again
+        lda #$C0                        ; the VBI (and the status line's DLI) again
         sta NMIEN
         cli
         rts
@@ -1782,6 +1834,73 @@ SentryStep:
         bne @x
         jmp HeroHit
 @x:     rts
+
+; StatusInit: the status line (v50; Josh: at the bottom) - its text, and
+; the countdown full (TIME_MIN:00; placeholder, game time)
+StatusInit:
+        ldx #39
+@c:     lda status_tmpl,x
+        sta STATUS,x
+        dex
+        bpl @c
+        lda #TIME_MIN
+        sta tmin
+        lda #0
+        sta tsec
+        sta tfr
+        rts
+
+; Status (every frame): the countdown ticks a second every 60 frames,
+; stopping at 0:00 (what happens then: later); the hero in control's
+; name in inverse.
+Status:
+        inc tfr
+        lda tfr
+        cmp #60
+        bcc @draw
+        lda #0
+        sta tfr
+        lda tsec
+        bne @dec
+        lda tmin
+        beq @draw
+        dec tmin
+        lda #60
+        sta tsec
+@dec:   dec tsec
+@draw:  lda tmin
+        jsr @dig
+        stx STATUS+ST_MIN
+        sta STATUS+ST_MIN+1
+        lda tsec
+        jsr @dig
+        stx STATUS+ST_SEC
+        sta STATUS+ST_SEC+1
+        ldy #0                          ; the three names
+@nm:    ldx st_nm0,y
+@ch:    lda STATUS,x
+        and #$7F
+        cpy act
+        bne @pl
+        ora #$80                        ; (in control: inverse)
+@pl:    sta STATUS,x
+        inx
+        txa
+        cmp st_nm1,y
+        bne @ch
+        iny
+        cpy #3
+        bne @nm
+        rts
+@dig:   ldx #ST_ZERO                    ; A (0-99) -> X tens, A ones (digits)
+@t:     cmp #10
+        bcc @o
+        sbc #10
+        inx
+        bne @t
+@o:     clc
+        adc #ST_ZERO
+        rts
 
 ; KickStep: Ace's jet hop (Josh, 2026-12-03). Armed in the air (FireStep),
 ; it goes off as he lands: up and away his way at KICK_VX (Physics holds
