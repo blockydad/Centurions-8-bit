@@ -241,8 +241,26 @@ tentative - details to tinker with):**
      shields) are fine as *game* time, not real minutes: today's test
      challenges are far too simple to justify them; they get tuned once
      real, harder challenges exist.
-- Still open: where the on-screen timer and warning live (a status line,
-  top or bottom).
+- **Status line: at the bottom** of the screen (Josh, 2026-12-04) - keeps
+  the play area's verified geometry as is.
+- **Lives, game over and continues (Josh, 2026-12-04):**
+  - **Lucy (Easy):** unlimited lives; the countdown is the only limit -
+    time runs out: game over.
+  - **Traumatizer (Intermediate):** 5 lives *per Centurion* + the
+    countdown; game over when time runs out OR any one Centurion loses
+    his last life.
+  - **Uniborg (Hard):** 3 lives per Centurion + the countdown, same rule.
+  - Every death costs a life (an exposed Centurion's death included) and
+    respawns him in the room (see "Death in a room").
+  - **Game over -> a Continue screen:** continuing restarts the *phase*
+    (e.g. Dominion Descent from its start, or a hero mission from its
+    start), not a checkpoint inside it - full time, full lives.
+    Continues: **Lucy 5, Traumatizer 3, Uniborg 1**; none left: back to
+    the title.
+  - Lives aren't the only difference between the levels: challenges
+    escalate too (harder puzzles, savvier drones and sentries, ...).
+  - The status line therefore shows: the countdown, shields left, and
+    each Centurion's lives (not on Lucy).
 
 **Next build (Josh, 2026-12-02): remove the waiting (inactive)
 Centurions from the test rooms** - the design is moving away from them
@@ -1256,6 +1274,22 @@ third time, escalating per encounter) is retired.
    - **v49: the drone's new sounds** (`dist/citadel_room_test_v49.car`, 135 tests):
      lateral shot "tin rattle" (Josh: love it), bomb "doom whistle" - both
      booked. (sfx.py "eshot", "bomb".)
+     Josh, after testing v49: booked.
+   - **The Dominion structure: build plan (Claude, approved by Josh
+     2026-12-04)**, one build each, tests first (timers fast-forwarded):
+     1. the status line (bottom): countdown, shields, lives - display only;
+     2. three heroes, three places: each in his own room; space jumps to
+        the next hero where he was left; other rooms frozen meanwhile;
+     3. shield + switch: shield animation, per-shield timer, warning,
+        expiry -> hit -> death after 5 s (10 s with no shields left);
+     4. the rules of the way through: forward-only doors, room reset on
+        death unless done, per-room "done" flags, reachability = exit
+        from entrance;
+     5. briefing (placeholder text), Max's breach into the hub (three
+        exits), self-destruct countdown starts, doors seal;
+     6. three short solo paths to the citadel door; all three there:
+        placeholder final-battle screen; time out / lives out: game over
+        -> Continue screen.
    - **v47: Max's melee, and a room that needs it**
      (`dist/citadel_room_test_v47.car`, 133 tests; Josh, 2026-12-03).
      - **Shoulder charge:** on the ground, fire held, the stick one way then
