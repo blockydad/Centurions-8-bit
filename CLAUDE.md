@@ -25,7 +25,8 @@ numbered, linear instructions whenever something is needed from him.
   byte for byte against the cartridge. Any change to movement in
   `src/citadel.s` must be mirrored there (the test fails otherwise).
 - **Rooms:** maps (and elevators, spawn) live in `tools/citadel/rooms.py`.
-  Every surface needed in play must be reachable (Josh's rule):
+  Every surface needed in play must be reachable (Josh's rule; in the
+  Dominion, paths are forward-only - each room's exit from its entrance):
   `tools/citadel/reach.py` plays out real moves with the model — jumps,
   ducking, waiting for and riding lifts; `tests/test_room_reachability.py`
   enforces it (~30–40 s per room). Mark ceiling/decoration-only blocks `x`.

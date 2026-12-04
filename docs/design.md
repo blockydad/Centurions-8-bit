@@ -618,6 +618,22 @@ plus a mission-specific twist.
   fire locks the facing so he can strafe.
 
 ### Dominion Descent — all three on foot (platformer)
+- **Each Centurion's journey is linear: forward only, no backtracking**
+  (Decided, Josh, 2026-12-04). Once through a door, the way back is shut.
+  Why: crate puzzles (and the like) can be botched - pushing a crate the
+  wrong way - and rather than game logic for that rare, self-inflicted
+  case (room resets, breakable crates, supply chutes were all discussed
+  and set aside: Josh wants players fully subject to the world, and no
+  hero swapping in for another), the paths simply never ask a hero to
+  come back through a room. Consequences:
+  - each room only needs its exit reachable from its entrance (no way
+    back up behind a window etc.); the reachability check changes to
+    match when the Dominion rooms are built;
+  - a room's state (a pushed crate, broken walls) never needs to survive
+    a return visit;
+  - room design still avoids the obvious traps where cheap to do so (a
+    crate can't be pushed left of where it starts - v48).
+  The v20-v48 test rooms keep their two-way doors for now (testing).
 - Fire = each hero's hand weapon (signed-off physics; jump on stick up).
 - **Down = duck/squat** (Decided, Josh): collision box shrinks from 20 to
   12 px tall, so challenges can use low passages and head-height shots.
