@@ -177,7 +177,7 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .export cs, locked, d_hp, d_x, d_y, d_wp, d_flash, d_boom, e_on, e_x, e_y, e_vx, e_vy, e_cd
 .export s_on, s_x, s_y, s_dir, fprev, fedge, hp, inv, hhp0, hhp1, hhp2, rsolved, dtype, dpy, bar_t
 .export slam, slam_t, wv_l, wv_r, wl_on, wr_on, wv_y, wv_t, sn_on, sn_x, sn_dir, sn_boom, sn_leg, sn_wait, rbroke
-.export aiming, aim_t, pend, upedge, oof, bar_d, doff, jake_frames, FRAMERAM
+.export aiming, aim_t, pend, upedge, oof, bar_d, doff, jake_frames, FRAMERAM, zap_seq
 .export sfx_req, sfx_pl, sfx_ph, oof_sample, BARGLYPH
 
 .segment "BSS"             ; page 6
@@ -3461,12 +3461,7 @@ Animate:
         bcs @zy
         lda #0
 @zy:    sta dpy
-        lda dtype                       ; (fried: the smoke)
-        cmp #2
-        beq @smk
-        lda zap_seq,x
-        jmp @set
-@smk:   lda smoke_seq,x
+        lda zap_seq,x                   ; (fried: the same, in greys - Colors)
         jmp @set
 @alive: lda shoot_t                     ; arm out after a shot
         beq @nsh
@@ -3653,8 +3648,8 @@ Colors:
         cmp #2
         bne @zp
         lda dead_t                      ; fried: an electric flicker, then
-        cmp #8                          ; the smoke in three greys, a shade
-        bcs @sm                         ; lighter once it billows out
+        cmp #8                          ; the zap's cloud in grey and white
+        bcs @sm                         ; (Josh, after v41)
         and #2
         beq @fw
         lda #$9C                        ; (pale electric blue)
@@ -3664,22 +3659,11 @@ Colors:
         sta PCOLR1
         sta PCOLR2
         rts
-@sm:    ldx #0
-        cmp #SMOKE_WIDE * 4
-        bcc @sg
-        ldx #2
-@sg:    txa
-        clc
-        adc #COL_SMOKE0
+@sm:    lda #COL_FRY0
         sta PCOLR0
-        txa
-        clc
-        adc #COL_SMOKE1
-        sta PCOLR1
-        txa
-        clc
-        adc #COL_SMOKE2
         sta PCOLR2
+        lda #COL_FRY1
+        sta PCOLR1
         rts
 @zp:    lda dead_t
         cmp #8
@@ -3708,22 +3692,6 @@ Colors:
 @norm:  ldx act
         lda hero_c1,x
         sta PCOLR1
-        rts
-
-; Billow: A = 1 while the smoke is drawn double width (fried, from beat
-; SMOKE_WIDE on)
-Billow:
-        lda dead
-        beq @no
-        lda dtype
-        cmp #2
-        bne @no
-        lda dead_t
-        cmp #SMOKE_WIDE * 4
-        bcc @no
-        lda #1
-        rts
-@no:    lda #0
         rts
 
 ; Bloody: A = 1 while P1 shows the blood (dead, dead_t >= BLOOD_FROM).
@@ -3760,18 +3728,7 @@ Vbi:
         clc
         adc #48 - 4
         sta HPOSP1
-@nb:    jsr Billow                      ; the smoke billowing: all three
-        sta SIZEP0                      ; double width, centred
-        sta SIZEP2
-        beq @nw
-        sta SIZEP1
-        lda px
-        clc
-        adc #48 - 4
-        sta HPOSP0
-        sta HPOSP1
-        sta HPOSP2
-@nw:    ldx #0
+@nb:    ldx #0
 @pl:    lda old_py                      ; erase the old 20 rows
         clc
         adc #VOFF

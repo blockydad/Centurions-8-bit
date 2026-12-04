@@ -27,7 +27,7 @@ from a8 import Atari  # noqa: E402
 
 FLOOR_Y = 156
 STEP_Y = 132
-NFRAMES = 32        # Jake frames per facing (tools/citadel/make_assets.py ORDER)
+NFRAMES = 28        # Jake frames per facing (tools/citadel/make_assets.py ORDER)
 WALK_MAX = 1.25
 
 
@@ -1079,37 +1079,25 @@ class Combat(RoomBase):
 
     def test_live_door_fries_him_into_grey_smoke(self):
         """Josh, after v39: running into a live energy door is its own
-        death - an electric flicker, then he goes up in a pixelated cloud
-        of smoke in greys, medium to light, that billows wider than him
-        (double width) and rises."""
+        death - an electric flicker, then (Josh, after v41) the zap's very
+        evaporation, rising, only in grey and white."""
         self.touch_barrier()
         flick = set()
         while self.a.peek("dead_t") < 7:
             self.a.run(1)
             flick.add(self.a.mem(0x02C0)[0])
         self.assertEqual(flick, {0x0E, 0x9C})             # white / pale blue
-        while self.a.peek("dead_t") < 12:                 # the smoke
+        zap = [self.a.mem(self.a.lbl["zap_seq"] + k)[0] for k in range(23)]
+        frames, dpy = [], []
+        while self.a.peek("dead"):
             self.a.run(1)
-        self.assertEqual(list(self.a.mem(0x02C0, 3)), [0x06, 0x0A, 0x0C])
-        dpy0 = self.a.peek("dpy")
-        while self.a.peek("dead_t") < 4 * 11:             # billowing out
-            self.a.run(1)
-        self.assertEqual(list(self.a.mem(0x02C0, 3)), [0x08, 0x0C, 0x0E])   # lighter
-        self.assertLess(self.a.peek("dpy"), dpy0)         # rising
-        px, dpy = self.a.peek("px"), self.a.peek("dpy")
-        im = self.a.screen().astype(int)[24:216, 32:352]
-        for _ in range(60):
-            self.a.run(1)
-        self.assertEqual(self.a.peek("dead"), 0)          # and back at the door
-        self.a.run(2)
-        bg = self.a.screen().astype(int)[24:216, 32:352]  # (the same spot, empty)
-        rows = slice(dpy, dpy + 20)
-        cols = slice(2 * (px - 6), 2 * 155)               # (short of the barrier)
-        d = np.where((np.abs(im[rows, cols] - bg[rows, cols]).max(axis=2) > 30))
-        self.assertGreater(len(d[1]), 10)                 # the cloud
-        grey = im[rows, cols][d]
-        self.assertTrue((np.ptp(grey, axis=1) < 16).all())   # all of it grey
-        self.assertLess(int(d[1].min()) + 2 * (px - 6), 2 * px)   # out past his left edge: double width
+            if self.a.peek("dead") and self.a.peek("dead_t") >= 12:
+                frames.append((self.a.peek("dead_t") >> 2, self.a.peek("anim_f") % NFRAMES))
+                dpy.append(self.a.peek("dpy"))
+                self.assertEqual(list(self.a.mem(0x02C0, 3)), [0x08, 0x0E, 0x08])   # grey, white
+        self.assertTrue(all(f in (zap[b], zap[b - 1]) for b, f in frames[1:-1]), frames)   # the zap's frames
+        self.assertGreaterEqual(len({f for _, f in frames}), 4)
+        self.assertLess(dpy[-2], dpy[0])                  # rising
 
     def test_barrier_stays_open_when_switching_heroes_by_it(self):
         """Josh, v26: back in the cleared guard post from the inner hall

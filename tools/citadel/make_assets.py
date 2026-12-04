@@ -436,34 +436,9 @@ def _zap(keep, spread, seed):
 for _k, (_keep, _spread) in enumerate(((0.75, 1), (0.5, 3), (0.3, 5), (0.12, 6))):
     FRAMES[f"zap{_k + 1}"] = _zap(_keep, _spread, 40 + _k)
 
-# fried on a live energy door (Josh, after v39): he goes up in a pixelated
-# cloud of smoke, shades of grey from medium to light - a third death,
-# next to the squash and the zap. Puffs of 1-2 px that billow up and out
-# and thin away, the darker grey (P0, "o") in the thick of it, lighter
-# (P1 "g", P2 "s") round the edges and higher up. The last two are drawn
-# double width (DrawHero: SIZEP), so the cloud spreads wider than him.
-def _smoke(n_puffs, rows, keep_body, seed, tall=2):
-    import random
-    rng = random.Random(seed)
-    grid = [["."] * 8 for _ in range(20)]
-    for r, row in enumerate(FRAMES["idle"]):
-        for c, ch in enumerate(row):
-            if ch != "." and rng.random() < keep_body:
-                grid[max(0, r - rng.randint(0, 1))][c] = "o"
-    lo, hi = rows
-    for _ in range(n_puffs):
-        r, c = rng.randint(lo, hi), rng.randint(0, 7)
-        for dr, dc in ((dr, dc) for dr in range(tall) for dc in (0, 1)):
-            if rng.random() < 0.8 and r + dr <= 19 and c + dc <= 7:
-                up = (hi - r) / max(1, hi - lo)          # higher: lighter
-                edge = abs(c + dc - 3.5) / 4             # outer: lighter
-                t = up * 0.6 + edge * 0.6 + rng.random() * 0.4
-                grid[r + dr][c + dc] = "o" if t < 0.45 else "g" if t < 0.8 else "s"
-    return ["".join(row) for row in grid]
-FRAMES["smoke1"] = _smoke(10, (4, 17), 0.6, 60)
-FRAMES["smoke2"] = _smoke(14, (1, 14), 0.15, 61)
-FRAMES["smoke3"] = _smoke(14, (0, 12), 0.0, 62, 4)    # (double width: puffs
-FRAMES["smoke4"] = _smoke(8, (0, 8), 0.0, 63, 4)      # taller, so not streaks)
+# fried on a live energy door (Josh, after v39/v41): the zap's very
+# evaporation (zap1-4 above, rising), only in grey and white (DrawHero,
+# Colors: COL_FRY0/1).
 
 # Death, from the splat on (Josh, v7 feedback: "more visual weight... a
 # small amount of blood... melt/dissolve into the ground"). In these frames
@@ -506,7 +481,7 @@ DEATH = {
                      blood=[E] * 19 + ["..r.rr.."]),
 }
 ORDER = (["idle", "walk1", "walk2", "jump", "duck", "crawl", "squash1", "squash2"]
-         + list(DEATH) + ["shoot", "shootup", "duckshoot", "zap1", "zap2", "zap3", "zap4", "blank", "aim", "duckaim", "shootdiag", "slam2", "dive", "smoke1", "smoke2", "smoke3", "smoke4"])
+         + list(DEATH) + ["shoot", "shootup", "duckshoot", "zap1", "zap2", "zap3", "zap4", "blank", "aim", "duckaim", "shootdiag", "slam2", "dive"])
 for k in ORDER:
     rows = DEATH[k]["body"] if k in DEATH else FRAMES[k]
     assert len(rows) == 20 and all(len(r) == 8 for r in rows), k
@@ -521,11 +496,6 @@ DEATH_SEQ = (["squash1", "squash2"] + ["splat1"] * 2 + ["splat2"] * 3 + ["melt1"
 ZAP_SEQ = (["idle"] * 2 + ["zap1"] * 3 + ["zap2"] * 4 + ["zap3"] * 5 + ["zap4"] * 5
            + ["blank"] * 4)
 assert len(ZAP_SEQ) == len(DEATH_SEQ)
-# fried: two beats of an electric flash (his standing shape), then the smoke
-SMOKE_SEQ = (["idle"] * 2 + ["smoke1"] * 3 + ["smoke2"] * 4 + ["smoke3"] * 5 + ["smoke4"] * 5
-             + ["blank"] * 4)
-assert len(SMOKE_SEQ) == len(DEATH_SEQ)
-SMOKE_WIDE = 9          # beats (dead_t >> 2) from which the cloud is double width
 BLOOD_FROM = 8          # dead_t from which P1 is the blood plane
 COL_BLOOD = 0x44        # blood red ($42 read too dark on black)
 
@@ -780,13 +750,8 @@ lines.append("death_seq:")
 lines.append("  .byte " + ",".join(str(ORDER.index(k)) for k in DEATH_SEQ))
 lines.append("zap_seq:")
 lines.append("  .byte " + ",".join(str(ORDER.index(k)) for k in ZAP_SEQ))
-lines.append("smoke_seq:")
-lines.append("  .byte " + ",".join(str(ORDER.index(k)) for k in SMOKE_SEQ))
-assert SMOKE_SEQ[SMOKE_WIDE] == "smoke3" and SMOKE_SEQ[SMOKE_WIDE - 1] != "smoke3"
-lines.append(f"SMOKE_WIDE = {SMOKE_WIDE}   ; beat from which the smoke is double width")
-lines.append("COL_SMOKE0 = $06    ; smoke: medium grey (thick of it)")
-lines.append("COL_SMOKE1 = $0A    ; lighter")
-lines.append("COL_SMOKE2 = $0C    ; lightest (edges, top)")
+lines.append("COL_FRY0 = $08      ; fried: the zap's cloud in medium grey (P0, P2)...")
+lines.append("COL_FRY1 = $0E      ; ...and white (P1)")
 for k in ("shoot", "shootup", "duckshoot", "blank", "aim", "duckaim", "shootdiag",
           "slam2", "dive"):
     lines.append(f"FR_{k.upper()} = {ORDER.index(k)}")

@@ -1145,6 +1145,11 @@ third time, escalating per encounter) is retired.
      stopped - still glitchy). The wobble now steps one value a frame
      (RTCLOK2 & 7), the same 8-frame swing as when it walked; only the
      clank follows its steps.
+   - **v43** (`dist/citadel_room_test_v43.car`): the fried death's
+     evaporation is now exactly the zap's (frames zap1-4, rising; Josh,
+     after v41: the v41 smoke looked oddly clumpy), only coloured medium
+     grey (P0/P2 $08) and white (P1 $0E), after the same electric flicker.
+     The smoke frames and the double-width drawing are gone. Sizzle as booked.
      - Josh's aside: brainstorm enemies that need a mix of shooting and
        melee to beat - see the conversation of 2026-12-02.
 9. Then the missions, one at a time.

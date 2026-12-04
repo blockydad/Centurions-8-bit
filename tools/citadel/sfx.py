@@ -61,7 +61,7 @@ EFFECTS = {
     "step":   (1, fx(NOISE, [150, 190], [2, 1])),
     # 4. zapped (second hit): a buzz/hiss rising in pitch, fading with the cloud
     "zap":    (1, fx([GRIT, GRIT, NOISE, NOISE] * 12, ramp(110, 6, 48), ramp(14, 1, 48))),
-    # 4b. fried on a live energy door (Josh, after v39): a sizzle - high
+    # 4b. fried on a live energy door (Josh, after v39; booked after v41): a sizzle - high
     # hiss (noise, top of the range), its level jittering like fat in a
     # pan, with gritty pops now and then; dies away over ~1.5 s
     "sizzle": (1, _sizzle()),
