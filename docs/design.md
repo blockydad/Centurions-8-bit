@@ -1250,6 +1250,20 @@ third time, escalating per encounter) is retired.
        window is out of reach with the crate where it starts (it caught
        the first layout: from there a running jump off the crate made it).
      - Cracked areas can now span rows (OpenCracks: rm_cracks + rm_crackn).
+     - **Josh, after v47: the mechanics feel and look great.** Two changes:
+   - **v48** (`dist/citadel_room_test_v48.car`, 134 tests):
+     - **Shorter charge** (Josh: some scenarios will make Max charge past
+       an enemy - no charging from a safe distance): 14 frames (~42 px)
+       instead of 24 (~70).
+     - **The crate stays where Max left it** (Josh: leaving the breach and
+       coming back put it back - not in the final game). Per room, the
+       cells it's been pushed are remembered (rcoff, next to rbroke). To
+       keep that safe from dead ends, a crate can't be pushed left of
+       where it starts, so Max can always get behind it again; and a hero
+       can always hop over it (16 px).
+     - **Bug fix:** pushing the crate *left* never worked in v47 - the
+       check for "flat against its right side" was a pixel off (found by
+       the new crate test).
      - **Josh, after v44: the live floor's look stays.** It can read as
        water at first glance - and that's wanted: some dangers should be
        ambiguous enough to catch a player out the first time (die once,

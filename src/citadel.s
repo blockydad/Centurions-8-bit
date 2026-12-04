@@ -176,7 +176,7 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .exportzp e2_y, e2_t, e2_s, nlifts, lcur
 .export cs, locked, d_hp, d_x, d_y, d_wp, d_flash, d_boom, e_on, e_x, e_y, e_vx, e_vy, e_cd
 .export s_on, s_x, s_y, s_dir, fprev, fedge, hp, inv, hhp0, hhp1, hhp2, rsolved, dtype, dpy, bar_t
-.export slam, slam_t, wv_l, wv_r, wl_on, wr_on, wv_y, wv_t, sn_on, sn_x, sn_dir, sn_boom, sn_leg, sn_wait, kick, kdir, charge, cdir, mback, mwin, mprev, bcol, bpush, rbroke
+.export slam, slam_t, wv_l, wv_r, wl_on, wr_on, wv_y, wv_t, sn_on, sn_x, sn_dir, sn_boom, sn_leg, sn_wait, kick, kdir, charge, cdir, mback, mwin, mprev, bcol, bpush, rbroke, rcoff
 .export aiming, aim_t, pend, upedge, oof, bar_d, doff, jake_frames, FRAMERAM, zap_seq
 .export sfx_req, sfx_pl, sfx_ph, oof_sample, BARGLYPH, LIVEGLYPH, LIVE, CRATE
 
@@ -259,6 +259,7 @@ mprev:      .res 1          ;  the stick's side last frame)
 bcol:       .res 1          ; the room's crate: its left column ($FF: none)
 bpush:      .res 1          ; ...frames Max has pushed it towards the next cell
 rbroke:     .res 8          ; per room: its cracked plates are broken
+rcoff:      .res 8          ; per room: cells its crate has been pushed (v48, Josh: it stays put)
 CS_LEN = * - cs
 ; --- the current room's drone (SetRoom) ---
 dr_wp0:     .res 1          ; its path: first point in wp_x / wp_y
@@ -634,8 +635,11 @@ SetRoom:
         sta own
         sta own+1
         ldx room
-        lda rm_bcol,x                   ; the room's crate (if any): back where
-        sta bcol                        ; it starts (no dead ends)
+        lda rm_bcol,x                   ; the room's crate (if any): where it
+        bmi @nbx                        ; was left (v48, Josh)
+        clc
+        adc rcoff,x
+@nbx:   sta bcol
         lda rm_brow,x
         sta brow
         lda #$FF
@@ -874,7 +878,7 @@ KICK_G      = $18           ; its own light gravity, rising and falling
 ; second way; pressed against a crate, the stick towards it: the push
 CHARGE_VX   = $0300         ; 3 px a frame...
 CHARGE_NVX  = $10000 - CHARGE_VX
-CHARGE_FR   = 24            ; ...for 24 frames (~70 px)
+CHARGE_FR   = 14            ; ...for 14 frames (~42 px; v48, Josh: no charging from a safe distance)
 CHARGE_WIN  = 12            ; the forward push within 12 frames of the back one
 PUSH_FR     = 8             ; frames per cell pushed
 Combat:
@@ -1966,11 +1970,11 @@ Push:
         cmp tmp
         bne @reset
         beq @side
-@lft:   lda bcol                        ; left: px = bcol * 4 + 8
-        asl
-        asl
+@lft:   lda bcol                        ; left: px = bcol * 4 + 7 (box px+1..px+6;
+        asl                             ; v48: was + 8, a pixel off - pushing
+        asl                             ; left never took)
         clc
-        adc #8
+        adc #7
         cmp px
         bne @reset
 @side:  lda brow                        ; on its floor
@@ -1996,8 +2000,9 @@ Push:
         lda bcol
         clc
         adc rawdir
-        sta tmp                         ; (the new column)
-        cmp #1
+        sta tmp                         ; (the new column: not left of where
+        ldx room                        ; it starts - Max can always get
+        cmp rm_bcol,x                   ; behind it - nor into the wall)
         bcc @x
         cmp #38
         bcs @x
@@ -2035,6 +2040,10 @@ Push:
         beq @no                         ; (no floor there)
         pla
         sta bcol
+        ldx room                        ; (remembered for the room)
+        sec
+        sbc rm_bcol,x
+        sta rcoff,x
         lda rawdir
         bmi @ml
         lda px

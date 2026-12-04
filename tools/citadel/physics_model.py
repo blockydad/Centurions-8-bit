@@ -56,7 +56,7 @@ KICK_G = 0x18            # its own light gravity, rising and falling (~16 px hig
 # - power push: pressed against a crate, the stick towards it: every
 #   PUSH_FR frames the crate (and he) move one cell (4 px).
 CHARGE_VX = 0x0300       # 3 px a frame
-CHARGE_FR = 24           # ...for 24 frames (~70 px)
+CHARGE_FR = 14           # ...for 14 frames (~42 px; v48, Josh: no charging from a safe distance)
 CHARGE_WIN = 12          # the forward push within 12 frames of the back one
 PUSH_FR = 8              # frames per cell pushed
 DOOR_DELAY = 75          # frames from the drone's explosion to the door opening
@@ -177,6 +177,14 @@ class S:
     rbroke5: int = 0
     rbroke6: int = 0
     rbroke7: int = 0
+    rcoff0: int = 0      # per room: cells its crate has been pushed (v48: it stays put)
+    rcoff1: int = 0
+    rcoff2: int = 0
+    rcoff3: int = 0
+    rcoff4: int = 0
+    rcoff5: int = 0
+    rcoff6: int = 0
+    rcoff7: int = 0
     # working values (not part of the compared state): this frame's lift
     # movements, overlap before the x move, which lift ev_* is now
     ev_dy: int = field(default=0, compare=False)
@@ -295,7 +303,7 @@ def _set_room(room, s):
     s.aiming = s.pend = s.bar_d = 0
     s.slam = s.wv_t = s.wl_on = s.wr_on = s.sn_on = s.sn_boom = s.sn_leg = s.sn_wait = 0
     s.kick = s.charge = s.mwin = s.bpush = 0
-    s.bcol = room.crate["col"] if room.crate else 0xFF   # (back where it starts: no dead ends)
+    s.bcol = (room.crate["col"] + getattr(s, f"rcoff{room.index}")) & 0xFF if room.crate else 0xFF
     room.bcol = s.bcol
     s.d_x, s.d_y = room.drone["path"][0] if room.drone else (0, 0)
     if room.drone and not getattr(s, f"rsolved{room.index}"):
@@ -751,7 +759,7 @@ def _push(room, s, rawdir):
     with it - if the cells it moves into are open air with floor under
     them. Anything else: the count starts again."""
     c = room.crate
-    side = ((s.px + 7) & 0xFF) == s.bcol * 4 if rawdir == 1 else s.px == (s.bcol * 4 + 8) & 0xFF
+    side = ((s.px + 7) & 0xFF) == s.bcol * 4 if rawdir == 1 else s.px == (s.bcol * 4 + 7) & 0xFF
     if not (s.bcol != 0xFF and rawdir and side and ((s.py + 20) & 0xFF) == (c["row"] + 2) * 8):
         s.bpush = 0
         return
@@ -761,13 +769,14 @@ def _push(room, s, rawdir):
     s.bpush = 0
     new = (s.bcol + rawdir) & 0xFF
     lead = (s.bcol + 2) if rawdir == 1 else new
-    if not 1 <= new <= 37:
-        return
+    if not c["col"] <= new <= 37:                # (not left of where it starts:
+        return                                   # Max can always get behind it)
     if room.probe(c["row"] * 8, lead) or room.probe((c["row"] + 1) * 8, lead):
         return
     if not room.probe((c["row"] + 2) * 8, lead):
         return
     s.bcol = room.bcol = new
+    setattr(s, f"rcoff{s.room}", (new - c["col"]) & 0xFF)
     s.px = (s.px + 4 * (1 if rawdir == 1 else -1)) & 0xFF
 
 

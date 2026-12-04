@@ -30,7 +30,8 @@ CFIELDS = ["locked", "d_hp", "d_x", "d_y", "d_wp", "d_flash", "d_boom",
            "aiming", "aim_t", "pend", "upedge", "oof", "bar_d",
            "slam", "slam_t", "wv_l", "wv_r", "wl_on", "wr_on", "wv_y", "wv_t",
            "sn_on", "sn_x", "sn_dir", "sn_boom", "sn_leg", "sn_wait", "kick", "kdir",
-           "charge", "cdir", "mback", "mwin", "mprev", "bcol", "bpush"] + [f"rbroke{i}" for i in range(8)]
+           "charge", "cdir", "mback", "mwin", "mprev", "bcol", "bpush"] + [f"rbroke{i}" for i in range(8)] + [
+           f"rcoff{i}" for i in range(8)]
 LEDGE_D_TOP = 72
 
 
@@ -248,8 +249,9 @@ def lift_grace_inputs(target):
 
 
 def door_inputs():
-    """Through the guard post (drone shot down) and the sentry hall (sentry
-    knocked over, cracked plates broken) into room 1, get crushed under its
+    """Through the guard post (drone shot down), the sentry hall (sentry
+    knocked over, cracked plates broken), the live floor and the breach
+    (its crate stays where Max left it) into room 1, get crushed under its
     lift (respawn at the door), then back to the sentry hall: its sentry
     stays down, its plates stay broken."""
     p = Planner()
@@ -262,8 +264,7 @@ def door_inputs():
     assert (p.s.room, p.s.px, p.s.py) == (1, 18, 156), "respawn where he came in"
     p.until(lambda s: s.room == 5 and s.xfer == 0, L)
     goto_surface(p, 144, 104, 111)                       # (back up to the window,
-    p.until(lambda s: s.grounded and s.py == 156 and s.vx == 0, L, 300)   # down, the crate
-    p.press(U | L, 12)                                   # in the way: over it,
+    assert p.s.bcol == ROOMS[5]["crate"]["solved"]       # the crate still under it (v48),
     p.until(lambda s: s.room == 4 and s.xfer == 0, L)    # through the broken wall)
     hop_live_floor(p, L)                                 # (back over the live floor)
     p.until(lambda s: s.room == 3 and s.xfer == 0, L)
@@ -678,7 +679,7 @@ class ModelMatchesCartridge(unittest.TestCase):
             for i, f in enumerate(FIELDS):
                 self.assertEqual(a.lbl[f], a.lbl["px_f"] + i, f"zero-page order changed: {f}")
             for i, f in enumerate(CFIELDS):
-                if not f.startswith(("rsolved", "rbroke")):
+                if not f.startswith(("rsolved", "rbroke", "rcoff")):
                     self.assertEqual(a.lbl[f], a.lbl["cs"] + i, f"combat block order changed: {f}")
             room = pm.World.from_rooms(ROOMS)
             a.run(30)
@@ -1040,6 +1041,34 @@ class ModelMatchesCartridge(unittest.TestCase):
         cross_breach(p)
         real = self.check(p.seq + random_inputs(51, 300), "Max: through the breach + seed 51")
 
+    def test_crate_stays_where_max_left_it(self):
+        """Josh, after v47: leave the breach and come back - the crate is
+        where Max left it. It can't be pushed left of where it starts (so
+        Max can always get behind it again)."""
+        p = Planner()
+        to_room_4(p)
+        cross_live_floor(p)
+        take_over(p, 2)
+        charge(p, R)
+        push_crate(p, R, 15)                              # 3 cells on
+        p.until(lambda s: s.room == 4 and s.xfer == 0, L, 300)   # out...
+        p.press(0, 2)
+        p.until(lambda s: s.room == 5 and s.xfer == 0, R, 300)   # ...and back
+        self.assertEqual((p.s.bcol, p.s.rcoff5), (15, 3))
+        p.until(lambda s: s.vx == 0 and s.grounded, R, 200)   # up to it,
+        p.press(U | R, 14)                                # over it,
+        p.until(lambda s: s.grounded and s.py == 156, R, 100)
+        p.press(R, 10)
+        p.until(lambda s: s.vx == 0 and s.grounded, L, 100)   # back against its right side
+        self.assertEqual(p.s.px, 15 * 4 + 7)
+        p.press(0, 2)
+        p.press(F)
+        p.press(F | L, 200)                               # push it left: back to 12, no further
+        self.assertEqual(p.s.bcol, 12)
+        p.press(0, 4)
+        real = self.check(p.seq, "the crate stays put")
+        self.assertEqual((real.bcol, real.rcoff5), (12, 0))
+
     def test_max_charge_needs_back_then_forward(self):
         """Forward alone, or back then forward too late (past CHARGE_WIN
         frames), is no charge; fire held + a side in open space only turns
@@ -1076,6 +1105,8 @@ class ModelMatchesCartridge(unittest.TestCase):
         clear_guard_post(p)
         p.until(lambda s: s.room == 3 and s.xfer == 0, R)
         take_over(p, 2)
+        p.until(lambda s: s.px >= 24, R, 100)              # (closer: v48's charge is short)
+        p.until(lambda s: s.vx == 0, 0, 30)
         for k in range(0, 300, 2):
             q = copy.copy(p)
             q.seq = []
