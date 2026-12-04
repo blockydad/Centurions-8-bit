@@ -1207,6 +1207,25 @@ class Sound(RoomBase):
         self.assertIn("zap", heard)
         self.assertNotIn("squish", heard)
 
+    def test_drone_sounds_are_the_v49_picks(self):
+        """Josh, 2026-12-04: the drone's shot is the "tin rattle", its
+        bomb the "doom whistle" - on the cartridge as booked: the shot in
+        clipped bursts (silent frames between) of a high harsh buzz, the
+        bomb a long falling whistle that grows louder."""
+        from sfx import EFFECTS, BUZZ
+        for n in ("eshot", "bomb"):
+            data = EFFECTS[n][1]
+            at = self.a.lbl["sfx_" + n]
+            self.assertEqual(list(self.a.mem(at, 2 * len(data) + 1)),
+                             [b for c, f in data for b in (c, f)] + [0], n)
+        shot = EFFECTS["eshot"][1]
+        self.assertEqual([c & 15 == 0 for c, _ in shot].count(True), 3)      # three rests
+        self.assertTrue(all(c & 0xE0 == BUZZ for c, _ in shot if c & 15))
+        bomb = EFFECTS["bomb"][1]
+        self.assertEqual(len(bomb), 32)
+        self.assertLess(bomb[0][1], bomb[-1][1])                              # falling
+        self.assertLess(bomb[0][0] & 15, bomb[27][0] & 15)                    # swelling
+
     def test_squish_is_the_booked_v25_one(self):
         """Josh, after v28: the squish is v25's (noise and buzz in turn,
         sliding down from 8 to 70, volume 13 down to 1, 18 frames)."""

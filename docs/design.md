@@ -1253,6 +1253,9 @@ third time, escalating per encounter) is retired.
      somewhat staccato: C "tin rattle" (three clipped bursts of a high
      harsh buzz, two clashing notes), D "tin chatter" (four needle-thin
      high ticks a clashing interval apart, gaps between).
+   - **v49: the drone's new sounds** (`dist/citadel_room_test_v49.car`, 135 tests):
+     lateral shot "tin rattle" (Josh: love it), bomb "doom whistle" - both
+     booked. (sfx.py "eshot", "bomb".)
    - **v47: Max's melee, and a room that needs it**
      (`dist/citadel_room_test_v47.car`, 133 tests; Josh, 2026-12-03).
      - **Shoulder charge:** on the ground, fire held, the stick one way then

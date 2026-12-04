@@ -75,9 +75,16 @@ EFFECTS = {
     "scrape": (1, fx([GRIT, NOISE] * 3, [200, 120, 210, 130, 220, 140], [7, 5, 6, 4, 4, 2])),
     # 5. his gun: a clean falling "pew" ...
     "pew":    (2, fx(PURE, [18, 22, 28, 36, 46, 60], [10, 9, 8, 6, 4, 2])),
-    # ... the drone's: lower and gritty; its bomb: a falling whistle
-    "eshot":  (3, fx(GRIT, ramp(50, 110, 7), [10, 9, 8, 7, 5, 3, 1])),
-    "bomb":   (3, fx(PURE, ramp(24, 70, 24), [5] * 18 + [4, 3, 3, 2, 2, 1])),
+    # ... the drone's (v49, Josh: more menacing; picked from candidates,
+    # drone_candidates.py): its shot, "tin rattle" - three clipped bursts of
+    # a high, harsh buzz jumping between two clashing notes, each quieter
+    # (rests: volume 0, AUDC $A0 - not 0, the end mark)
+    "eshot":  (3, [(BUZZ | 12, 6), (BUZZ | 11, 4), (PURE, 0), (BUZZ | 9, 6), (BUZZ | 8, 4), (PURE, 0),
+                   (BUZZ | 6, 6), (BUZZ | 5, 4), (PURE, 0), (BUZZ | 3, 6)]),
+    # its bomb, "doom whistle" - the whistle falls lower and longer and
+    # swells as it comes, a rasp every third frame
+    "bomb":   (3, fx([BUZZ if i % 3 == 2 else PURE for i in range(32)], ramp(28, 120, 32),
+                     ramp(3, 10, 28) + [9, 6, 3, 1])),
     # 6. the drone hit: an obnoxious buzzing "whaaa"; destroyed: an explosion
     "whaa":   (3, fx(BUZZ, ramp(36, 72, 22), [13] * 14 + ramp(12, 2, 8))),
     "boom":   (3, fx(NOISE, ramp(30, 255, 45), [15, 15, 14, 14, 13] + ramp(13, 1, 40))),
