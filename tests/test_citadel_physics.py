@@ -1385,7 +1385,8 @@ class Sound(RoomBase):
         heard = self.heard_during(p.seq, 60)
         self.assertIn("sstep", heard)
         # (v39: it stands still now and then - the whine while it walks
-        # its longest leg, 56 to 70; quiet while it stands at 63)
+        # its longest leg, 56 to 70; Josh, after v39: and still while it
+        # stands at 63 - only the clank follows its steps)
         for _ in range(600):
             if (self.a.peek("sn_leg"), self.a.peek("sn_wait"), self.a.peek("sn_x")) == (0, 0, 56):
                 break
@@ -1403,10 +1404,15 @@ class Sound(RoomBase):
                 break
             self.a.run(1)
         self.a.run(8)                                      # (its last clank dies away)
+        self.assertGreater(self.a.peek("sn_wait"), 20)     # standing
         fmt = self.a.rec("/tmp/a8_sentry3.raw")
         self.a.run(26)
         self.a.rec(None)
-        self.assertLess(np.std(self.a.pcm("/tmp/a8_sentry3.raw", fmt)), 0.002)   # standing: quiet
+        x = self.a.pcm("/tmp/a8_sentry3.raw", fmt)
+        pw = np.abs(np.fft.rfft(x * np.hanning(len(x)))) ** 2
+        f = np.fft.rfftfreq(len(x), 1 / fmt[0])
+        band = pw[(f > 420) & (f < 520)].max() / (pw[(f > 60) & (f < 1500)].mean() + 1e-12)
+        self.assertGreater(band, 8)                        # standing: the whine goes on
         M.slam_sentry(p)
         self.setUp()
         self.replay(p.seq)

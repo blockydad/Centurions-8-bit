@@ -3905,14 +3905,8 @@ VSound:
         sta AUDF1+6
 @dx:    lda sn_on                       ; ---- a walking sentry's servo whine,
         beq @sx                         ; channel 4, warbling with its stride;
-        lda sfx_ph+3                    ; quiet while it stands still ----
-        bne @sx
-        lda sn_wait
-        beq @sw
-        lda #0
-        sta AUDC1+6
-        rts
-@sw:
+        lda sfx_ph+3                    ; on while it stands still too (Josh,
+        bne @sx                         ; after v39: a cut-out sounds like a glitch) ----
         lda sn_x
         and #7
         tax

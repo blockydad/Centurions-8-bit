@@ -1111,8 +1111,11 @@ third time, escalating per encounter) is retired.
      on its stretch (x 56-70): to 70, stand 20; back to 63, stand 40; to
      67, stand 12; to 56, stand 28; to 61 and at once back to 59 (a
      double-take), stand 16; to 70 without stopping; to 56, stand 36;
-     round again (about 4 s a loop). The servo whine stops while it stands
-     still; the clank still comes every 8 px it walks. Touching it hurts
+     round again (about 4 s a loop). The clank comes every 8 px it walks.
+     Josh: the movement is good.
+   - **v40** (`dist/citadel_room_test_v40.car`): the servo whine is constant
+     again (Josh, after v39: v39 cut it while the sentry stood still, which
+     sounded like a glitch); only the clank follows its steps. Touching it hurts
      standing or walking. Mirrored in the model (sn_leg, sn_wait).
      - Josh's aside: brainstorm enemies that need a mix of shooting and
        melee to beat - see the conversation of 2026-12-02.
