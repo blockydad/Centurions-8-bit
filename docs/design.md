@@ -634,6 +634,16 @@ plus a mission-specific twist.
   - room design still avoids the obvious traps where cheap to do so (a
     crate can't be pushed left of where it starts - v48).
   The v20-v48 test rooms keep their two-way doors for now (testing).
+- **Death in a room (Decided, Josh, 2026-12-04):** the hero respawns in
+  that room. If he hadn't yet completed the room's fundamental challenge,
+  the room resets to how he found it (crate back, broken walls whole,
+  enemies back). If he had (how that can happen before dying: TBD - e.g.
+  hit after the barrier opened, or after the crate is in place), the room
+  stays done and he only has to go on through the door. Each room will
+  name its challenge and what counts as completing it (rooms.py), and the
+  game keeps one "done" flag per room (as the barrier rooms already do,
+  rsolved). Today's test rooms don't do this yet (a death keeps every
+  change): to build with the Dominion rooms.
 - Fire = each hero's hand weapon (signed-off physics; jump on stick up).
 - **Down = duck/squat** (Decided, Josh): collision box shrinks from 20 to
   12 px tall, so challenges can use low passages and head-height shots.
