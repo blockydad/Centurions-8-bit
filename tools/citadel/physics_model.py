@@ -734,11 +734,11 @@ def _fire(room, s):
     if not s.aiming:
         if not s.fedge or room.nlifts == 2:
             return
-        if s.down_held:                          # down + fire: the melee move
-            if s.act == 0 and not s.grounded:    # (Jake's: from a jump, a dive)
-                s.slam, s.vy = 2, MAX_FALL
-            return
         s.aiming, s.aim_t, s.pend = 1, 0, 0
+    if s.act == 0 and not s.grounded and s.aiming == 1 and s.down_held:
+        s.slam, s.vy = 2, MAX_FALL               # Jake: fire held + down in the air:
+        s.aiming = s.pend = 0                    # the dive (Josh, after v45: like Ace's)
+        return
     s.down_held = 0                              # aiming: down doesn't duck
     s.aim_t = min(s.aim_t + 1, 255)
     rawdir = s.dir                               # (the stick's side, before planting)

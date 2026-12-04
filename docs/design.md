@@ -1207,6 +1207,14 @@ third time, escalating per encounter) is retired.
        booked.** Nitpick: the kicking leg looked stubby in flight - v45
        leans him further back so the leg reaches 4 px past his body (the
        sprite is 8 px wide). (`dist/citadel_room_test_v45.car`) Josh: looks good.
+   - **v46: Jake's dive in Ace's order** (`dist/citadel_room_test_v46.car`;
+     Josh, after v45: Jake's melee was down-then-fire, backwards of Ace's).
+     Now both melee moves are one rule: **jump, fire held, then push the way
+     the move goes** - down for Jake's dive, sideways for Ace's hop. As with
+     Ace's, the push counts whenever fire is held in the air (down already
+     held as fire goes down still dives). On the ground, down + fire is no
+     longer "nothing": it's an ordinary shot (aiming plants him; down
+     doesn't duck). Ace / Max: fire + down in the air is an ordinary shot.
      - **Josh, after v44: the live floor's look stays.** It can read as
        water at first glance - and that's wanted: some dangers should be
        ambiguous enough to catch a player out the first time (die once,

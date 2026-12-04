@@ -1206,25 +1206,31 @@ FireStep:
         jsr TwoLifts
         bne @go                         ; (a 2-lift room has no missiles free)
 @r0:    rts
-@go:    lda down_held                   ; down + fire: the melee move (Josh,
-        beq @ar                         ; 2026-12-02) - Jake's: from a jump only
-        lda act                         ; (after v34), a dive at the ground
-        bne @r0
-        lda grounded
-        bne @r0
+@go:    lda #1
+        sta aiming
+        lda #0
+        sta aim_t
+        sta pend
+@aim:   lda act                         ; Jake: fire held + down in the air:
+        bne @nd                         ; the dive (Josh, after v45: the same
+        lda grounded                    ; order as Ace's hop - jump, fire, then
+        bne @nd                         ; the way to go)
+        lda aiming
+        cmp #1
+        bne @nd
+        lda down_held
+        beq @nd
         lda #2
         sta slam
         lda #<MAX_FALL
         sta vy_l
         lda #>MAX_FALL
         sta vy_h
-        rts
-@ar:    lda #1
-        sta aiming
         lda #0
-        sta aim_t
+        sta aiming
         sta pend
-@aim:   lda #0                          ; ---- aiming: down doesn't duck ----
+        rts
+@nd:    lda #0                          ; ---- aiming: down doesn't duck ----
         sta down_held
         inc aim_t
         bne @t

@@ -1587,7 +1587,7 @@ class SentryHall(RoomBase):
 
     def test_dive_strike_and_wave(self):
         self.arrive()
-        self.a.run(1, down=True, fire=True)                         # on the ground: nothing
+        self.a.run(1, down=True, fire=True)                         # on the ground: no dive
         self.a.run(3)
         self.assertEqual(self.a.peek("slam"), 0)
         for _ in range(40):                                         # away from the waiting
@@ -1596,7 +1596,8 @@ class SentryHall(RoomBase):
                 break
         self.a.run(10)
         self.a.run(6, up=True)
-        self.a.run(1, down=True, fire=True)                         # in the air: dive
+        self.a.run(1, fire=True)                                    # in the air: fire,
+        self.a.run(1, down=True, fire=True)                         # then down - dive
         self.a.run(2)
         self.assertEqual(self.a.peek("slam"), 2)
         self.assertEqual(self.a.peek("anim_f") % NFRAMES, 27)       # diving

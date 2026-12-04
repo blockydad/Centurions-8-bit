@@ -362,9 +362,11 @@ ON_CRACKS = 124                   # ...px with both his feet on the plates
 
 
 def dive(p, up=6, then=0):
-    """Jake's melee (Josh, after v34: from a jump only): jump (up held
-    'up' frames, steering 'then'), down + fire in the air, ride it down."""
+    """Jake's melee (Josh, after v34: from a jump only; after v45: jump,
+    fire held, then down - Ace's order): jump (up held 'up' frames,
+    steering 'then'), fire, then down too, ride it down."""
     p.press(U | then, up)
+    p.press(F | then)
     p.press(D | F | then)
     p.until(lambda s: s.slam != 2, then, 120)
 
@@ -834,14 +836,15 @@ class ModelMatchesCartridge(unittest.TestCase):
         self.assertEqual(p.s.hp, hp - 1)
         p.until(lambda s: s.px <= 18, L)                  # back off
         p.until(lambda s: not s.inv, 0)
-        p.press(D | F)                                    # on the ground: nothing
-        p.press(0, 5)
-        self.assertEqual((p.s.slam, p.s.aiming, p.s.ducking), (0, 0, 0))
+        p.press(D | F)                                    # on the ground: no dive
+        p.press(0, 5)                                     # (an ordinary shot)
+        self.assertEqual((p.s.slam, p.s.ducking), (0, 0))
         p.until(lambda s: s.px >= 30, R)                  # (a step in: the wave's reach
         p.press(0, 10)                                    # is 36 px; the sentry keeps
         p.until(lambda s: s.sn_dir == 0xFF and s.sn_x < 64)   # its distance from the door)
         p.press(U, 6)
-        p.press(D | F)                                    # in the air: the dive
+        p.press(F)                                        # in the air: fire, then
+        p.press(D | F)                                    # down - the dive
         self.assertEqual((p.s.slam, p.s.vy), (2, pm.MAX_FALL))
         p.until(lambda s: s.slam == 1, 0, 60)             # the strike as he lands
         self.assertEqual((p.s.wv_t, p.s.wl_on, p.s.wr_on), (pm.WAVE_T_DIVE - 1, 1, 1))
@@ -963,17 +966,19 @@ class ModelMatchesCartridge(unittest.TestCase):
         self.assertEqual((real.act, real.sn_on, real.hp), (1, 0, p.s.hp))
 
     def test_only_jake_slams(self):
-        """Ace's and Max's melee moves come later: down + fire does nothing
-        for them yet."""
+        """Only Jake dives: for Ace down + fire is no melee move (an
+        ordinary shot)."""
         p = Planner()
         p.press(0, 10)
         p.press(K)
         p.press(0, 40)
         self.assertEqual(p.s.act, 1)
-        p.press(D | F)
+        p.press(U, 4)
+        p.press(F)
+        p.press(D | F, 3)
         p.press(0, 10)
-        self.assertEqual((p.s.slam, p.s.aiming, p.s.s_on), (0, 0, 0))
-        self.check(p.seq, "Ace: down + fire")
+        self.assertEqual((p.s.slam, p.s.kick), (0, 0))
+        self.check(p.seq, "Ace: fire + down in the air")
 
     def test_space_during_the_oof_switches_right_after(self):
         """Found with a changed drone path: the space bar pressed during the
