@@ -921,9 +921,11 @@ third time, escalating per encounter) is retired.
      - Bank 1: hero frames, copied to RAM ($3800) at power-on, so the
        VBI can draw him whatever bank is switched in.
      - Banks 2-6 (40 KB): empty - sound samples, more rooms, the title.
-     - Rule: anything the VBI or the display reads lives in bank 7 or RAM.
-       Other banks are switched in only briefly, with play paused (e.g.
-       a sound sample), then bank 0 again.
+     - Rule: anything the display reads lives in the fixed bank or RAM;
+       the VBI may also read bank 0 (since v41: the sound-effect tables),
+       because bank 0 is in whenever the VBI is on. Other banks are
+       switched in only with the VBI off (boot, before the VBI is
+       installed; the oof sample), then bank 0 again before it comes back.
      - Same game as v22: nothing should look or play differently.
    - **v24: the first sound, Josh's "oof"** (`dist/citadel_room_test_v24.car`,
      87 tests). Josh recorded 4 takes (`assets/audio/oof_takes_josh.m4a`);
@@ -1112,11 +1114,29 @@ third time, escalating per encounter) is retired.
      67, stand 12; to 56, stand 28; to 61 and at once back to 59 (a
      double-take), stand 16; to 70 without stopping; to 56, stand 36;
      round again (about 4 s a loop). The clank comes every 8 px it walks.
-     Josh: the movement is good.
+     Touching it hurts standing or walking. Mirrored in the model (sn_leg,
+     sn_wait). Josh: the movement is good.
    - **v40** (`dist/citadel_room_test_v40.car`): the servo whine is constant
      again (Josh, after v39: v39 cut it while the sentry stood still, which
-     sounded like a glitch); only the clank follows its steps. Touching it hurts
-     standing or walking. Mirrored in the model (sn_leg, sn_wait).
+     sounded like a glitch); only the clank follows its steps.
+   - **v41: a third death - fried on a live energy door**
+     (`dist/citadel_room_test_v41.car`; Josh, after v39). Walking into a
+     shut energy barrier no longer uses the zap (the zap stays for the
+     last enemy hit). Instead (dtype 2):
+     - sound: a sizzle (sfx.py "sizzle", ~1.4 s) - high hiss with its
+       level jittering like fat in a pan, gritty pops now and then, dying
+       away;
+     - picture: two beats of electric flicker (white / pale blue), then he
+       goes up in a pixelated cloud of smoke in three greys (P0 $06, P1
+       $0A, P2 $0C; a shade lighter, $08/$0C/$0E, once it billows out):
+       his body breaking into puffs, then a cloud drawn double width
+       (wider than him, centred; puffs 4 rows tall so they don't read as
+       streaks) that rises and thins to wisps (frames smoke1-4,
+       make_assets.py). Respawn as before.
+     - Memory: the fixed bank was full, so the sound-effect tables moved
+       to bank 0 (in whenever the VBI plays them), and the unused waiting-
+       hero images moved out of bank 0 to bank 3 (the code asserts
+       SHOW_WAITING = 0 until they're moved back).
      - Josh's aside: brainstorm enemies that need a mix of shooting and
        melee to beat - see the conversation of 2026-12-02.
 9. Then the missions, one at a time.

@@ -27,7 +27,7 @@ from a8 import Atari  # noqa: E402
 
 FLOOR_Y = 156
 STEP_Y = 132
-NFRAMES = 28        # Jake frames per facing (tools/citadel/make_assets.py ORDER)
+NFRAMES = 32        # Jake frames per facing (tools/citadel/make_assets.py ORDER)
 WALK_MAX = 1.25
 
 
@@ -1063,6 +1063,54 @@ class Combat(RoomBase):
             dpy.append(self.a.peek("dpy"))
         self.assertLess(dpy[-1], dpy[0])                  # drawn higher and higher
 
+    def touch_barrier(self):
+        import test_physics_model as M
+        p = M.Planner()
+        M.to_room_2(p)
+        M.goto_surface(p, 176, 136, 155)                  # the far floor, drone still up
+        p.until(lambda s: s.dead, M.R)                    # walk into it
+        self.replay(p.seq[:-4])
+        for _ in range(8):
+            if self.a.peek("dead"):
+                break
+            self.a.run(1, right=True)
+        self.assertEqual((self.a.peek("dead"), self.a.peek("dtype")), (1, 2))
+        self.assertLess(self.a.peek("dead_t"), 3)
+
+    def test_live_door_fries_him_into_grey_smoke(self):
+        """Josh, after v39: running into a live energy door is its own
+        death - an electric flicker, then he goes up in a pixelated cloud
+        of smoke in greys, medium to light, that billows wider than him
+        (double width) and rises."""
+        self.touch_barrier()
+        flick = set()
+        while self.a.peek("dead_t") < 7:
+            self.a.run(1)
+            flick.add(self.a.mem(0x02C0)[0])
+        self.assertEqual(flick, {0x0E, 0x9C})             # white / pale blue
+        while self.a.peek("dead_t") < 12:                 # the smoke
+            self.a.run(1)
+        self.assertEqual(list(self.a.mem(0x02C0, 3)), [0x06, 0x0A, 0x0C])
+        dpy0 = self.a.peek("dpy")
+        while self.a.peek("dead_t") < 4 * 11:             # billowing out
+            self.a.run(1)
+        self.assertEqual(list(self.a.mem(0x02C0, 3)), [0x08, 0x0C, 0x0E])   # lighter
+        self.assertLess(self.a.peek("dpy"), dpy0)         # rising
+        px, dpy = self.a.peek("px"), self.a.peek("dpy")
+        im = self.a.screen().astype(int)[24:216, 32:352]
+        for _ in range(60):
+            self.a.run(1)
+        self.assertEqual(self.a.peek("dead"), 0)          # and back at the door
+        self.a.run(2)
+        bg = self.a.screen().astype(int)[24:216, 32:352]  # (the same spot, empty)
+        rows = slice(dpy, dpy + 20)
+        cols = slice(2 * (px - 6), 2 * 155)               # (short of the barrier)
+        d = np.where((np.abs(im[rows, cols] - bg[rows, cols]).max(axis=2) > 30))
+        self.assertGreater(len(d[1]), 10)                 # the cloud
+        grey = im[rows, cols][d]
+        self.assertTrue((np.ptp(grey, axis=1) < 16).all())   # all of it grey
+        self.assertLess(int(d[1].min()) + 2 * (px - 6), 2 * px)   # out past his left edge: double width
+
     def test_barrier_stays_open_when_switching_heroes_by_it(self):
         """Josh, v26: back in the cleared guard post from the inner hall
         (all three arrive by the right door), switching heroes brought the
@@ -1182,6 +1230,19 @@ class Sound(RoomBase):
         self.assertEqual((ch, frames), (1, want))
         at = self.a.lbl["sfx_squish"]
         self.assertEqual(list(self.a.mem(at, 37)), [b for p in want for b in p] + [0])
+
+    def test_live_door_sizzles(self):
+        """Josh, after v39: fried on the energy door, a sizzle - not the
+        zap, not the squish."""
+        import test_physics_model as M
+        p = M.Planner()
+        M.to_room_2(p)
+        M.goto_surface(p, 176, 136, 155)
+        p.until(lambda s: s.dead, M.R)
+        heard = self.heard_during(p.seq, 30)
+        self.assertIn("sizzle", heard)
+        self.assertNotIn("zap", heard)
+        self.assertNotIn("squish", heard)
 
     def test_squash_death_squishes(self):
         import test_physics_model as M

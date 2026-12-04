@@ -33,6 +33,19 @@ def fx(dist, audf, vol):
     return [(d[i] | max(0, min(15, v)), max(0, min(255, f))) for i, (f, v) in enumerate(zip(audf, vol))]
 
 
+def _sizzle(n=84, seed=7):
+    import random
+    rng = random.Random(seed)
+    out = []
+    for i in range(n):
+        env = 1 - i / n                           # the fade
+        if rng.random() < 0.14:                   # a pop
+            out.append((GRIT | max(1, round(12 * env + 2)), rng.randint(12, 40)))
+        else:                                     # the hiss
+            out.append((NOISE | max(1, round((7 + rng.randint(-3, 4)) * env + 1)), rng.randint(0, 2)))
+    return out
+
+
 EFFECTS = {
     # 1. jump: a soft whoosh of noise sweeping down; landing: a short low thud
     # (Josh, v25: lift-off subtler - a short, muffled pulse of wind: low,
@@ -48,6 +61,10 @@ EFFECTS = {
     "step":   (1, fx(NOISE, [150, 190], [2, 1])),
     # 4. zapped (second hit): a buzz/hiss rising in pitch, fading with the cloud
     "zap":    (1, fx([GRIT, GRIT, NOISE, NOISE] * 12, ramp(110, 6, 48), ramp(14, 1, 48))),
+    # 4b. fried on a live energy door (Josh, after v39): a sizzle - high
+    # hiss (noise, top of the range), its level jittering like fat in a
+    # pan, with gritty pops now and then; dies away over ~1.5 s
+    "sizzle": (1, _sizzle()),
     # 5. his gun: a clean falling "pew" ...
     "pew":    (2, fx(PURE, [18, 22, 28, 36, 46, 60], [10, 9, 8, 6, 4, 2])),
     # ... the drone's: lower and gritty; its bomb: a falling whistle

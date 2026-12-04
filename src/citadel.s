@@ -255,7 +255,7 @@ CS_LEN = * - cs
 dr_wp0:     .res 1          ; its path: first point in wp_x / wp_y
 dr_nwp:     .res 1          ; ...and how many
 ; --- graphics only (not in the model) ---
-dtype:      .res 1          ; how he died: 0 crushed / fell, 1 zapped
+dtype:      .res 1          ; how he died: 0 crushed / fell, 1 zapped, 2 fried (energy door)
 shoot_t:    .res 1          ; frames left in a shooting pose
 shoot_up:   .res 1          ; ...pointing up
 bar_t:      .res 1          ; frames left in the barrier's dissolve
@@ -420,7 +420,7 @@ start:
         inc dst+1
         dex
         bne @ch
-        lda #BANK_PLAY                  ; rooms, standby images, the code in
+        lda #BANK_PLAY                  ; rooms, sound effects, the code in
         sta CARTBANK                    ; bank 0 (CODE0): bank 0, for play
 
         lda #<dlist
@@ -1150,8 +1150,9 @@ DoorTouch:
         jsr BoxTop
         cmp #BAR_BOT + 1
         bcs @x
-        lda #1                          ; zapped
-        sta dead
+        lda #1                          ; fried (Josh, after v39: its own
+        sta dead                        ; death - a sizzle, a cloud of smoke)
+        lda #2
         sta dtype
         lda #0
         sta dead_t
@@ -2238,6 +2239,7 @@ DrawHero:
 .if SHOW_WAITING = 0
         rts                             ; (not drawn - Josh, after v36)
 .endif
+.assert SHOW_WAITING = 0, error, "the standby images are parked in bank 3 (v41), unreadable in play: move them back to bank 0 first"
         jsr HeroCells
         lda slot                        ; the slot's 12 glyphs: gb, cbase
         beq @g0
@@ -3459,7 +3461,12 @@ Animate:
         bcs @zy
         lda #0
 @zy:    sta dpy
+        lda dtype                       ; (fried: the smoke)
+        cmp #2
+        beq @smk
         lda zap_seq,x
+        jmp @set
+@smk:   lda smoke_seq,x
         jmp @set
 @alive: lda shoot_t                     ; arm out after a shot
         beq @nsh
@@ -3596,7 +3603,11 @@ BodySounds:
         sta pdead
         lda dtype
         beq @sq
+        cmp #2
+        beq @fry
         SFX "ZAP"
+        rts
+@fry:   SFX "SIZZLE"
         rts
 @sq:    SFX "SQUISH"
         rts
@@ -3639,7 +3650,38 @@ Colors:
         beq @hc                         ; orange/yellow cloud
         lda dtype
         beq @hc
-        lda dead_t
+        cmp #2
+        bne @zp
+        lda dead_t                      ; fried: an electric flicker, then
+        cmp #8                          ; the smoke in three greys, a shade
+        bcs @sm                         ; lighter once it billows out
+        and #2
+        beq @fw
+        lda #$9C                        ; (pale electric blue)
+        bne @fc
+@fw:    lda #$0E
+@fc:    sta PCOLR0
+        sta PCOLR1
+        sta PCOLR2
+        rts
+@sm:    ldx #0
+        cmp #SMOKE_WIDE * 4
+        bcc @sg
+        ldx #2
+@sg:    txa
+        clc
+        adc #COL_SMOKE0
+        sta PCOLR0
+        txa
+        clc
+        adc #COL_SMOKE1
+        sta PCOLR1
+        txa
+        clc
+        adc #COL_SMOKE2
+        sta PCOLR2
+        rts
+@zp:    lda dead_t
         cmp #8
         bcs @zc
         lda #$0E
@@ -3666,6 +3708,22 @@ Colors:
 @norm:  ldx act
         lda hero_c1,x
         sta PCOLR1
+        rts
+
+; Billow: A = 1 while the smoke is drawn double width (fried, from beat
+; SMOKE_WIDE on)
+Billow:
+        lda dead
+        beq @no
+        lda dtype
+        cmp #2
+        bne @no
+        lda dead_t
+        cmp #SMOKE_WIDE * 4
+        bcc @no
+        lda #1
+        rts
+@no:    lda #0
         rts
 
 ; Bloody: A = 1 while P1 shows the blood (dead, dead_t >= BLOOD_FROM).
@@ -3702,7 +3760,18 @@ Vbi:
         clc
         adc #48 - 4
         sta HPOSP1
-@nb:    ldx #0
+@nb:    jsr Billow                      ; the smoke billowing: all three
+        sta SIZEP0                      ; double width, centred
+        sta SIZEP2
+        beq @nw
+        sta SIZEP1
+        lda px
+        clc
+        adc #48 - 4
+        sta HPOSP0
+        sta HPOSP1
+        sta HPOSP2
+@nw:    ldx #0
 @pl:    lda old_py                      ; erase the old 20 rows
         clc
         adc #VOFF
