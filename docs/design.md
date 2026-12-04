@@ -839,6 +839,13 @@ third time, escalating per encounter) is retired.
      only he can do in a room - bears on the waiting-heroes question).
      Melee needs a walking enemy to test against (e.g. a patrolling sentry
      robot in a new room).
+   - **Melee triggers may differ per hero (Josh, 2026-12-03).** Jake: as
+     built (in the air, down + fire: the dive, the strike on landing).
+     **Ace: in the air, fire held + stick left or right (either way); the
+     jet kick starts when he lands**, the way he pushed - the same
+     jump-then-combo rhythm as Jake's. (Pushing sideways in the air still
+     steers his jump as now: the push both steers and arms the kick.)
+     Max: still down + fire (not revisited).
 8. First shooting room. v19 (`dist/citadel_room_test_v19.car`, 80 tests):
    room 2, the **guard post** (panels), now sits between the cave and the
    inner hall (cave -> guard post -> inner hall).
