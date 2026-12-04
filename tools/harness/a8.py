@@ -74,6 +74,11 @@ class Atari:
             x = np.frombuffer(raw[:len(raw) // 2 * 2], np.int16).astype(float) / 32768
         return x.reshape(-1, ch).mean(axis=1) if ch > 1 else x
 
+    def poke(self, addr, data):
+        """Write bytes into RAM at addr (tools only: e.g. a sound to
+        audition through the game's own player)."""
+        self._cmd(f"poke {addr:x} {bytes(data).hex()}")
+
     def mem(self, addr, n=1):
         return bytes.fromhex(self._cmd(f"peek {addr:x} {n}"))
 

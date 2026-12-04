@@ -1215,6 +1215,41 @@ third time, escalating per encounter) is retired.
      held as fire goes down still dives). On the ground, down + fire is no
      longer "nothing": it's an ordinary shot (aiming plants him; down
      doesn't duck). Ace / Max: fire + down in the air is an ordinary shot.
+     Josh, after v46: everything looks good.
+   - **Drone sounds (Josh, after v46): not menacing enough.** Two new
+     candidates each for the lateral shot and the bomb (recorded through
+     the game's own sound player; `tools/citadel/audition.py`): shot A
+     "snarl", B "growl"; bomb A "doom whistle", B "siren drop". Josh leans
+     to one of the bomb candidates (undecided which), less keen on the new
+     shots - to listen again, then decide.
+   - **v47: Max's melee, and a room that needs it**
+     (`dist/citadel_room_test_v47.car`, 133 tests; Josh, 2026-12-03).
+     - **Shoulder charge:** on the ground, fire held, the stick one way then
+       the other within 12 frames (CHARGE_WIN): he charges the second way
+       at 3 px a frame for 24 frames (~70 px), shoulder down (pose
+       "charge"), with a heavy rush (sfx "charge"). Ends early if he leaves
+       the ground or hits something solid. Knocks a sentry over (he isn't
+       hurt); a cracked wall just ahead gives way (all the room's cracked
+       cells, with the crumble). A side already held when fire goes down
+       doesn't count as the first push.
+     - **Power push:** fire held, pressed flat against a crate on its
+       floor, the stick towards it: every 8 frames (PUSH_FR) the crate
+       moves a cell (4 px) and he with it (sfx "scrape"; the charge pose
+       while pushing) - if the cells it moves into are open, with floor
+       under them. In open space the same input only turns him.
+     - **The crate:** 2 x 2 cells (8 x 16 px), solid all round (stand on
+       it), drawn as characters (glyphs CRATE..+3: an X-braced steel
+       crate). One per room, on the floor; back where it starts whenever
+       the room is entered (no dead ends).
+     - **Room 5, "breach"** (new; live floor -> breach -> inner hall): a
+       cracked lower wall (rows 16-21) only Max's charge breaks; then a
+       window high in the next wall, its sill 32 px up (a jump reaches 30):
+       push the crate under it, climb it, and through. A step on the far
+       side leads back up. The reachability check assumes the crate pushed
+       into place (like the other finished challenges) and proves the
+       window is out of reach with the crate where it starts (it caught
+       the first layout: from there a running jump off the crate made it).
+     - Cracked areas can now span rows (OpenCracks: rm_cracks + rm_crackn).
      - **Josh, after v44: the live floor's look stays.** It can read as
        water at first glance - and that's wanted: some dangers should be
        ambiguous enough to catch a player out the first time (die once,

@@ -29,7 +29,8 @@ CFIELDS = ["locked", "d_hp", "d_x", "d_y", "d_wp", "d_flash", "d_boom",
            "fprev", "fedge", "hp", "inv", "hhp0", "hhp1", "hhp2"] + [f"rsolved{i}" for i in range(8)] + [
            "aiming", "aim_t", "pend", "upedge", "oof", "bar_d",
            "slam", "slam_t", "wv_l", "wv_r", "wl_on", "wr_on", "wv_y", "wv_t",
-           "sn_on", "sn_x", "sn_dir", "sn_boom", "sn_leg", "sn_wait", "kick", "kdir"] + [f"rbroke{i}" for i in range(8)]
+           "sn_on", "sn_x", "sn_dir", "sn_boom", "sn_leg", "sn_wait", "kick", "kdir",
+           "charge", "cdir", "mback", "mwin", "mprev", "bcol", "bpush"] + [f"rbroke{i}" for i in range(8)]
 LEDGE_D_TOP = 72
 
 
@@ -259,7 +260,11 @@ def door_inputs():
     p.until(lambda s: s.dead, 0)                         # ...and stay there
     p.until(lambda s: not s.dead, 0)
     assert (p.s.room, p.s.px, p.s.py) == (1, 18, 156), "respawn where he came in"
-    p.until(lambda s: s.room == 4 and s.xfer == 0, L)
+    p.until(lambda s: s.room == 5 and s.xfer == 0, L)
+    goto_surface(p, 144, 104, 111)                       # (back up to the window,
+    p.until(lambda s: s.grounded and s.py == 156 and s.vx == 0, L, 300)   # down, the crate
+    p.press(U | L, 12)                                   # in the way: over it,
+    p.until(lambda s: s.room == 4 and s.xfer == 0, L)    # through the broken wall)
     hop_live_floor(p, L)                                 # (back over the live floor)
     p.until(lambda s: s.room == 3 and s.xfer == 0, L)
     assert (p.s.px, p.s.sn_on, p.s.rbroke3) == (135, 0, 1), "back in the sentry hall, still clear"
@@ -433,9 +438,58 @@ def hop_live_floor(p, d):
 
 
 def cross_live_floor(p):
-    """Room 4, from the left door: hop the live floor, into room 1."""
+    """Room 4, from the left door: hop the live floor, into room 5."""
     hop_live_floor(p, R)
-    p.until(lambda s: s.room == 1 and s.xfer == 0, R)
+    p.until(lambda s: s.room == 5 and s.xfer == 0, R)
+
+
+def take_over(p, k):
+    """Switch heroes (space) until hero k (0 Jake, 1 Ace, 2 Max) is in control."""
+    while p.s.act != k:
+        p.press(0, 2)                                # (settle: see hop_live_floor)
+        p.press(K)
+        p.until(lambda s: not s.xfer and s.grounded, 0)
+
+
+def charge(p, d):
+    """Max's shoulder charge (Josh, 2026-12-03): fire held, the stick back
+    then forward (the way d); ride it out."""
+    back = L if d == R else R
+    p.press(0, 2)
+    p.press(F)
+    p.press(F | back, 2)
+    p.press(F | d)
+    assert p.s.charge, "no charge"
+    p.until(lambda s: not s.charge, F, 60)
+    p.press(0, 2)
+
+
+def push_crate(p, d, col):
+    """Max's power push: walk up to the crate, then fire + towards it until
+    its left column is 'col'."""
+    p.until(lambda s: s.vx == 0 and s.grounded, d, 200)  # pressed against it
+    p.press(0, 2)
+    p.press(F)
+    p.until(lambda s: s.bcol == col, F | d, 400)
+    p.press(0, 4)
+
+
+def cross_breach(p):
+    """Room 5, from the left door: Max charges through the cracked wall,
+    pushes the crate under the window, climbs it, and through; out of the
+    right door into room 1."""
+    take_over(p, 2)
+    charge(p, R)
+    assert p.s.rbroke5, "the wall stands"
+    push_crate(p, R, ROOMS[5]["crate"]["solved"])
+    p.press(U | R, 10)                               # onto the crate
+    p.until(lambda s: s.grounded, R, 60)
+    p.press(0, 6)
+    assert p.s.py + 20 == 160, p.s.py
+    p.press(U | R, 14)                               # up to the window's sill
+    p.until(lambda s: s.grounded, R, 60)
+    assert p.s.py + 20 == 144, p.s.py
+    p.until(lambda s: s.room == 1 and s.xfer == 0, R, 400)
 
 
 _TO_ROOM_1 = {}
@@ -467,6 +521,7 @@ def to_room_1(p):
     fresh = not p.seq
     to_room_4(p)
     cross_live_floor(p)
+    cross_breach(p)
     if fresh:
         _TO_ROOM_1["done"] = (list(p.seq), p.s)
 
@@ -964,6 +1019,74 @@ class ModelMatchesCartridge(unittest.TestCase):
         q.press(0, 30)
         real = self.check(p.seq + q.seq, "Ace's hop into the sentry")
         self.assertEqual((real.act, real.sn_on, real.hp), (1, 0, p.s.hp))
+
+    def test_max_breaches_the_breach_room(self):
+        """Josh, 2026-12-03: Max's melee in room 5 - fire held, back then
+        forward: the shoulder charge smashes the cracked wall; fire held
+        against the crate, towards it: the power push, a cell at a time; on
+        the crate, a jump reaches the window. The cartridge's Max gets
+        through."""
+        p = Planner()
+        to_room_4(p)
+        cross_live_floor(p)
+        n = len(p.seq)
+        take_over(p, 2)
+        charge(p, R)
+        self.assertEqual((p.s.rbroke5, p.s.bcol), (1, 12))  # the wall's down; the crate stopped him
+        push_crate(p, R, 24)
+        self.assertEqual(p.s.px, 24 * 4 - 7)                # flat against it, moved with it
+        real = self.check(p.seq + [0] * 10, "Max: charge, push")
+        self.assertEqual((real.act, real.room, real.rbroke5, real.bcol), (2, 5, 1, 24))
+        cross_breach(p)
+        real = self.check(p.seq + random_inputs(51, 300), "Max: through the breach + seed 51")
+
+    def test_max_charge_needs_back_then_forward(self):
+        """Forward alone, or back then forward too late (past CHARGE_WIN
+        frames), is no charge; fire held + a side in open space only turns
+        him."""
+        p = Planner()
+        to_room_4(p)
+        cross_live_floor(p)
+        take_over(p, 2)
+        p.press(0, 2)
+        p.press(F)
+        p.press(F | R, 4)                                 # forward only
+        self.assertEqual(p.s.charge, 0)
+        p.press(F, pm.CHARGE_WIN + 2)                     # (a pause: R-then-L would
+        p.press(F | L, 2)                                 # charge left) turns him...
+        self.assertEqual((p.s.facing, p.s.charge), (1, 0))
+        p.press(F, pm.CHARGE_WIN + 2)                     # ...too long a pause...
+        p.press(F | R)
+        self.assertEqual(p.s.charge, 0)                   # ...no charge
+        p.press(F, pm.CHARGE_WIN + 2)                     # (that push opened a window too)
+        p.press(F | L)                                    # (back...
+        p.press(F | R)                                    # ...forward: now)
+        self.assertTrue(p.s.charge)
+        p.until(lambda s: not s.charge, F, 60)
+        p.press(0, 20)
+        real = self.check(p.seq, "Max: the charge's timing")
+        self.assertEqual(real.rbroke5, 1)
+
+    def test_max_charge_knocks_the_sentry_over(self):
+        """Max's charge into the sentry knocks it over (like Jake's dive and
+        Ace's hop); he isn't hurt."""
+        import copy
+        p = Planner()
+        to_room_2(p)
+        clear_guard_post(p)
+        p.until(lambda s: s.room == 3 and s.xfer == 0, R)
+        take_over(p, 2)
+        for k in range(0, 300, 2):
+            q = copy.copy(p)
+            q.seq = []
+            q.press(0, k)
+            charge(q, R)
+            q.press(0, 10)
+            if not q.s.sn_on and q.s.hp == p.s.hp and not q.s.dead:
+                break
+        self.assertEqual((q.s.sn_on, q.s.hp, q.s.rsolved3), (0, p.s.hp, 1))
+        real = self.check(p.seq + q.seq, "Max's charge into the sentry")
+        self.assertEqual((real.act, real.sn_on, real.hp), (2, 0, p.s.hp))
 
     def test_only_jake_slams(self):
         """Only Jake dives: for Ace down + fire is no melee move (an

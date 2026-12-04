@@ -50,6 +50,18 @@ class Reachability(unittest.TestCase):
             surf, _, doors = analyze(4, starts=[(x, y)])        # Ace's hop: across
             self.assertEqual((doors, needed_unreachable(surf)), ({"left", "right"}, []))
 
+    def test_room_5_breach(self):
+        self.check_room(5)
+
+    def test_the_window_needs_maxs_crate(self):
+        # Control (Josh, 2026-12-03): with the crate left where it starts,
+        # the window - and the right door - are out of reach from the left.
+        (x, y), _ = entries(5)
+        surf, _, doors = analyze(5, starts=[(x, y)], crate_at=ROOMS[5]["crate"]["col"])
+        self.assertEqual(doors, {"left"})
+        surf, _, doors = analyze(5, starts=[(x, y)])        # pushed under the window
+        self.assertEqual((doors, needed_unreachable(surf)), ({"left", "right"}, []))
+
     def test_every_room_can_be_entered(self):
         # every room but the first has at least one door in (from a room
         # that exists), and the doors' arrival spots are on the floor

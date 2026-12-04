@@ -68,6 +68,11 @@ EFFECTS = {
     # Ace's jet hop (Josh, 2026-12-03): a jet's burst as he boosts off - a
     # rush of noise that sweeps up in pitch, then trails away
     "jet":    (1, fx(NOISE, ramp(60, 8, 10) + ramp(10, 30, 8), ramp(11, 7, 10) + ramp(6, 1, 8))),
+    # Max's charge (Josh, 2026-12-03): a heavy rush - a low, rough thrum
+    # of noise and buzz that swells and drops away; his push: a crate
+    # grinding a cell along the floor
+    "charge": (1, fx([NOISE, BUZZ] * 9, ramp(150, 210, 18), [8, 11, 12, 12, 11] + ramp(10, 1, 13))),
+    "scrape": (1, fx([GRIT, NOISE] * 3, [200, 120, 210, 130, 220, 140], [7, 5, 6, 4, 4, 2])),
     # 5. his gun: a clean falling "pew" ...
     "pew":    (2, fx(PURE, [18, 22, 28, 36, 46, 60], [10, 9, 8, 6, 4, 2])),
     # ... the drone's: lower and gritty; its bomb: a falling whistle

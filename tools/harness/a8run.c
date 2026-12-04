@@ -6,6 +6,8 @@
                       4 left, 8 right), TRIG (1 = fire pressed) and KEY (an
                       ASCII code held down, e.g. 32 = space; 0 = none) -> "ok FRAME"
      peek ADDR LEN    hex ADDR, decimal LEN -> "hex bytes"
+     poke ADDR HEX    write the bytes HEX (pairs of hex digits) to RAM from hex
+                      ADDR (tools: e.g. a sound to audition) -> "ok"
      shot FILE        write the screen as a binary PPM (384x240) -> "ok"
      pokey ADDR VAL   write a POKEY register (hex), as a stray program would
                       (tests: a sound setting left behind) -> "ok"
@@ -58,6 +60,16 @@ int main(int argc, char **argv)
 			unsigned char *m = libatari800_get_main_memory_ptr();
 			for (unsigned i = 0; i < b; i++) printf("%02x", m[(a + i) & 0xffff]);
 			printf("\n");
+		} else if (!strcmp(cmd, "poke")) {
+			static char hex[4096];
+			sscanf(line, "%*s %x %4095s", &a, hex);
+			unsigned char *m = libatari800_get_main_memory_ptr();
+			for (unsigned i = 0; hex[2 * i] && hex[2 * i + 1]; i++) {
+				unsigned v;
+				sscanf(hex + 2 * i, "%2x", &v);
+				m[(a + i) & 0xffff] = v;
+			}
+			printf("ok\n");
 		} else if (!strcmp(cmd, "shot")) {
 			sscanf(line, "%*s %399s", arg);
 			unsigned char *s = libatari800_get_screen_ptr();

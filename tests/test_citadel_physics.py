@@ -27,7 +27,7 @@ from a8 import Atari  # noqa: E402
 
 FLOOR_Y = 156
 STEP_Y = 132
-NFRAMES = 29        # Jake frames per facing (tools/citadel/make_assets.py ORDER)
+NFRAMES = 30        # Jake frames per facing (tools/citadel/make_assets.py ORDER)
 WALK_MAX = 1.25
 
 
@@ -1353,8 +1353,8 @@ class Sound(RoomBase):
     def test_no_hum_left_ringing_after_the_2_lift_room(self):
         """Josh, v27: leaving the 2-lift room while a lift moved left its
         tone ringing in the next room. Leave while both hum; the guard post
-        (later the sentry hall; since v44 the live floor room: nothing
-        moving) must then be quiet."""
+        (later the sentry hall, then the live floor room; since v47 the
+        breach: nothing moving) must then be quiet."""
         import os as _os
         self.to_room_1()
         for _ in range(900):                              # both lifts moving
@@ -1364,9 +1364,9 @@ class Sound(RoomBase):
         self.assertTrue(self.a.peek("ev_s") & 1 and self.a.peek("e2_s") & 1)
         for _ in range(120):                              # out of the left door
             self.a.run(1, left=True)
-            if self.a.peek("room") == 4 and self.a.peek("xfer") == 0:
+            if self.a.peek("room") == 5 and self.a.peek("xfer") == 0:
                 break
-        self.assertEqual(self.a.peek("room"), 4)          # (the live floor room)
+        self.assertEqual(self.a.peek("room"), 5)          # (the breach)
         self.a.run(40)
         fmt = self.a.rec("/tmp/a8_after.raw")
         self.a.run(60)
@@ -1704,3 +1704,69 @@ class LiveFloor(RoomBase):
         self.assertEqual(poses, {28})                      # the kick frame
         self.assertEqual((self.a.peek("dead"), self.a.peek("kick")), (0, 0))
         self.assertGreaterEqual(self.a.peek("px"), 111)    # over the live floor
+
+
+class Breach(RoomBase):
+    """Room 5 (Josh, 2026-12-03): Max's shoulder charge through a cracked
+    wall, his power push of a crate under a high window; on the cartridge's
+    screen and speaker."""
+
+    def arrive(self):
+        import test_physics_model as M
+        p = M.Planner()
+        M.to_room_4(p)
+        M.cross_live_floor(p)
+        self.replay(p.seq)
+        self.a.run(2)
+        self.assertEqual(self.a.peek("room"), 5)
+        return p
+
+    def cell(self, r, c):
+        return self.a.mem(0x2000 + r * 40 + c)[0]
+
+    def test_crate_and_cracked_wall_drawn(self):
+        self.arrive()
+        crate = self.a.lbl["CRATE"]
+        self.assertEqual([self.cell(r, c) for r in (20, 21) for c in (12, 13)],
+                         [crate, crate + 1, crate + 2, crate + 3])
+        self.assertEqual({self.cell(r, c) for r in range(16, 22) for c in (9, 10)}, {22})   # cracked
+
+    def test_charge_breaks_the_wall_then_the_push(self):
+        """The charge: his charge pose, its rush, the wall gone (its cells
+        cleared on screen) with a crumble; the push: the crate drawn a cell
+        on at a time, the old cells back to the room's, a scrape each."""
+        import test_physics_model as M
+        p = self.arrive()
+        n = len(p.seq)
+        M.take_over(p, 2)
+        M.charge(p, M.R)
+        poses, heard = set(), set()
+        rng = {k: (self.a.lbl["sfx_" + k], self.a.lbl["sfx_" + k] + 80) for k in ("charge", "crumble", "scrape")}
+        def listen():
+            pl, ph = self.a.peek("sfx_pl", 4), self.a.peek("sfx_ph", 4)
+            for i in range(4):
+                ad = ph[i] << 8 | pl[i]
+                heard.update(k for k, (lo, hi) in rng.items() if ph[i] and lo <= ad < hi)
+        for st in p.seq[n:]:
+            self.replay([st])
+            listen()
+            if self.a.peek("charge"):
+                poses.add(self.a.peek("anim_f") % NFRAMES)
+        self.a.run(2)
+        self.assertEqual(poses, {29})                               # the charge pose
+        self.assertEqual(self.a.peek("rbroke", 8)[5], 1)
+        self.assertEqual({self.cell(r, c) for r in range(16, 22) for c in (9, 10)}, {0})   # gone
+        self.assertTrue({"charge", "crumble"} <= heard, heard)
+        m = len(p.seq)
+        M.push_crate(p, M.R, 14)
+        for st in p.seq[m:]:
+            self.replay([st])
+            listen()
+        self.a.run(2)
+        self.assertIn("scrape", heard)
+        crate = self.a.lbl["CRATE"]
+        self.assertEqual(self.a.peek("bcol"), 14)
+        self.assertEqual([self.cell(r, c) for r in (20, 21) for c in (14, 15)],
+                         [crate, crate + 1, crate + 2, crate + 3])
+        self.assertNotIn(self.cell(20, 12), range(crate, crate + 4))    # its old cells: the room's
+        self.assertNotIn(self.cell(21, 13), range(crate, crate + 4))

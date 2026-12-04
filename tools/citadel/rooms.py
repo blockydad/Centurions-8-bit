@@ -67,7 +67,7 @@ ROOMS = [
          # to the level of ledge D
          elevators=[dict(x=4, top=72, bottom=176, wait_bottom=60, wait_top=60)]),
 
-    dict(name="inner hall", background="panels", exits=dict(left=4),
+    dict(name="inner hall", background="panels", exits=dict(left=5),
          map=[
              "########################################",  # 0
              "#......................................#",  # 1
@@ -191,13 +191,52 @@ ROOMS.append(
     # hop (74 px) gets over it, either way: jump, fire + the way to go, and
     # he hops as he lands. Room order: sentry hall (3) -> here -> inner
     # hall (1).
-    dict(name="live floor", background="panels", exits=dict(left=3, right=1),
+    dict(name="live floor", background="panels", exits=dict(left=3, right=5),
          map=["########################################"]                  # 0
              + ["#......................................#"] * 18             # 1-18
              + ["........................................"] * 3              # 19-21 doors: left to
              + ["#=============ZZZZZZZZZZZZZZ===========#",                  # 22 room 3, right to 1
                 "########################################"],                # 23
          elevators=[]))
+
+ROOMS.append(
+    # Max's melee (Josh, 2026-12-03): a cracked wall (C) only his shoulder
+    # charge breaks, then a window high in the next wall - its sill 32 px
+    # up, and a jump reaches 30: push the crate (16 px tall) under it, climb
+    # it, and through. A step on the far side leads back up to the window.
+    # Room order: live floor (4) -> here -> inner hall (1).
+    dict(name="breach", background="panels", exits=dict(left=4, right=1),
+         map=[
+             "########################################",  # 0
+             "#........##...............##...........#",  # 1
+             "#........##...............##...........#",  # 2
+             "#........##...............##...........#",  # 3
+             "#........##...............##...........#",  # 4
+             "#........##...............##...........#",  # 5
+             "#........##...............##...........#",  # 6
+             "#........##...............##...........#",  # 7
+             "#........##...............##...........#",  # 8
+             "#........##...............##...........#",  # 9
+             "#........##...............##...........#",  # 10
+             "#........##...............##...........#",  # 11
+             "#........##...............##...........#",  # 12
+             "#........##...............##...........#",  # 13
+             "#........##...............##...........#",  # 14
+             "#........##............................#",  # 15 the window (rows 15-17)
+             "#........CC............................#",  # 16 the cracked wall (C, rows 16-21):
+             "#........CC............................#",  # 17 Max's charge breaks it
+             "#........CC...............##...........#",  # 18 the window's sill (top y = 144)
+             ".........CC...............######........",  # 19 the step back up (top y = 152);
+             ".........CC...............######........",  # 20 doors (rows 19-21): left to room 4,
+             ".........CC...............######........",  # 21 right to room 1
+             "#======================================#",  # 22 floor (top y = 176)
+             "########################################",  # 23
+         ],
+         elevators=[],
+         # the crate: 2 x 2 cells, its top-left cell at (row, col); 'solved':
+         # where it goes for the climb (the reachability check assumes it
+         # there, as it assumes a room's other challenges done)
+         crate=dict(col=12, row=20, solved=24)))
 
 # Josh (after v34): arriving through a door, a hero gets room to get his
 # bearings - no enemy right on top of him, at least in the early rooms of
@@ -264,6 +303,7 @@ for _i, _room in enumerate(ROOMS):
     assert 0 <= len(_room["elevators"]) <= 2, _room["name"]
     _room.setdefault("drone", None)
     _room.setdefault("sentry", None)
+    _room.setdefault("crate", None)
     # the sentry walks on player 3 like a drone flies: one or the other, and
     # no lifts
     assert not (_room["sentry"] and (_room["drone"] or _room["elevators"])), _room["name"]

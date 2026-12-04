@@ -176,9 +176,9 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .exportzp e2_y, e2_t, e2_s, nlifts, lcur
 .export cs, locked, d_hp, d_x, d_y, d_wp, d_flash, d_boom, e_on, e_x, e_y, e_vx, e_vy, e_cd
 .export s_on, s_x, s_y, s_dir, fprev, fedge, hp, inv, hhp0, hhp1, hhp2, rsolved, dtype, dpy, bar_t
-.export slam, slam_t, wv_l, wv_r, wl_on, wr_on, wv_y, wv_t, sn_on, sn_x, sn_dir, sn_boom, sn_leg, sn_wait, kick, kdir, rbroke
+.export slam, slam_t, wv_l, wv_r, wl_on, wr_on, wv_y, wv_t, sn_on, sn_x, sn_dir, sn_boom, sn_leg, sn_wait, kick, kdir, charge, cdir, mback, mwin, mprev, bcol, bpush, rbroke
 .export aiming, aim_t, pend, upedge, oof, bar_d, doff, jake_frames, FRAMERAM, zap_seq
-.export sfx_req, sfx_pl, sfx_ph, oof_sample, BARGLYPH, LIVEGLYPH, LIVE
+.export sfx_req, sfx_pl, sfx_ph, oof_sample, BARGLYPH, LIVEGLYPH, LIVE, CRATE
 
 .segment "BSS"             ; page 6
 ; --- drawing the waiting heroes into the room (DrawHero) ---
@@ -251,6 +251,13 @@ sn_leg:     .res 1          ; its patrol: the leg it's on (rm_sn_p0 + this in sn
 sn_wait:    .res 1          ; ...frames it still stands there
 kick:       .res 1          ; Ace's jet hop: 1 armed (in the air), 2 hopping
 kdir:       .res 1          ; ...its way: 1 right, $FF left
+charge:     .res 1          ; Max's shoulder charge: frames left
+cdir:       .res 1          ; ...its way
+mback:      .res 1          ; (the charge's input: the first push's way,
+mwin:       .res 1          ;  frames left for the second, opposite push,
+mprev:      .res 1          ;  the stick's side last frame)
+bcol:       .res 1          ; the room's crate: its left column ($FF: none)
+bpush:      .res 1          ; ...frames Max has pushed it towards the next cell
 rbroke:     .res 8          ; per room: its cracked plates are broken
 CS_LEN = * - cs
 ; --- the current room's drone (SetRoom) ---
@@ -274,6 +281,9 @@ rawdir:     .res 1          ; this step's stick left/right, before aiming plants
 sentryrm:   .res 1          ; this room has a sentry (player 3 is it)
 sn_top:     .res 1          ; its top y (its feet: sn_feet - it walks one floor)
 sn_feet:    .res 1
+brow:       .res 1          ; the crate's top row ($FF: none)
+obcol:      .res 1          ; where DrawCrate last drew it ($FF: not drawn)
+pushv:      .res 1          ; frames left showing Max's push pose
 owr:        .res 1          ; the shockwave as drawn last (DrawWaves): its row,
 owc:        .res 2          ; per front its first column and how many cells (0-2)
 own:        .res 2
@@ -542,6 +552,7 @@ Main:
         jsr Physics
         jsr Squash
 @anim:  jsr Barrier
+        jsr DrawCrate
         jsr Animate
         jsr DrawWaves
         lda ev_y                        ; lift tops for the VBI (lcur = 0 here)
@@ -616,9 +627,19 @@ SetRoom:
         sta sn_leg
         sta sn_wait
         sta kick
+        sta charge
+        sta mwin
+        sta bpush
+        sta pushv
         sta own
         sta own+1
         ldx room
+        lda rm_bcol,x                   ; the room's crate (if any): back where
+        sta bcol                        ; it starts (no dead ends)
+        lda rm_brow,x
+        sta brow
+        lda #$FF
+        sta obcol                       ; (not drawn yet)
         lda rm_sentry,x                 ; the room's sentry (if any): walking
         sta sentryrm                    ; right from its stretch's left end,
         lda rm_sn_x1,x                  ; unless already knocked over
@@ -848,6 +869,14 @@ KICK_VX     = $0200         ; 2 px a frame across
 KICK_NVX    = $10000 - KICK_VX
 KICK_VY     = $10000 - $01C0    ; off the floor at 1.75 px a frame up
 KICK_G      = $18           ; its own light gravity, rising and falling
+; Max's melee (Josh, 2026-12-03): on the ground, fire held - the stick one
+; way then the other within CHARGE_WIN frames: the shoulder charge, the
+; second way; pressed against a crate, the stick towards it: the push
+CHARGE_VX   = $0300         ; 3 px a frame...
+CHARGE_NVX  = $10000 - CHARGE_VX
+CHARGE_FR   = 24            ; ...for 24 frames (~70 px)
+CHARGE_WIN  = 12            ; the forward push within 12 frames of the back one
+PUSH_FR     = 8             ; frames per cell pushed
 Combat:
         jsr DoorStep
         jsr DroneStep
@@ -856,6 +885,7 @@ Combat:
         jsr ShotStep
         jsr SlamStep
         jsr KickStep
+        jsr ChargeStep
         jsr FireStep
         jmp DoorTouch
 
@@ -1196,8 +1226,9 @@ FireStep:
         beq @nf
         lda #0
         sta jbuf
-@nf:    lda slam                        ; (slamming or hopping: no gun)
+@nf:    lda slam                        ; (slamming, hopping, charging: no gun)
         ora kick
+        ora charge
         bne @r0
         lda aiming
         bne @aim
@@ -1211,6 +1242,9 @@ FireStep:
         lda #0
         sta aim_t
         sta pend
+        sta mwin
+        lda dir                         ; (a side already held doesn't count)
+        sta mprev
 @aim:   lda act                         ; Jake: fire held + down in the air:
         bne @nd                         ; the dive (Josh, after v45: the same
         lda grounded                    ; order as Ace's hop - jump, fire, then
@@ -1256,7 +1290,10 @@ FireStep:
         sta aiming
         sta pend
         rts
-@nk:    lda grounded                    ; planted: the stick only turns him
+@nk:    jsr MaxAim                      ; Max: the charge, or the push
+        bcc @nm
+        rts
+@nm:    lda grounded                    ; planted: the stick only turns him
         beq @np
         lda dir
         beq @np
@@ -1723,6 +1760,8 @@ SentryStep:
         lda kick                        ; Ace's hop into it: knocked over
         cmp #2
         beq @ko
+        lda charge                      ; Max's charge: likewise
+        bne @ko
         lda slam                        ; diving onto it: he knocks it over
         cmp #2
         bne @hit
@@ -1786,6 +1825,290 @@ KickStep:
         sta dir
         sta jbuf
         sta down_held
+@x:     rts
+
+; ChargeStep: Max's shoulder charge (Josh, 2026-12-03), started in
+; MaxAim: CHARGE_VX his way (Physics holds it) for CHARGE_FR frames, done
+; early if he leaves the ground or a wall stops him; a cracked wall just
+; ahead gives way (all the room's cracked cells, as Jake's dive does).
+ChargeStep:
+        lda dead
+        beq @al
+        lda #0
+        sta charge
+        rts
+@al:    lda charge
+        beq @x
+        lda grounded
+        beq @end
+        lda vx_l
+        ora vx_h
+        bne @go
+@end:   lda #0
+        sta charge
+        rts
+@go:    dec charge
+        beq @x
+        ldx room
+        lda rbroke,x
+        bne @pl
+        lda cdir                        ; the column just ahead
+        bmi @lf
+        lda px
+        clc
+        adc #9
+        jmp @cc
+@lf:    lda px
+        sec
+        sbc #2
+@cc:    lsr
+        lsr
+        sta col
+        lda py
+        jsr CellIs
+        bne @brk
+        lda py
+        clc
+        adc #6
+        jsr CellIs
+        bne @brk
+        lda py
+        clc
+        adc #13
+        jsr CellIs
+        bne @brk
+        lda py
+        clc
+        adc #19
+        jsr CellIs
+        beq @pl
+@brk:   ldx room                        ; a cracked wall: it gives way
+        lda #1
+        sta rbroke,x
+        jsr OpenCracks
+        SFX "CRUMBLE"
+@pl:    lda #0
+        sta dir
+        sta jbuf
+        sta down_held
+@x:     rts
+
+; MaxAim (FireStep, aiming): Max on the ground, fire held - a push one way
+; then the other within CHARGE_WIN frames starts the charge (carry set:
+; FireStep is done); otherwise a push into his crate shoves it (Push).
+MaxAim:
+        lda act
+        cmp #2
+        bne @no
+        lda grounded
+        beq @no
+        lda aiming
+        cmp #1
+        bne @no
+        lda rawdir
+        beq @np
+        cmp mprev
+        beq @np
+        ldx mwin
+        beq @first
+        clc
+        adc mback                       ; (1 + $FF = 0: the opposite way)
+        bne @first
+        lda #CHARGE_FR                  ; ---- the charge ----
+        sta charge
+        lda rawdir
+        sta cdir
+        sta mprev
+        ldx #0
+        cmp #1
+        beq @f
+        inx
+@f:     stx facing
+        lda #0
+        sta aiming
+        sta pend
+        sta mwin
+        SFX "CHARGE"
+        sec
+        rts
+@first: lda rawdir
+        sta mback
+        lda #CHARGE_WIN
+        sta mwin
+@np:    lda rawdir
+        sta mprev
+        lda mwin
+        beq @pu
+        dec mwin
+@pu:    jsr Push
+@no:    clc
+        rts
+
+; Push: Max's power push - pressed flat against the crate (on its floor),
+; the stick towards it: every PUSH_FR frames it moves a cell, and he with
+; it, if the cells it moves into are open with floor under them.
+Push:
+        lda bcol
+        bpl @p1
+@reset: lda #0
+        sta bpush
+        rts
+@p1:    lda rawdir
+        beq @reset
+        bmi @lft
+        lda px                          ; right: px + 7 = bcol * 4
+        clc
+        adc #7
+        sta tmp
+        lda bcol
+        asl
+        asl
+        cmp tmp
+        bne @reset
+        beq @side
+@lft:   lda bcol                        ; left: px = bcol * 4 + 8
+        asl
+        asl
+        clc
+        adc #8
+        cmp px
+        bne @reset
+@side:  lda brow                        ; on its floor
+        clc
+        adc #2
+        asl
+        asl
+        asl
+        sta tmp
+        lda py
+        clc
+        adc #20
+        cmp tmp
+        bne @reset
+        lda #4                          ; (his push pose)
+        sta pushv
+        inc bpush
+        lda bpush
+        cmp #PUSH_FR
+        bcc @x
+        lda #0
+        sta bpush
+        lda bcol
+        clc
+        adc rawdir
+        sta tmp                         ; (the new column)
+        cmp #1
+        bcc @x
+        cmp #38
+        bcs @x
+        ldx rawdir                      ; the column it moves into
+        bmi @ll
+        lda bcol
+        clc
+        adc #2
+        bne @lc
+@ll:    lda tmp
+@lc:    sta col
+        lda tmp
+        pha
+        lda brow
+        asl
+        asl
+        asl
+        jsr Probe
+        bne @no
+        lda brow
+        clc
+        adc #1
+        asl
+        asl
+        asl
+        jsr Probe
+        bne @no
+        lda brow
+        clc
+        adc #2
+        asl
+        asl
+        asl
+        jsr Probe
+        beq @no                         ; (no floor there)
+        pla
+        sta bcol
+        lda rawdir
+        bmi @ml
+        lda px
+        clc
+        adc #4
+        sta px
+        jmp @snd
+@ml:    lda px
+        sec
+        sbc #4
+        sta px
+@snd:   SFX "SCRAPE"
+        rts
+@no:    pla
+@x:     rts
+
+; DrawCrate: the room's crate as 2 x 2 characters (CRATE..CRATE+3), once
+; the room is drawn; where it was, the room's own cells come back
+DrawCrate:
+        lda xfer
+        bne @x
+        lda bcol
+        cmp obcol
+        beq @dr
+        lda obcol                       ; moved: the room's cells where it was
+        bmi @nw
+        sta jj
+        lda #0
+        sta kk
+        jsr @cells
+@nw:    lda bcol
+        sta obcol
+@dr:    lda bcol
+        bmi @x
+        sta jj
+        lda #1
+        sta kk
+@cells: lda brow                        ; kk 0: restore, 1: draw (2 rows x 2)
+        tax
+        jsr @row
+        ldx brow
+        inx
+@row:   lda rowlo,x
+        sta sptr
+        clc
+        adc rmoff
+        sta rptr
+        lda rowhi,x
+        sta sptr+1
+        adc rmoff+1
+        sta rptr+1
+        txa
+        sec
+        sbc brow                        ; (0 top, 1 bottom: glyph + 2)
+        asl
+        clc
+        adc #CRATE
+        sta tmp
+        ldy jj
+        lda kk
+        beq @rs
+        lda tmp
+        sta (sptr),y
+        iny
+        lda tmp
+        clc
+        adc #1
+        sta (sptr),y
+        rts
+@rs:    lda (rptr),y
+        sta (sptr),y
+        iny
+        lda (rptr),y
+        sta (sptr),y
 @x:     rts
 
 ; SnHit: A = 1 if the box h_x0..h_x1, h_y0..h_y1 overlaps the walking
@@ -1969,9 +2292,18 @@ Strike:
 ; open air
 OpenCracks:
         ldx room
+        lda rm_crackn,x                 ; (v48: a cracked wall spans rows)
+        beq @done
+        sta kk
         lda rm_cracks,x
-        tax
-        lda rowlo,x
+        sta jj
+@row:   ldx jj
+        jsr @one
+        inc jj
+        dec kk
+        bne @row
+@done:  rts
+@one:   lda rowlo,x
         sta sptr
         clc
         adc rmoff
@@ -2203,6 +2535,7 @@ Switch:
         sta pend
         sta slam
         sta kick
+        sta charge
         lda #COYOTE_FR
         sta coyote
         lda #2                          ; redraw the waiting two over the next
@@ -2671,7 +3004,21 @@ Physics:
         lda #>KICK_NVX
         sta vx_h
         jmp @hdone
-@hv2:   lda dir
+@hv2:   lda charge                      ; Max's charge: likewise
+        beq @hv3
+        lda cdir
+        bmi @cl
+        lda #<CHARGE_VX
+        sta vx_l
+        lda #>CHARGE_VX
+        sta vx_h
+        jmp @hdone
+@cl:    lda #<CHARGE_NVX
+        sta vx_l
+        lda #>CHARGE_NVX
+        sta vx_h
+        jmp @hdone
+@hv3:   lda dir
         beq @nodir
         bmi @left
 
@@ -3555,6 +3902,21 @@ Probe:
         lsr
         lsr
         tax
+        lda bcol                        ; Max's crate (2 x 2 cells): solid
+        bmi @nc                         ; ($FF: none)
+        txa
+        sec
+        sbc brow
+        cmp #2
+        bcs @nc
+        lda col
+        sec
+        sbc bcol
+        cmp #2
+        bcs @nc
+        lda #1
+        rts
+@nc:
         lda rowlo,x                     ; the room's map, not the screen:
         clc                             ; what's drawn there (waiting heroes,
         adc rmoff                       ; the pipe) never changes what's solid
@@ -3644,7 +4006,15 @@ Animate:
         bne @nkf
         lda #FR_KICK
         jmp @set
-@nkf:   lda slam                        ; the melee: diving, or the strike
+@nkf:   lda charge                      ; Max's charge - or his push
+        ora pushv
+        beq @nch
+        lda pushv
+        beq @cf
+        dec pushv
+@cf:    lda #FR_CHARGE
+        jmp @set
+@nch:   lda slam                        ; the melee: diving, or the strike
         beq @nsl
         cmp #2
         bne @sl2

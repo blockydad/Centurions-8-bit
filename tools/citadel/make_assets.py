@@ -104,6 +104,29 @@ GLYPHS[CRACKED] = char(["2202", "2101", "2011", "0130", "2101", "1011", "2110", 
 LIVE = 23
 assert LIVE not in GLYPHS
 GLYPHS[LIVE] = char(["2001", "0200", "0020", "1002", "0002", "0020", "0200", "2010"])
+# Max's crate (Josh, 2026-12-03: the power push): 2 x 2 cells, drawn over
+# the room (DrawCrate) - a riveted steel crate: a light rim (PF1), dark
+# blue face (PF0) with an X brace in red-brown (PF2).
+CRATE = 120
+assert not set(range(CRATE, CRATE + 4)) & set(GLYPHS)
+_CR = ["22222222",            # 8 px x 16 rows: two X-braced panels
+       "21111112",
+       "23111132",
+       "21311312",
+       "21133112",
+       "21133112",
+       "21311312",
+       "23111132",
+       "21111112",
+       "23111132",
+       "21311312",
+       "21133112",
+       "21133112",
+       "21311312",
+       "23111132",
+       "22222222"]
+for _k, (_r, _c) in enumerate(((0, 0), (0, 1), (1, 0), (1, 1))):   # TL, TR, BL, BR
+    GLYPHS[CRATE + _k] = char([row[_c * 4:_c * 4 + 4] for row in _CR[_r * 8:_r * 8 + 8]])
 # Jake's shockwave (Josh, after v34: two pairs of parentheses running out
 # both ways, electric blue - PF1, the ice blue): drawn as characters on the
 # row just above the floor it runs on. "))" running right, "((" running
@@ -445,6 +468,31 @@ FRAMES["kick"] = [         # (v45, Josh: the leg looked stubby - torso and head
     ".g......",
     "g.g.....",
 ]
+# Max's melee (Josh, 2026-12-03): the shoulder charge - head down, leaning
+# hard into his lead shoulder, legs driving (also his push pose, shoving
+# the crate).
+FRAMES["charge"] = [
+    "........",
+    "........",
+    "........",
+    "....ggg.",
+    "...ggggg",
+    "...gssss",
+    "..ogssgs",
+    ".ooosss.",
+    "ooooooog",
+    "oooggooo",
+    "ooooooo.",
+    ".oogggo.",
+    "..oooo..",
+    "..ooooo.",
+    ".oo..oo.",
+    ".oo...oo",
+    "oo....go",
+    "go.....o",
+    "g......o",
+    "gg.....g",
+]
 FRAMES["duckaim"] = ["........"] * 8 + _H2[:5] + ["oooo....",
                                                  "ooooooog",   # arm (row 14)
                                                  "oggo...g",
@@ -515,7 +563,7 @@ DEATH = {
                      blood=[E] * 19 + ["..r.rr.."]),
 }
 ORDER = (["idle", "walk1", "walk2", "jump", "duck", "crawl", "squash1", "squash2"]
-         + list(DEATH) + ["shoot", "shootup", "duckshoot", "zap1", "zap2", "zap3", "zap4", "blank", "aim", "duckaim", "shootdiag", "slam2", "dive", "kick"])
+         + list(DEATH) + ["shoot", "shootup", "duckshoot", "zap1", "zap2", "zap3", "zap4", "blank", "aim", "duckaim", "shootdiag", "slam2", "dive", "kick", "charge"])
 for k in ORDER:
     rows = DEATH[k]["body"] if k in DEATH else FRAMES[k]
     assert len(rows) == 20 and all(len(r) == 8 for r in rows), k
@@ -603,6 +651,7 @@ assert len(ROOMS) <= 8                      # rsolved has 8 slots
 lines.append(f"BARRIER = {BARRIER}")
 lines.append(f"CRACKED = {CRACKED}")
 lines.append(f"LIVE = {LIVE}")
+lines.append(f"CRATE = {CRATE}   ; Max's crate: glyphs CRATE..CRATE+3 (TL, TR, BL, BR)")
 lines.append(f"WAVE_GLYPH = {WAVE_GLYPH}")
 # the Doom drone (player 3, 8 x 8): a hovering eye-pod with stub wings,
 # two frames (rotor blur), and two explosion frames
@@ -706,6 +755,7 @@ lines.append("")
 lines.append("; per room (index = room number): its lifts (1 or 2: lift 0 at")
 lines.append("; [room], lift 1 at [NROOMS + room]), pipe columns, neighbours")
 cols = {"rm_nl": [], "rm_left": [], "rm_right": [], "rm_drone": [], "rm_wp0": [], "rm_nwp": [],
+        "rm_crackn": [], "rm_bcol": [], "rm_brow": [],
         "rm_sentry": [], "rm_sn_x1": [], "rm_sn_x2": [], "rm_sn_y": [], "rm_cracks": [],
         "rm_sn_p0": [], "rm_sn_pn": []}
 sn_px, sn_pw = [], []
@@ -727,8 +777,12 @@ for i, room in enumerate(ROOMS):
         sn_px.append(x)
         sn_pw.append(w)
     crow = sorted({r for r, row in enumerate(room["map"]) if "C" in row})
-    assert len(crow) <= 1, room["name"]          # (OpenCracks clears one row)
-    cols["rm_cracks"].append(crow[0] if crow else 0)
+    assert crow == list(range(crow[0], crow[0] + len(crow))) if crow else True, room["name"]
+    cols["rm_cracks"].append(crow[0] if crow else 0)         # (OpenCracks: first row...
+    cols["rm_crackn"].append(len(crow))                      # ...and how many, v48)
+    cr = room.get("crate")
+    cols["rm_bcol"].append(cr["col"] if cr else 0xFF)        # Max's crate: its left column
+    cols["rm_brow"].append(cr["row"] if cr else 0xFF)        # ...and top row ($FF: none)
     cols["rm_wp0"].append(len(wp_x))
     cols["rm_nwp"].append(len(d["path"]) if d else 1)
     for x, y in (d["path"] if d else [(0, 0)]):
@@ -788,7 +842,7 @@ lines.append("  .byte " + ",".join(str(ORDER.index(k)) for k in ZAP_SEQ))
 lines.append("COL_FRY0 = $08      ; fried: the zap's cloud in medium grey (P0, P2)...")
 lines.append("COL_FRY1 = $0E      ; ...and white (P1)")
 for k in ("shoot", "shootup", "duckshoot", "blank", "aim", "duckaim", "shootdiag",
-          "slam2", "dive", "kick"):
+          "slam2", "dive", "kick", "charge"):
     lines.append(f"FR_{k.upper()} = {ORDER.index(k)}")
 lines.append("COL_ZAP0 = $1E      ; zap cloud: yellow")
 lines.append("COL_ZAP1 = $2C      ; orange")

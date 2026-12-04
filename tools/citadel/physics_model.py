@@ -49,6 +49,16 @@ WAVE_T_DIVE = 18         # ...18 after a dive (36 px)
 KICK_VX = 0x0200         # 2 px a frame across
 KICK_VY = 0x10000 - 0x01C0   # off the floor at 1.75 px a frame up
 KICK_G = 0x18            # its own light gravity, rising and falling (~16 px high, ~74 px long)
+# Max's melee (Josh, 2026-12-03): on the ground, fire held -
+# - shoulder charge: the stick one way then the other within CHARGE_WIN
+#   frames: he charges the second way, CHARGE_VX for CHARGE_FR frames;
+#   knocks a sentry over, smashes a cracked wall;
+# - power push: pressed against a crate, the stick towards it: every
+#   PUSH_FR frames the crate (and he) move one cell (4 px).
+CHARGE_VX = 0x0300       # 3 px a frame
+CHARGE_FR = 24           # ...for 24 frames (~70 px)
+CHARGE_WIN = 12          # the forward push within 12 frames of the back one
+PUSH_FR = 8              # frames per cell pushed
 DOOR_DELAY = 75          # frames from the drone's explosion to the door opening
 BOMB_V, ESHOT_V, BOMB_CD, ESHOT_CD, SHOT_V, FLASH_FR, BOOM_FR = 2, 2, 30, 45, 3, 8, 48
 ARRIVE = {"left": (18, 9, 0), "right": (135, 144, 153)}   # = rooms.ARRIVE
@@ -152,6 +162,13 @@ class S:
     sn_wait: int = 0     # ...frames it still stands there
     kick: int = 0        # Ace's jet hop: 1 armed (in the air), 2 hopping
     kdir: int = 0        # ...its way: 1 right, $FF left
+    charge: int = 0      # Max's shoulder charge: frames left
+    cdir: int = 0        # ...its way
+    mback: int = 0       # (the charge's input: the first push's way...
+    mwin: int = 0        #  ...frames left for the second, opposite push
+    mprev: int = 0       #  ...and the stick's side last frame)
+    bcol: int = 0xFF     # the room's crate: its left column ($FF: no crate)
+    bpush: int = 0       # ...frames Max has pushed it towards the next cell
     rbroke0: int = 0     # per room: its cracked plates are broken
     rbroke1: int = 0
     rbroke2: int = 0
@@ -184,7 +201,7 @@ class Room:
     own is a world of one (no doors)."""
 
     def __init__(self, rows, elevators, spawn=(0, 0), solid="#=x", exits=None, drone=None,
-                 sentry=None):
+                 sentry=None, crate=None):
         # 1 solid, 0 air, 2 a barred door's barrier (solid while locked),
         # 3 a cracked plate (solid until broken), 4 live floor (solid; it
         # fries whoever stands on it)
@@ -192,6 +209,8 @@ class Room:
                      for r in rows for c in r]
         self.drone = drone               # dict(path=[(x, y), ...]) or None
         self.sentry = sentry             # dict(x1, x2, y) or None
+        self.crate = crate               # dict(col, row, ...) or None: 2 x 2 cells, solid
+        self.bcol = 0xFF                 # (where it is now: S.bcol)
         self.locked = 0
         self.broke = 0
         if isinstance(elevators, dict):
@@ -210,6 +229,8 @@ class Room:
         row = (y & 0xFF) >> 3
         if row > 23:
             row = 23
+        if self.bcol != 0xFF and ((row - self.crate["row"]) & 0xFF) < 2 and ((col - self.bcol) & 0xFF) < 2:
+            return 1                     # the crate
         i = row * 40 + col
         v = self.flat[i] if i < len(self.flat) else 1
         return self.locked if v == 2 else (0 if self.broke else 1) if v == 3 else 1 if v == 4 else v
@@ -256,7 +277,8 @@ class World:
     def from_rooms(cls, defs, solid="#=x"):
         """From rooms.ROOMS."""
         return cls([Room(d["map"], d["elevators"], solid=solid, exits=d["exits"],
-                         drone=d.get("drone"), sentry=d.get("sentry")) for d in defs])
+                         drone=d.get("drone"), sentry=d.get("sentry"), crate=d.get("crate"))
+                    for d in defs])
 
 
 def _set_room(room, s):
@@ -272,7 +294,9 @@ def _set_room(room, s):
     s.s_on = s.e_on = s.e_cd = s.d_hp = s.d_boom = s.d_flash = s.d_wp = s.locked = 0
     s.aiming = s.pend = s.bar_d = 0
     s.slam = s.wv_t = s.wl_on = s.wr_on = s.sn_on = s.sn_boom = s.sn_leg = s.sn_wait = 0
-    s.kick = 0
+    s.kick = s.charge = s.mwin = s.bpush = 0
+    s.bcol = room.crate["col"] if room.crate else 0xFF   # (back where it starts: no dead ends)
+    room.bcol = s.bcol
     s.d_x, s.d_y = room.drone["path"][0] if room.drone else (0, 0)
     if room.drone and not getattr(s, f"rsolved{room.index}"):
         s.d_hp, s.locked = DRONE_HP, 1
@@ -471,6 +495,7 @@ def step(where, s, stick):
     room.ev = room.lifts[0]
     room.locked = s.locked
     room.broke = getattr(s, f"rbroke{room.index}")
+    room.bcol = s.bcol
     s = replace(s)
     s.lcur = 0
     if s.oof or s.stall:                         # PlayOof: play paused, nothing read -
@@ -509,6 +534,7 @@ def step(where, s, stick):
     room.ev = room.lifts[0]
     room.locked = s.locked
     room.broke = getattr(s, f"rbroke{room.index}")
+    room.bcol = s.bcol
     _both(room, s, _squash_lift)
     return s
 
@@ -595,6 +621,7 @@ def _combat(room, s):
             s.s_on = 0
     _slam(room, s)
     _kick(room, s)
+    _charge(room, s)
     _fire(room, s)
     _door_touch(room, s)
 
@@ -631,7 +658,7 @@ def _sentry(room, s):
             s.sn_wait = tw
             s.sn_leg = (s.sn_leg + 1) % len(path)
     if not s.dead and _hits_sentry(room, s, s.px, s.px + 6, _box_top(s), s.py + 19):
-        if s.slam == 2 or s.kick == 2:           # diving onto it / Ace's hop: knocked over
+        if s.slam == 2 or s.kick == 2 or s.charge:   # dive, Ace's hop, Max's charge: knocked over
             s.sn_on, s.sn_boom = 0, BOOM_FR
             setattr(s, f"rsolved{s.room}", 1)
         elif not s.inv:                          # otherwise touching it hurts
@@ -695,6 +722,55 @@ def _kick(room, s):
     s.dir = s.jbuf = s.down_held = 0
 
 
+def _charge(room, s):
+    """ChargeStep: Max's shoulder charge (Josh, 2026-12-03), started in
+    _fire: CHARGE_VX his way (Physics holds it) for CHARGE_FR frames, done
+    early if he leaves the ground or a wall stops him; a cracked wall just
+    ahead gives way (all the room's cracked cells, as Jake's dive does)."""
+    if s.dead:
+        s.charge = 0
+        return
+    if not s.charge:
+        return
+    if not s.grounded or not s.vx:
+        s.charge = 0
+        return
+    s.charge -= 1
+    if not s.charge:
+        return
+    col = (((s.px + 9) if s.cdir == 1 else (s.px - 2)) & 0xFF) >> 2
+    if not room.broke and any(room.cracked((s.py + dy) & 0xFF, col) for dy in (0, 6, 13, 19)):
+        setattr(s, f"rbroke{s.room}", 1)
+        room.broke = 1
+    s.dir = s.jbuf = s.down_held = 0
+
+
+def _push(room, s, rawdir):
+    """Max's power push: pressed flat against the crate (on its floor),
+    the stick towards it: every PUSH_FR frames it moves a cell, and he
+    with it - if the cells it moves into are open air with floor under
+    them. Anything else: the count starts again."""
+    c = room.crate
+    side = ((s.px + 7) & 0xFF) == s.bcol * 4 if rawdir == 1 else s.px == (s.bcol * 4 + 8) & 0xFF
+    if not (s.bcol != 0xFF and rawdir and side and ((s.py + 20) & 0xFF) == (c["row"] + 2) * 8):
+        s.bpush = 0
+        return
+    s.bpush += 1
+    if s.bpush < PUSH_FR:
+        return
+    s.bpush = 0
+    new = (s.bcol + rawdir) & 0xFF
+    lead = (s.bcol + 2) if rawdir == 1 else new
+    if not 1 <= new <= 37:
+        return
+    if room.probe(c["row"] * 8, lead) or room.probe((c["row"] + 1) * 8, lead):
+        return
+    if not room.probe((c["row"] + 2) * 8, lead):
+        return
+    s.bcol = room.bcol = new
+    s.px = (s.px + 4 * (1 if rawdir == 1 else -1)) & 0xFF
+
+
 def _strike(room, s, wave_t):
     s.slam, s.slam_t = 1, SLAM_WIND
     y = s.wv_y = (s.py + 20) & 0xFF              # the surface under his feet
@@ -729,12 +805,13 @@ def _fire(room, s):
         return
     if s.fprev:
         s.jbuf = 0                               # fire held: no jumping, ever
-    if s.slam or s.kick:
+    if s.slam or s.kick or s.charge:
         return
     if not s.aiming:
         if not s.fedge or room.nlifts == 2:
             return
         s.aiming, s.aim_t, s.pend = 1, 0, 0
+        s.mprev, s.mwin = s.dir, 0               # (a side already held doesn't count)
     if s.act == 0 and not s.grounded and s.aiming == 1 and s.down_held:
         s.slam, s.vy = 2, MAX_FALL               # Jake: fire held + down in the air:
         s.aiming = s.pend = 0                    # the dive (Josh, after v45: like Ace's)
@@ -746,6 +823,19 @@ def _fire(room, s):
         s.kick, s.kdir = 1, rawdir               # Ace: fire + sideways in the air
         s.aiming = s.pend = 0                    # arms the jet hop (no shot)
         return
+    if s.act == 2 and s.grounded and s.aiming == 1:
+        if rawdir and rawdir != s.mprev:         # Max: a push one way, then the
+            if s.mwin and rawdir == (-s.mback) & 0xFF:   # other: the charge
+                s.charge, s.cdir = CHARGE_FR, rawdir
+                s.facing = 0 if rawdir == 1 else 1
+                s.aiming = s.pend = s.mwin = 0
+                s.mprev = rawdir
+                return
+            s.mback, s.mwin = rawdir, CHARGE_WIN
+        s.mprev = rawdir
+        if s.mwin:
+            s.mwin -= 1
+        _push(room, s, rawdir)                   # ...or a crate to shove
     if s.grounded and s.dir:                     # planted: the stick only turns him
         s.facing = 0 if s.dir == 1 else 1
         s.dir = 0
@@ -824,7 +914,7 @@ def _switch(room, s):
     s.px, s.py, s.facing = _hero(s, s.act)
     s.ent_x, s.ent_y, s.ftop = s.px, s.py, s.py
     s.px_f = s.py_f = s.vx = s.vy = s.jbuf = 0
-    s.aiming = s.pend = s.slam = s.kick = 0
+    s.aiming = s.pend = s.slam = s.kick = s.charge = 0
     s.coyote = COYOTE_FR
     s.xfer = SWITCH_FRAMES
 
@@ -933,6 +1023,8 @@ def _physics(room, s):
     vx = s.vx
     if s.kick == 2:                              # Ace's jet hop: a set speed
         vx = KICK_VX if s.kdir == 1 else (0x10000 - KICK_VX)
+    elif s.charge:                               # Max's charge: likewise
+        vx = CHARGE_VX if s.cdir == 1 else (0x10000 - CHARGE_VX)
     elif s.dir == 1:
         s.facing = 0
         if vx & 0x8000:

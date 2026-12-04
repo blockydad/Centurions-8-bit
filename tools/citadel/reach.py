@@ -172,17 +172,20 @@ def lift_phases(room):
     return out
 
 
-def cleared_start(room, x, y):
+def cleared_start(room, x, y, crate_at=None):
     """room.start, with the room's challenge already done (its drone shot
-    down, its barrier open - see the note at the top)."""
+    down, its barrier open, its crate pushed into place - see the note at
+    the top). crate_at: put the crate there instead."""
     s = room.start(x, y)
     setattr(s, f"rsolved{room.index}", 1)
     setattr(s, f"rbroke{room.index}", 1)
     pm._set_room(room, s)
+    if room.crate:
+        s.bcol = room.bcol = room.crate["solved"] if crate_at is None else crate_at
     return s
 
 
-def analyze(i=START_ROOM, starts=None, elevators=None, defs=ROOMS, kick=None):
+def analyze(i=START_ROOM, starts=None, elevators=None, defs=ROOMS, kick=None, crate_at=None):
     """Check room i of defs, starting from 'starts' (default: every way in).
     'elevators' replaces the room's lifts (for control tests). 'kick': also
     try Ace's jet hop (default: in rooms with live floor, which need it).
@@ -197,10 +200,15 @@ def analyze(i=START_ROOM, starts=None, elevators=None, defs=ROOMS, kick=None):
     if starts is None:
         starts = ([START_SPAWN] if i == START_ROOM else []) + entries(i)
     surf = surfaces(rows)
+    bcol = None
+    if room.crate:                                   # Max's crate: pushed into place
+        bcol = room.crate["solved"] if crate_at is None else crate_at
+        surf.append({"y": room.crate["row"] * 8, "x0": bcol * 4, "x1": bcol * 4 + 7,
+                     "ceiling_only": False})         # (its top: a surface)
     phases = lift_phases(room)
     seen, todo = set(), []
     for sx, sy in starts:
-        first = where(surf, pm.step(room, cleared_start(room, sx, sy), 0))
+        first = where(surf, pm.step(room, cleared_start(room, sx, sy, crate_at), 0))
         assert isinstance(first, int), f"start {sx, sy} is not on a surface"
         if first not in seen:
             seen.add(first)
@@ -210,6 +218,8 @@ def analyze(i=START_ROOM, starts=None, elevators=None, defs=ROOMS, kick=None):
         kick = any("Z" in r for r in rows)
     km = kick_moves() if kick else []
     done = {f"rsolved{i}": 1, f"rbroke{i}": 1}       # (the room's challenge done)
+    if bcol is not None:
+        done["bcol"] = bcol
 
     def at_phase(st, ph):
         st = replace(st)
