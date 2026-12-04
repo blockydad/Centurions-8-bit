@@ -251,9 +251,24 @@ and they get in the way of testing. Space still switches meanwhile
 appears where he was last left. Built in v37.
 
 **Max's melee (Josh, 2026-12-02): a shoulder charge that doubles as a
-push.** Triggered (down + fire) with a gap of more than a set number of
+push.** ~~Triggered (down + fire) with a gap of more than a set number of
 pixels between Max and the object: a shoulder charge; inside that gap: a
-push (large objects). The gap size: to tune.
+push (large objects).~~ Superseded 2026-12-03 (Josh): two moves, two inputs:
+1. **Shoulder charge:** fire held, then the stick back-then-forward: to
+   charge right, left then right; to charge left, right then left (the
+   back push turns him - it reads as the wind-up). Claude's default, to
+   tune: the forward push must come within 12 frames of the back one.
+2. **Power push:** fire held + the stick towards a movable object he's
+   up against: he pushes it. In open space the same input only turns him
+   (as aiming does now).
+
+**Ace's melee (Josh, 2026-12-03): the jet hop kick.** In the air, fire
+held + stick left or right; when he lands, he boosts off the floor
+forward and up in a long, low arc the way he pushed, foot out: it
+knocks enemies over and carries him across gaps the others can't jump.
+Claude's default: once armed in the air it goes off on landing even if
+fire is let go (it commits, like Jake's dive). Arc height/length: to
+tune in the test room.
 
 ## Memory budget (64 KB cartridge, first estimate)
 
@@ -845,7 +860,9 @@ third time, escalating per encounter) is retired.
      jet kick starts when he lands**, the way he pushed - the same
      jump-then-combo rhythm as Jake's. (Pushing sideways in the air still
      steers his jump as now: the push both steers and arms the kick.)
-     Max: still down + fire (not revisited).
+     The kick: a jet hop forward-up (Josh's pick of two). **Max: fire held
+     + back-then-forward = shoulder charge; fire held + towards a movable
+     object = push** (see "Max's melee").
 8. First shooting room. v19 (`dist/citadel_room_test_v19.car`, 80 tests):
    room 2, the **guard post** (panels), now sits between the cave and the
    inner hall (cave -> guard post -> inner hall).
