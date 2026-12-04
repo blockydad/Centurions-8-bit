@@ -176,9 +176,9 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .exportzp e2_y, e2_t, e2_s, nlifts, lcur
 .export cs, locked, d_hp, d_x, d_y, d_wp, d_flash, d_boom, e_on, e_x, e_y, e_vx, e_vy, e_cd
 .export s_on, s_x, s_y, s_dir, fprev, fedge, hp, inv, hhp0, hhp1, hhp2, rsolved, dtype, dpy, bar_t
-.export slam, slam_t, wv_l, wv_r, wl_on, wr_on, wv_y, wv_t, sn_on, sn_x, sn_dir, sn_boom, sn_leg, sn_wait, rbroke
+.export slam, slam_t, wv_l, wv_r, wl_on, wr_on, wv_y, wv_t, sn_on, sn_x, sn_dir, sn_boom, sn_leg, sn_wait, kick, kdir, rbroke
 .export aiming, aim_t, pend, upedge, oof, bar_d, doff, jake_frames, FRAMERAM, zap_seq
-.export sfx_req, sfx_pl, sfx_ph, oof_sample, BARGLYPH
+.export sfx_req, sfx_pl, sfx_ph, oof_sample, BARGLYPH, LIVEGLYPH, LIVE
 
 .segment "BSS"             ; page 6
 ; --- drawing the waiting heroes into the room (DrawHero) ---
@@ -249,6 +249,8 @@ sn_dir:     .res 1          ; 1 right, $FF left
 sn_boom:    .res 1          ; knocked over: frames of its explosion
 sn_leg:     .res 1          ; its patrol: the leg it's on (rm_sn_p0 + this in sn_px/sn_pw)
 sn_wait:    .res 1          ; ...frames it still stands there
+kick:       .res 1          ; Ace's jet hop: 1 armed (in the air), 2 hopping
+kdir:       .res 1          ; ...its way: 1 right, $FF left
 rbroke:     .res 8          ; per room: its cracked plates are broken
 CS_LEN = * - cs
 ; --- the current room's drone (SetRoom) ---
@@ -613,6 +615,7 @@ SetRoom:
         sta sn_boom
         sta sn_leg
         sta sn_wait
+        sta kick
         sta own
         sta own+1
         ldx room
@@ -826,6 +829,7 @@ SHOT_V      = 3             ; the hero's shot flies 3 px/frame
 FLASH_FR    = 8
 BOOM_FR     = 48
 BARGLYPH    = CHARRAM + BARRIER * 8   ; the barrier's glyph (RAM: it moves)
+LIVEGLYPH   = CHARRAM + LIVE * 8      ; live floor's (it moves too)
 DOOR_DELAY  = 75            ; frames (1.25 s) from the explosion to the door opening
 SHOOT_POSE  = 10            ; frames of a shot's pose (2 arm out, then recoil)
 AIM_MIN     = 4             ; frames the arm is out before a shot leaves it
@@ -837,6 +841,13 @@ SLAM_END    = 20            ; ...and he's planted till 20 (12 frames)
 WAVE_V      = 2             ; the shockwave: each front 2 px a frame
 WAVE_T      = 12            ; ...for 12 frames (24 px each way)
 WAVE_T_DIVE = 18            ; ...18 after a dive (36 px)
+; Ace's melee (Josh, 2026-12-03): the jet hop kick - armed in the air (fire
+; held + stick left or right), it goes off as he lands: a long, low arc his
+; way at a set speed, foot out (knocks a sentry over; crosses what a jump can't)
+KICK_VX     = $0200         ; 2 px a frame across
+KICK_NVX    = $10000 - KICK_VX
+KICK_VY     = $10000 - $01C0    ; off the floor at 1.75 px a frame up
+KICK_G      = $18           ; its own light gravity, rising and falling
 Combat:
         jsr DoorStep
         jsr DroneStep
@@ -844,6 +855,7 @@ Combat:
         jsr EnemyStep
         jsr ShotStep
         jsr SlamStep
+        jsr KickStep
         jsr FireStep
         jmp DoorTouch
 
@@ -1184,7 +1196,8 @@ FireStep:
         beq @nf
         lda #0
         sta jbuf
-@nf:    lda slam                        ; (slamming: no gun)
+@nf:    lda slam                        ; (slamming or hopping: no gun)
+        ora kick
         bne @r0
         lda aiming
         bne @aim
@@ -1218,7 +1231,26 @@ FireStep:
         dec aim_t                       ; (stops at 255)
 @t:     lda dir                         ; (the stick's side, before planting)
         sta rawdir
-        lda grounded                    ; planted: the stick only turns him
+        lda act                         ; Ace: fire + sideways in the air arms
+        cmp #1                          ; the jet hop (no shot)
+        bne @nk
+        lda grounded
+        bne @nk
+        lda aiming
+        cmp #1
+        bne @nk
+        lda upedge
+        bne @nk
+        lda rawdir
+        beq @nk
+        sta kdir
+        lda #1
+        sta kick
+        lda #0
+        sta aiming
+        sta pend
+        rts
+@nk:    lda grounded                    ; planted: the stick only turns him
         beq @np
         lda dir
         beq @np
@@ -1559,7 +1591,18 @@ ShotHits:
 ; Barrier: the dissolve once the room is done: every 8 frames a thinner
 ; stage (glyphs 29-31), then gone (graphics only).
 Barrier:
-        lda locked                      ; shut: the energy crawls up the door
+        lda frames                      ; live floor: its arcs crawl the same
+        and #3                          ; way, always (Josh, 2026-12-03)
+        bne @lv
+        ldx LIVEGLYPH
+        ldy #0
+@lr:    lda LIVEGLYPH+1,y
+        sta LIVEGLYPH,y
+        iny
+        cpy #7
+        bne @lr
+        stx LIVEGLYPH+7
+@lv:    lda locked                      ; shut: the energy crawls up the door
         beq @nc                         ; (Josh, v27): its glyph's 8 rows turn
         lda frames                      ; one row up every 4 frames
         and #3
@@ -1671,10 +1714,13 @@ SentryStep:
         sta h_y1
         jsr SnHit
         beq @x
+        lda kick                        ; Ace's hop into it: knocked over
+        cmp #2
+        beq @ko
         lda slam                        ; diving onto it: he knocks it over
         cmp #2
         bne @hit
-        lda #0
+@ko:    lda #0
         sta sn_on
         lda #BOOM_FR
         sta sn_boom
@@ -1686,6 +1732,54 @@ SentryStep:
 @hit:   lda inv                         ; otherwise touching it hurts
         bne @x
         jmp HeroHit
+@x:     rts
+
+; KickStep: Ace's jet hop (Josh, 2026-12-03). Armed in the air (FireStep),
+; it goes off as he lands: up and away his way at KICK_VX (Physics holds
+; the speed and uses KICK_G); done when he lands again or a wall stops him.
+; No steering, jumping or ducking meanwhile.
+KickStep:
+        lda dead
+        beq @al
+        lda #0
+        sta kick
+        rts
+@al:    lda kick
+        beq @x
+        cmp #1
+        bne @hop
+        lda grounded                    ; armed: off he goes as he lands
+        beq @x
+        lda #2
+        sta kick
+        lda #<KICK_VY
+        sta vy_l
+        lda #>KICK_VY
+        sta vy_h
+        lda #0
+        sta grounded
+        sta coyote
+        sta on_ev
+        ldx #0
+        lda kdir
+        cmp #1
+        beq @f
+        inx
+@f:     stx facing
+        SFX "JET"
+        jmp @pl
+@hop:   lda grounded                    ; hopping: landed again, or a wall
+        bne @end                        ; stopped him - done
+        lda vx_l
+        ora vx_h
+        bne @pl
+@end:   lda #0
+        sta kick
+        rts
+@pl:    lda #0
+        sta dir
+        sta jbuf
+        sta down_held
 @x:     rts
 
 ; SnHit: A = 1 if the box h_x0..h_x1, h_y0..h_y1 overlaps the walking
@@ -2048,11 +2142,12 @@ NextHero:
 ; the lift's shaft (so the lift never meets a waiting hero).
 Switch:
         lda swreq
-        beq @x
-        lda grounded
-        beq @x
+        bne @s1
+@r:     rts
+@s1:    lda grounded
+        beq @r
         lda on_ev
-        bne @x
+        bne @r
         lda ducking
         bne @x
         jsr ShaftClear                  ; his drawing clear of every shaft?
@@ -2101,6 +2196,7 @@ Switch:
         sta aiming
         sta pend
         sta slam
+        sta kick
         lda #COYOTE_FR
         sta coyote
         lda #2                          ; redraw the waiting two over the next
@@ -2554,7 +2650,22 @@ Physics:
         sta acc
         lda #AIR_DECEL
         sta dec_
-@hv:    lda dir
+@hv:    lda kick                        ; Ace's jet hop: a set speed, his way
+        cmp #2
+        bne @hv2
+        lda kdir
+        bmi @kl
+        lda #<KICK_VX
+        sta vx_l
+        lda #>KICK_VX
+        sta vx_h
+        jmp @hdone
+@kl:    lda #<KICK_NVX
+        sta vx_l
+        lda #>KICK_NVX
+        sta vx_h
+        jmp @hdone
+@hv2:   lda dir
         beq @nodir
         bmi @left
 
@@ -2672,7 +2783,12 @@ Physics:
 @nb:
 
         ; ---- gravity ----
-        lda vy_h
+        lda kick                        ; (the hop: its own, light)
+        cmp #2
+        bne @g0
+        lda #KICK_G
+        bne @addg
+@g0:    lda vy_h
         bpl @fall
         lda held
         beq @rel
@@ -2898,7 +3014,9 @@ Physics:
         sta dead
         lda #0
         sta dead_t
-@gtop:  lda py                          ; on the ground: the fall starts here
+        beq @gt2
+@gtop:  jsr LiveFloor                   ; on live floor: fried
+@gt2:   lda py                          ; on the ground: the fall starts here
         sta ftop
         lda #COYOTE_FR
         sta coyote
@@ -2912,6 +3030,50 @@ Physics:
         beq @cd
         dec coyote
 @cd:    rts
+
+; LiveFloor: standing on live floor ('Z', the LIVE glyph) under either
+; side of his box fries him (Josh, 2026-12-03) - the energy door's death.
+LiveFloor:
+        lda on_ev
+        bne @x
+        lda px
+        clc
+        adc #1
+        jsr @at
+        beq @fry
+        lda px
+        clc
+        adc #6
+        jsr @at
+        bne @x
+@fry:   lda #1
+        sta dead
+        lda #2
+        sta dtype
+        lda #0
+        sta dead_t
+        sta hp
+@x:     rts
+@at:    lsr                             ; Z = 1 if the map cell under his feet
+        lsr                             ; at x = A is live floor
+        tay
+        lda py
+        clc
+        adc #20
+        lsr
+        lsr
+        lsr
+        tax
+        lda rowlo,x
+        clc
+        adc rmoff
+        sta ptr
+        lda rowhi,x
+        adc rmoff+1
+        sta ptr+1
+        lda (ptr),y
+        cmp #LIVE
+        rts
 
 ; ---------------------------------------------------------------------------
 ; SidePush: the (current) lift is solid: walking into its side stops him
@@ -3471,7 +3633,12 @@ Animate:
         beq @vis
         lda #FR_BLANK
         jmp @set
-@vis:   lda slam                        ; the melee: diving, or the strike
+@vis:   lda kick                        ; Ace's jet hop: foot out
+        cmp #2
+        bne @nkf
+        lda #FR_KICK
+        jmp @set
+@nkf:   lda slam                        ; the melee: diving, or the strike
         beq @nsl
         cmp #2
         bne @sl2

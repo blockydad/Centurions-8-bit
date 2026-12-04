@@ -27,7 +27,7 @@ from a8 import Atari  # noqa: E402
 
 FLOOR_Y = 156
 STEP_Y = 132
-NFRAMES = 28        # Jake frames per facing (tools/citadel/make_assets.py ORDER)
+NFRAMES = 29        # Jake frames per facing (tools/citadel/make_assets.py ORDER)
 WALK_MAX = 1.25
 
 
@@ -1176,7 +1176,7 @@ class Sound(RoomBase):
         heard = set()
         for st in list(seq) + [0] * extra:
             self.a.run(1, left=bool(st & M.L), right=bool(st & M.R), up=bool(st & M.U),
-                       down=bool(st & M.D), fire=bool(st & M.F))
+                       down=bool(st & M.D), fire=bool(st & M.F), key=" " if st & M.K else None)
             pl, ph = self.a.peek("sfx_pl", 4), self.a.peek("sfx_ph", 4)
             for i in range(4):
                 ad = ph[i] << 8 | pl[i]
@@ -1231,6 +1231,25 @@ class Sound(RoomBase):
         self.assertIn("sizzle", heard)
         self.assertNotIn("zap", heard)
         self.assertNotIn("squish", heard)
+
+    def test_aces_hop_jets_and_live_floor_sizzles(self):
+        """Josh, 2026-12-03: Ace's jet hop goes off with a jet's burst;
+        walking onto room 4's live floor fries Jake - the energy door's
+        sizzle."""
+        import test_physics_model as M
+        p = M.Planner()
+        M.to_room_4(p)
+        n = len(p.seq)
+        M.hop_live_floor(p, M.R)
+        heard = self.heard_during(p.seq, 10)
+        self.assertIn("jet", heard)
+        q = M.Planner()
+        M.to_room_4(q)
+        q.until(lambda s: s.dead, M.R, 200)
+        self.setUp()
+        heard = self.heard_during(q.seq, 30)
+        self.assertIn("sizzle", heard)
+        self.assertEqual(self.a.peek("dtype"), 2)
 
     def test_squash_death_squishes(self):
         import test_physics_model as M
@@ -1334,8 +1353,8 @@ class Sound(RoomBase):
     def test_no_hum_left_ringing_after_the_2_lift_room(self):
         """Josh, v27: leaving the 2-lift room while a lift moved left its
         tone ringing in the next room. Leave while both hum; the guard post
-        (now the sentry hall: sentry down, nothing moving) must then be
-        quiet."""
+        (later the sentry hall; since v44 the live floor room: nothing
+        moving) must then be quiet."""
         import os as _os
         self.to_room_1()
         for _ in range(900):                              # both lifts moving
@@ -1345,9 +1364,9 @@ class Sound(RoomBase):
         self.assertTrue(self.a.peek("ev_s") & 1 and self.a.peek("e2_s") & 1)
         for _ in range(120):                              # out of the left door
             self.a.run(1, left=True)
-            if self.a.peek("room") == 3 and self.a.peek("xfer") == 0:
+            if self.a.peek("room") == 4 and self.a.peek("xfer") == 0:
                 break
-        self.assertEqual(self.a.peek("room"), 3)          # (the sentry hall, cleared)
+        self.assertEqual(self.a.peek("room"), 4)          # (the live floor room)
         self.a.run(40)
         fmt = self.a.rec("/tmp/a8_after.raw")
         self.a.run(60)
@@ -1642,3 +1661,45 @@ class SentryHall(RoomBase):
                     heard |= {n for n, (lo, hi) in rng.items() if lo <= ad < hi}
         for n in ("clank", "slam"):
             self.assertIn(n, heard)
+
+
+class LiveFloor(RoomBase):
+    """Room 4 (Josh, 2026-12-03): a strip of live floor only Ace's jet hop
+    crosses; on the cartridge's screen."""
+
+    def arrive(self):
+        import test_physics_model as M
+        p = M.Planner()
+        M.to_room_4(p)
+        self.replay(p.seq)
+        self.a.run(2)
+        self.assertEqual(self.a.peek("room"), 4)
+        return p
+
+    def test_live_floor_drawn_and_crawling(self):
+        self.arrive()
+        row = [self.a.mem(0x2000 + 22 * 40 + c)[0] for c in range(40)]
+        live = self.a.lbl["LIVEGLYPH"]
+        self.assertEqual([c for c in range(40) if row[c] == self.a.lbl["LIVE"]],
+                         list(range(14, 28)))
+        seen = set()
+        for _ in range(8):
+            seen.add(self.a.mem(live, 8))
+            self.a.run(4)
+        self.assertGreaterEqual(len(seen), 4)              # the arcs crawl
+
+    def test_aces_hop_kick_pose(self):
+        """Ace hopping: the kick pose (foot out) all the way over."""
+        import test_physics_model as M
+        p = self.arrive()
+        n = len(p.seq)
+        M.hop_live_floor(p, M.R)
+        poses = set()
+        for st in p.seq[n:]:
+            self.replay([st])
+            if self.a.peek("kick") == 2:
+                poses.add(self.a.peek("anim_f") % NFRAMES)
+        self.a.run(2)                                      # (the stick's frame of lag)
+        self.assertEqual(poses, {28})                      # the kick frame
+        self.assertEqual((self.a.peek("dead"), self.a.peek("kick")), (0, 0))
+        self.assertGreaterEqual(self.a.peek("px"), 111)    # over the live floor

@@ -1176,6 +1176,33 @@ third time, escalating per encounter) is retired.
      The smoke frames and the double-width drawing are gone. Sizzle as booked.
      **Josh, after v43: the energy-door death is booked; the sentry's sound
      (v42) checks out.**
+   - **v44: Ace's jet hop kick, and a room that needs it**
+     (`dist/citadel_room_test_v44.car`, 126 tests; Josh, 2026-12-03).
+     - **Input:** Ace in the air, fire held + stick left or right (not up:
+       fire + up is still the up / diagonal shot) arms it - no shot leaves
+       the gun. It commits: it goes off as he lands, even if fire is let go.
+       Jake and Max: fire + sideways in the air is still a plain shot.
+     - **The hop:** as he lands he boosts off the floor the way he pushed,
+       at a set 2 px a frame, up at 1.75 px a frame with its own light
+       gravity ($18): ~16 px high, ~74 px long, ~37 frames (a running jump:
+       42 px). No steering, jumping or ducking until he lands again (or a
+       wall stops him). Pose: leaning back, one leg out straight, the other
+       tucked, a white jet exhaust behind the back boot. Sound: a jet's
+       burst (sfx "jet"). Numbers: KICK_VX / KICK_VY / KICK_G in
+       src/citadel.s and the model - to tune by feel.
+     - **The kick:** hopping into a sentry knocks it over (like Jake's
+       dive onto it); he isn't hurt. Try it in the sentry hall.
+     - **Room 4, "live floor"** (new; sentry hall -> live floor -> inner
+       hall): a 56 px strip of live floor ('Z', 14 cells) in the middle of
+       the floor - electrified plating, ice-blue arcs crawling over black
+       (the barrier's trick). Standing or landing on it fries a hero (the
+       booked energy-door death: sizzle, grey/white evaporation). Too wide
+       for any jump; Ace's hop crosses it either way. The reachability
+       check now tries Ace's hop in rooms with live floor, and proves the
+       far side is out of reach without it (from either door).
+     - Why a live strip and not a pit: every door sits at floor level
+       (rows 19-21) so the rooms line up, and there's no screen below the
+       floor - a pit can't be deep. A live strip works as the gap.
      - Josh's aside: brainstorm enemies that need a mix of shooting and
        melee to beat - see the conversation of 2026-12-02.
 9. Then the missions, one at a time.

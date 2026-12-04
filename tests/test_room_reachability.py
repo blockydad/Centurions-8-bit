@@ -37,6 +37,19 @@ class Reachability(unittest.TestCase):
     def test_room_3_sentry_hall(self):
         self.check_room(3)
 
+    def test_room_4_live_floor(self):
+        self.check_room(4)
+
+    def test_only_aces_hop_crosses_the_live_floor(self):
+        # Control (Josh, 2026-12-03): without Ace's jet hop, the far side of
+        # room 4's live floor is out of reach from either door.
+        for (x, y), side in zip(entries(4), ("left", "right")):
+            surf, _, doors = analyze(4, starts=[(x, y)], kick=False)
+            self.assertEqual(doors, {side})                 # only back the way he came
+            self.assertEqual(len(needed_unreachable(surf)), 1)   # the far floor
+            surf, _, doors = analyze(4, starts=[(x, y)])        # Ace's hop: across
+            self.assertEqual((doors, needed_unreachable(surf)), ({"left", "right"}, []))
+
     def test_every_room_can_be_entered(self):
         # every room but the first has at least one door in (from a room
         # that exists), and the doors' arrival spots are on the floor

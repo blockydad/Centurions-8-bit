@@ -10,6 +10,8 @@ A room is 40 x 24 cells; each cell is 4 px wide and 8 px tall.
        done (its drone destroyed), then open air
   'C'  cracked plate: solid until Jake's ground slam breaks it (all of a
        room's cracked plates go together), then open air
+  'Z'  live floor: electrified plating, solid, but standing or landing on
+       it fries a hero (the energy-door death) - not a surface to reach
   '.'  open air
 
 Rooms are flip-screen: a gap in the left or right wall is a door, and
@@ -65,7 +67,7 @@ ROOMS = [
          # to the level of ledge D
          elevators=[dict(x=4, top=72, bottom=176, wait_bottom=60, wait_top=60)]),
 
-    dict(name="inner hall", background="panels", exits=dict(left=3),
+    dict(name="inner hall", background="panels", exits=dict(left=4),
          map=[
              "########################################",  # 0
              "#......................................#",  # 1
@@ -141,7 +143,7 @@ ROOMS.append(
                           (60, 72), (112, 64)])))
 
 ROOMS.append(
-    dict(name="sentry hall", background="panels", exits=dict(left=2, right=1),
+    dict(name="sentry hall", background="panels", exits=dict(left=2, right=4),
          map=[
              "########################################",  # 0
              "#......................................#",  # 1
@@ -182,6 +184,20 @@ ROOMS.append(
          sentry=dict(x1=56, x2=70, y=176,
                      path=[(70, 20), (63, 40), (67, 12), (56, 28),
                            (61, 0), (59, 16), (70, 0), (56, 36)])))
+
+ROOMS.append(
+    # Ace's jet hop (Josh, 2026-12-03): a strip of live floor too wide for
+    # any jump (a running jump carries 42 px; the strip is 56) - only Ace's
+    # hop (74 px) gets over it, either way: jump, fire + the way to go, and
+    # he hops as he lands. Room order: sentry hall (3) -> here -> inner
+    # hall (1).
+    dict(name="live floor", background="panels", exits=dict(left=3, right=1),
+         map=["########################################"]                  # 0
+             + ["#......................................#"] * 18             # 1-18
+             + ["........................................"] * 3              # 19-21 doors: left to
+             + ["#=============ZZZZZZZZZZZZZZ===========#",                  # 22 room 3, right to 1
+                "########################################"],                # 23
+         elevators=[]))
 
 # Josh (after v34): arriving through a door, a hero gets room to get his
 # bearings - no enemy right on top of him, at least in the early rooms of
@@ -274,7 +290,7 @@ for _i, _room in enumerate(ROOMS):
     assert [(r, c) for r, row in enumerate(_room["map"]) for c, ch in enumerate(row) if ch == "B"] in (
         [], [(19, 39), (20, 39), (21, 39)]), _room["name"]
     assert len(_m) == 24 and all(len(r) == 40 for r in _m), _room["name"]
-    assert _m[FLOOR_ROW].strip("#=") == "", _room["name"]
+    assert _m[FLOOR_ROW].strip("#=Z") == "", _room["name"]   # (live floor counts as floor)
     for _side, _c in (("left", 0), ("right", 39)):
         _open = door_rows(_room, _side)
         assert bool(_open) == (_side in _room["exits"]), (_room["name"], _side)

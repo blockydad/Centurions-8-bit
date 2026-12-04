@@ -29,7 +29,7 @@ CFIELDS = ["locked", "d_hp", "d_x", "d_y", "d_wp", "d_flash", "d_boom",
            "fprev", "fedge", "hp", "inv", "hhp0", "hhp1", "hhp2"] + [f"rsolved{i}" for i in range(8)] + [
            "aiming", "aim_t", "pend", "upedge", "oof", "bar_d",
            "slam", "slam_t", "wv_l", "wv_r", "wl_on", "wr_on", "wv_y", "wv_t",
-           "sn_on", "sn_x", "sn_dir", "sn_boom", "sn_leg", "sn_wait"] + [f"rbroke{i}" for i in range(8)]
+           "sn_on", "sn_x", "sn_dir", "sn_boom", "sn_leg", "sn_wait", "kick", "kdir"] + [f"rbroke{i}" for i in range(8)]
 LEDGE_D_TOP = 72
 
 
@@ -259,6 +259,8 @@ def door_inputs():
     p.until(lambda s: s.dead, 0)                         # ...and stay there
     p.until(lambda s: not s.dead, 0)
     assert (p.s.room, p.s.px, p.s.py) == (1, 18, 156), "respawn where he came in"
+    p.until(lambda s: s.room == 4 and s.xfer == 0, L)
+    hop_live_floor(p, L)                                 # (back over the live floor)
     p.until(lambda s: s.room == 3 and s.xfer == 0, L)
     assert (p.s.px, p.s.sn_on, p.s.rbroke3) == (135, 0, 1), "back in the sentry hall, still clear"
     p.press(0, 10)
@@ -390,7 +392,7 @@ def slam_sentry(p):
 def clear_sentry_hall(p):
     """Room 3 (Josh, 2026-12-02): dive-slam the sentry over, up the stairs
     to the roof, onto its cracked plates, jump and dive: they break, he
-    drops into the chamber; out of the right door into room 1."""
+    drops into the chamber; out of the right door into room 4."""
     slam_sentry(p)
     goto_surface(p, *ROOF_LEFT)                      # the roof, left of the cracks
     p.until(lambda s: s.px >= ON_CRACKS, R)          # onto the cracked plates
@@ -398,24 +400,71 @@ def clear_sentry_hall(p):
     dive(p, 4)                                       # they give way
     p.until(lambda s: s.grounded and s.py + 20 > 104 and not s.slam, 0, 200)
     goto_surface(p, 176, 140, 150)                   # down to the chamber's floor
+    p.until(lambda s: s.room == 4 and s.xfer == 0, R)
+
+
+LIVE_EDGE = {R: 44, L: 112}      # room 4: where Ace stands to hop the live floor
+
+
+def hop_live_floor(p, d):
+    """Room 4 (Josh, 2026-12-03): Ace (switched to, if need be) walks to
+    the live floor's edge, jumps, fire + the way to go in the air, and hops
+    over it as he lands."""
+    while p.s.act != 1:
+        p.press(0, 2)                                # (the stick acts a frame late,
+        p.press(K)                                   # the space bar at once: settle first)
+        p.until(lambda s: not s.xfer and s.grounded, 0)
+    x = LIVE_EDGE[d]
+    if p.s.px != x:
+        way = R if p.s.px < x else L
+        p.until(lambda s: abs(s.px - x) <= 3, way)
+        p.until(lambda s: s.vx == 0, 0)
+        while p.s.px != x:                           # (a frame's nudge at a time)
+            p.press(R if p.s.px < x else L)
+            p.until(lambda s: s.vx == 0, 0)
+    p.press(U, 4)                                    # jump...
+    p.press(F | d, 2)                                # ...arm the hop
+    p.until(lambda s: s.kick == 2, 0, 100)           # lands: off he goes
+    p.until(lambda s: s.kick == 0, 0, 100)           # ...and lands again
+    assert not p.s.dead and p.s.grounded
+    assert (p.s.px >= 111) if d == R else (p.s.px + 6 <= 55), p.s.px
+
+
+def cross_live_floor(p):
+    """Room 4, from the left door: hop the live floor, into room 1."""
+    hop_live_floor(p, R)
     p.until(lambda s: s.room == 1 and s.xfer == 0, R)
 
 
 _TO_ROOM_1 = {}
+_TO_ROOM_4 = {}
 
 
-def to_room_1(p):
+def to_room_4(p):
     """From the start, through the guard post and the sentry hall into room
-    1 (planned once,
-    then reused: the planning takes a while)."""
-    if not p.seq and "done" in _TO_ROOM_1:
-        p.seq, p.s = list(_TO_ROOM_1["done"][0]), _TO_ROOM_1["done"][1]
+    4, the live floor (planned once, then reused)."""
+    if not p.seq and "done" in _TO_ROOM_4:
+        p.seq, p.s = list(_TO_ROOM_4["done"][0]), _TO_ROOM_4["done"][1]
         return
     fresh = not p.seq
     to_room_2(p)
     clear_guard_post(p)
     p.until(lambda s: s.room == 3 and s.xfer == 0, R)
     clear_sentry_hall(p)
+    if fresh:
+        _TO_ROOM_4["done"] = (list(p.seq), p.s)
+
+
+def to_room_1(p):
+    """From the start, through the guard post, the sentry hall and (Ace
+    hopping it) the live floor into room 1 (planned once,
+    then reused: the planning takes a while)."""
+    if not p.seq and "done" in _TO_ROOM_1:
+        p.seq, p.s = list(_TO_ROOM_1["done"][0]), _TO_ROOM_1["done"][1]
+        return
+    fresh = not p.seq
+    to_room_4(p)
+    cross_live_floor(p)
     if fresh:
         _TO_ROOM_1["done"] = (list(p.seq), p.s)
 
@@ -585,6 +634,7 @@ class ModelMatchesCartridge(unittest.TestCase):
                 prev = stick
                 real = read(a)
                 self.assertEqual(model, real, f"{label}, frame {i}")
+            return real
         finally:
             a.close()
 
@@ -842,6 +892,75 @@ class ModelMatchesCartridge(unittest.TestCase):
                 break
         self.assertEqual((q.s.sn_on, q.s.hp), (0, p.s.hp))
         self.check(p.seq + q.seq, "dive onto the sentry")
+
+    def test_live_floor_fries(self):
+        """Josh, 2026-12-03: room 4's live floor - walking onto it kills
+        (the energy door's death: all his hits gone); he comes back at the
+        door."""
+        p = Planner()
+        to_room_4(p)
+        self.assertEqual(p.s.act, 0)
+        p.until(lambda s: s.dead, R, 200)
+        self.assertEqual((p.s.hp, p.s.room), (0, 4))
+        self.assertTrue(p.s.px + 6 >= 56 and p.s.grounded)  # on the live strip
+        p.until(lambda s: not s.dead, 0)
+        self.assertEqual((p.s.px, p.s.py), (18, 156))       # back at the door
+        self.check(p.seq + random_inputs(41, 200), "live floor + seed 41")
+
+    def test_aces_jet_hop(self):
+        """Josh, 2026-12-03: Ace's melee - in the air, fire held + stick
+        sideways arms it; as he lands he hops off at a set speed, high and
+        long (~16 px up, ~74 across: over the live floor a jump can't
+        clear), foot out; done when he lands again. Steering does nothing
+        meanwhile, and no shot leaves the gun."""
+        p = Planner()
+        to_room_4(p)
+        hop_live_floor(p, R)
+        self.assertEqual((p.s.s_on, p.s.kick, p.s.room, p.s.act), (0, 0, 4, 1))
+        real = self.check(p.seq + [0] * 10, "jet hop over the live floor")
+        self.assertEqual((real.act, real.room, real.dead, real.kick), (1, 4, 0, 0))
+        self.assertGreaterEqual(real.px, 111)              # the cartridge's Ace, over it
+        self.check(p.seq + random_inputs(42, 300), "jet hop over the live floor + seed 42")
+
+    def test_only_ace_hops(self):
+        """Jake: fire + sideways in the air is an ordinary sideways shot,
+        no hop."""
+        p = Planner()
+        to_room_4(p)
+        p.press(U, 4)
+        p.press(F | R, 2)
+        p.until(lambda s: s.grounded, 0, 100)
+        p.press(0, 20)
+        self.assertEqual((p.s.act, p.s.kick, p.s.dead), (0, 0, 0))
+        self.assertLess(p.s.px, 40)                        # no hop: still by the door
+        self.check(p.seq, "Jake: fire + sideways in the air")
+
+    def test_aces_hop_knocks_the_sentry_over(self):
+        """Ace's hop into the sentry knocks it over (like Jake's dive onto
+        it); he isn't hurt."""
+        import copy
+        p = Planner()
+        to_room_2(p)
+        clear_guard_post(p)
+        p.until(lambda s: s.room == 3 and s.xfer == 0, R)
+        p.press(0, 2)                                     # (settle: see hop_live_floor)
+        p.press(K)
+        p.until(lambda s: not s.xfer and s.grounded, 0)
+        self.assertEqual(p.s.act, 1)
+        for k in range(0, 300, 2):
+            q = copy.copy(p)
+            q.seq = []
+            q.press(0, k)
+            q.press(U, 4)
+            q.press(F | R, 2)
+            q.until(lambda s: s.kick == 2 or s.dead, 0, 100)
+            q.until(lambda s: s.kick == 0 or s.dead or not s.sn_on, 0, 100)
+            if not q.s.sn_on and q.s.hp == p.s.hp and not q.s.dead:
+                break
+        self.assertEqual((q.s.sn_on, q.s.hp, q.s.rsolved3), (0, p.s.hp, 1))
+        q.press(0, 30)
+        real = self.check(p.seq + q.seq, "Ace's hop into the sentry")
+        self.assertEqual((real.act, real.sn_on, real.hp), (1, 0, p.s.hp))
 
     def test_only_jake_slams(self):
         """Ace's and Max's melee moves come later: down + fire does nothing

@@ -65,6 +65,9 @@ EFFECTS = {
     # hiss (noise, top of the range), its level jittering like fat in a
     # pan, with gritty pops now and then; dies away over ~1.5 s
     "sizzle": (1, _sizzle()),
+    # Ace's jet hop (Josh, 2026-12-03): a jet's burst as he boosts off - a
+    # rush of noise that sweeps up in pitch, then trails away
+    "jet":    (1, fx(NOISE, ramp(60, 8, 10) + ramp(10, 30, 8), ramp(11, 7, 10) + ramp(6, 1, 8))),
     # 5. his gun: a clean falling "pew" ...
     "pew":    (2, fx(PURE, [18, 22, 28, 36, 46, 60], [10, 9, 8, 6, 4, 2])),
     # ... the drone's: lower and gritty; its bomb: a falling whistle

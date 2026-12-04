@@ -98,6 +98,18 @@ def full_moves():
     return out
 
 
+def kick_moves():
+    """Ace's jet hop (Josh, 2026-12-03): jump (straight up, or either way),
+    fire + the way to go a moment later, then let go - he hops as he lands."""
+    L, R, U, F = pm.LEFT, pm.RIGHT, pm.UP, pm.FIRE
+    out = []
+    for j in (L, R, 0):
+        for k in (2, 8, 16):
+            for d in (L, R):
+                out.append([(k, U | j), (2, F | d), (MAX_FRAMES, 0)])
+    return out
+
+
 def quick_moves():
     """Smaller set for timed tries (waiting for / riding a lift)."""
     L, R, U, D = pm.LEFT, pm.RIGHT, pm.UP, pm.DOWN
@@ -170,9 +182,10 @@ def cleared_start(room, x, y):
     return s
 
 
-def analyze(i=START_ROOM, starts=None, elevators=None, defs=ROOMS):
+def analyze(i=START_ROOM, starts=None, elevators=None, defs=ROOMS, kick=None):
     """Check room i of defs, starting from 'starts' (default: every way in).
-    'elevators' replaces the room's lifts (for control tests).
+    'elevators' replaces the room's lifts (for control tests). 'kick': also
+    try Ace's jet hop (default: in rooms with live floor, which need it).
     Returns (surfaces with 'reachable', lifts reached (set of 1/2), doors
     reached)."""
     defs = [dict(d) for d in defs]
@@ -193,6 +206,9 @@ def analyze(i=START_ROOM, starts=None, elevators=None, defs=ROOMS):
             seen.add(first)
             todo.append(first)
     fm, qm = full_moves(), quick_moves()
+    if kick is None:
+        kick = any("Z" in r for r in rows)
+    km = kick_moves() if kick else []
     done = {f"rsolved{i}": 1, f"rbroke{i}": 1}       # (the room's challenge done)
 
     def at_phase(st, ph):
@@ -235,6 +251,8 @@ def analyze(i=START_ROOM, starts=None, elevators=None, defs=ROOMS):
                 for st in starts:
                     for sc in fm:
                         found |= play(room, surf, st, sc)
+                    for sc in km:                     # (Ace in control)
+                        found |= play(room, surf, replace(st, act=1), sc)
                 near = any(x + 6 >= ev["x"] - NEAR_LIFT and x + 1 <= ev["x"] + pm.EV_W + NEAR_LIFT
                            for ev in evs)
                 if near:                              # wait for a lift: other phases

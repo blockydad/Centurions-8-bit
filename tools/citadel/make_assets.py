@@ -97,6 +97,13 @@ GLYPHS[31] = char(["0000", "0000", "0000", "0300", "0000", "0000", "0000", "0000
 # a red glint in one (the warning colour: "this gives").
 CRACKED = 22
 GLYPHS[CRACKED] = char(["2202", "2101", "2011", "0130", "2101", "1011", "2110", "0000"])
+# live floor ('Z', Josh 2026-12-03: the gap only Ace's jet hop crosses):
+# electrified - ice-blue arcs zigzagging over black, dark-blue sparks; its rows
+# turn like the barrier's (Barrier), so the arcs crawl. Solid; standing on
+# it fries a hero (Physics).
+LIVE = 23
+assert LIVE not in GLYPHS
+GLYPHS[LIVE] = char(["2001", "0200", "0020", "1002", "0002", "0020", "0200", "2010"])
 # Jake's shockwave (Josh, after v34: two pairs of parentheses running out
 # both ways, electric blue - PF1, the ice blue): drawn as characters on the
 # row just above the floor it runs on. "))" running right, "((" running
@@ -116,7 +123,7 @@ assert not set(range(WAVE_GLYPH, WAVE_GLYPH + 6)) & set(BG_GLYPHS)
 GLYPHS[20] = char([r.replace("3", "2") for r in ROCK_A])
 GLYPHS[21] = char([r.replace("3", "2") for r in ROCK_B])
 INVERSE = 0x80
-SOLID = {1: 1, 2: 1, 3: 1, 20: 1, 21: 1, 24: 1, 25: 1, INVERSE | 26: 1, INVERSE | 27: 1}
+SOLID = {1: 1, 2: 1, 3: 1, LIVE: 1, 20: 1, 21: 1, 24: 1, 25: 1, INVERSE | 26: 1, INVERSE | 27: 1}
 # everything else (background, the pipe) is air
 
 
@@ -140,6 +147,8 @@ def cell_code(i, r, c):
         return BARRIER
     if sym == "C":
         return CRACKED
+    if sym == "Z":
+        return LIVE
     if sym == "=":
         left = c == 0 or room[r][c - 1] != "="
         right = c == 39 or room[r][c + 1] != "="
@@ -411,6 +420,31 @@ FRAMES["dive"] = [
     "..gggg..",
     "..gggg..",
 ]
+# Ace's melee (Josh, 2026-12-03): the jet hop kick - leaning back, one leg
+# driven out straight ahead at hip height, the other tucked, a jet's
+# exhaust (P1: his white) sputtering out behind the back boot.
+FRAMES["kick"] = [
+    "........",
+    "........",
+    "..ggg...",
+    ".ggggg..",
+    ".gssss..",
+    ".gssgs..",
+    "..sss...",
+    ".oggo...",
+    "oooooo..",
+    "o.oggo..",
+    "g.oooo..",
+    "..oggo..",
+    "..oooooo",
+    "..ooooog",
+    ".oo.....",
+    "oo......",
+    "go......",
+    "g.g.....",
+    ".g......",
+    "g.g.....",
+]
 FRAMES["duckaim"] = ["........"] * 8 + _H2[:5] + ["oooo....",
                                                  "ooooooog",   # arm (row 14)
                                                  "oggo...g",
@@ -481,7 +515,7 @@ DEATH = {
                      blood=[E] * 19 + ["..r.rr.."]),
 }
 ORDER = (["idle", "walk1", "walk2", "jump", "duck", "crawl", "squash1", "squash2"]
-         + list(DEATH) + ["shoot", "shootup", "duckshoot", "zap1", "zap2", "zap3", "zap4", "blank", "aim", "duckaim", "shootdiag", "slam2", "dive"])
+         + list(DEATH) + ["shoot", "shootup", "duckshoot", "zap1", "zap2", "zap3", "zap4", "blank", "aim", "duckaim", "shootdiag", "slam2", "dive", "kick"])
 for k in ORDER:
     rows = DEATH[k]["body"] if k in DEATH else FRAMES[k]
     assert len(rows) == 20 and all(len(r) == 8 for r in rows), k
@@ -568,6 +602,7 @@ lines.append(f"NROOMS = {len(ROOMS)}")
 assert len(ROOMS) <= 8                      # rsolved has 8 slots
 lines.append(f"BARRIER = {BARRIER}")
 lines.append(f"CRACKED = {CRACKED}")
+lines.append(f"LIVE = {LIVE}")
 lines.append(f"WAVE_GLYPH = {WAVE_GLYPH}")
 # the Doom drone (player 3, 8 x 8): a hovering eye-pod with stub wings,
 # two frames (rotor blur), and two explosion frames
@@ -730,7 +765,7 @@ for i, room in enumerate(ROOMS):
     for r in range(len(room["map"])):
         codes = [cell_code(i, r, c) for c in range(40)]
         for c, code in enumerate(codes):    # the look never changes solidity
-            if code not in (BARRIER, CRACKED):
+            if code not in (BARRIER, CRACKED, LIVE):
                 assert SOLID.get(code, 0) == (room["map"][r][c] in SOLID_CELLS), (i, r, c)
         lines.append("  .byte " + ",".join(f"${code:02X}" for code in codes))
 lines.append('.segment "RODATA"')
@@ -753,7 +788,7 @@ lines.append("  .byte " + ",".join(str(ORDER.index(k)) for k in ZAP_SEQ))
 lines.append("COL_FRY0 = $08      ; fried: the zap's cloud in medium grey (P0, P2)...")
 lines.append("COL_FRY1 = $0E      ; ...and white (P1)")
 for k in ("shoot", "shootup", "duckshoot", "blank", "aim", "duckaim", "shootdiag",
-          "slam2", "dive"):
+          "slam2", "dive", "kick"):
     lines.append(f"FR_{k.upper()} = {ORDER.index(k)}")
 lines.append("COL_ZAP0 = $1E      ; zap cloud: yellow")
 lines.append("COL_ZAP1 = $2C      ; orange")

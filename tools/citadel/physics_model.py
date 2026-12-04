@@ -43,6 +43,12 @@ SLAM_END = 20            # ...and he's planted till 20 (12 frames)
 WAVE_V = 2               # the shockwave: each front 2 px a frame
 WAVE_T = 12              # ...for 12 frames (24 px each way)
 WAVE_T_DIVE = 18         # ...18 after a dive (36 px)
+# Ace's melee (Josh, 2026-12-03): the jet hop kick - armed in the air (fire
+# held + stick left or right), it goes off as he lands: a long, low arc his
+# way at a set speed, foot out (knocks a sentry over; crosses what a jump can't)
+KICK_VX = 0x0200         # 2 px a frame across
+KICK_VY = 0x10000 - 0x01C0   # off the floor at 1.75 px a frame up
+KICK_G = 0x18            # its own light gravity, rising and falling (~16 px high, ~74 px long)
 DOOR_DELAY = 75          # frames from the drone's explosion to the door opening
 BOMB_V, ESHOT_V, BOMB_CD, ESHOT_CD, SHOT_V, FLASH_FR, BOOM_FR = 2, 2, 30, 45, 3, 8, 48
 ARRIVE = {"left": (18, 9, 0), "right": (135, 144, 153)}   # = rooms.ARRIVE
@@ -144,6 +150,8 @@ class S:
     sn_boom: int = 0     # knocked over: frames of its explosion
     sn_leg: int = 0      # its patrol: the leg it's on (room.sentry["path"])
     sn_wait: int = 0     # ...frames it still stands there
+    kick: int = 0        # Ace's jet hop: 1 armed (in the air), 2 hopping
+    kdir: int = 0        # ...its way: 1 right, $FF left
     rbroke0: int = 0     # per room: its cracked plates are broken
     rbroke1: int = 0
     rbroke2: int = 0
@@ -178,8 +186,9 @@ class Room:
     def __init__(self, rows, elevators, spawn=(0, 0), solid="#=x", exits=None, drone=None,
                  sentry=None):
         # 1 solid, 0 air, 2 a barred door's barrier (solid while locked),
-        # 3 a cracked plate (solid until broken)
-        self.flat = [1 if c in solid else 2 if c == "B" else 3 if c == "C" else 0
+        # 3 a cracked plate (solid until broken), 4 live floor (solid; it
+        # fries whoever stands on it)
+        self.flat = [1 if c in solid else 2 if c == "B" else 3 if c == "C" else 4 if c == "Z" else 0
                      for r in rows for c in r]
         self.drone = drone               # dict(path=[(x, y), ...]) or None
         self.sentry = sentry             # dict(x1, x2, y) or None
@@ -203,7 +212,12 @@ class Room:
             row = 23
         i = row * 40 + col
         v = self.flat[i] if i < len(self.flat) else 1
-        return self.locked if v == 2 else (0 if self.broke else 1) if v == 3 else v
+        return self.locked if v == 2 else (0 if self.broke else 1) if v == 3 else 1 if v == 4 else v
+
+    def live(self, y, col):
+        row = min((y & 0xFF) >> 3, 23)
+        i = row * 40 + col
+        return i < len(self.flat) and self.flat[i] == 4
 
     def cracked(self, y, col):
         row = min((y & 0xFF) >> 3, 23)
@@ -258,6 +272,7 @@ def _set_room(room, s):
     s.s_on = s.e_on = s.e_cd = s.d_hp = s.d_boom = s.d_flash = s.d_wp = s.locked = 0
     s.aiming = s.pend = s.bar_d = 0
     s.slam = s.wv_t = s.wl_on = s.wr_on = s.sn_on = s.sn_boom = s.sn_leg = s.sn_wait = 0
+    s.kick = 0
     s.d_x, s.d_y = room.drone["path"][0] if room.drone else (0, 0)
     if room.drone and not getattr(s, f"rsolved{room.index}"):
         s.d_hp, s.locked = DRONE_HP, 1
@@ -579,6 +594,7 @@ def _combat(room, s):
                 setattr(s, f"rsolved{s.room}", 1)
             s.s_on = 0
     _slam(room, s)
+    _kick(room, s)
     _fire(room, s)
     _door_touch(room, s)
 
@@ -615,7 +631,7 @@ def _sentry(room, s):
             s.sn_wait = tw
             s.sn_leg = (s.sn_leg + 1) % len(path)
     if not s.dead and _hits_sentry(room, s, s.px, s.px + 6, _box_top(s), s.py + 19):
-        if s.slam == 2:                          # diving onto it: he knocks it over
+        if s.slam == 2 or s.kick == 2:           # diving onto it / Ace's hop: knocked over
             s.sn_on, s.sn_boom = 0, BOOM_FR
             setattr(s, f"rsolved{s.room}", 1)
         elif not s.inv:                          # otherwise touching it hurts
@@ -657,6 +673,28 @@ def _slam(room, s):
                 setattr(s, f"rsolved{s.room}", 1)
 
 
+def _kick(room, s):
+    """KickStep: Ace's jet hop (Josh, 2026-12-03). Armed in the air (see
+    _fire), it goes off as he lands: up and away his way at KICK_VX
+    (Physics holds the speed and uses KICK_G); done when he lands again or
+    a wall stops him. No steering, jumping or ducking meanwhile."""
+    if s.dead:
+        s.kick = 0
+        return
+    if not s.kick:
+        return
+    if s.kick == 1:
+        if not s.grounded:
+            return
+        s.kick, s.vy = 2, KICK_VY
+        s.grounded = s.coyote = s.on_ev = 0
+        s.facing = 0 if s.kdir == 1 else 1
+    elif s.grounded or not s.vx:
+        s.kick = 0
+        return
+    s.dir = s.jbuf = s.down_held = 0
+
+
 def _strike(room, s, wave_t):
     s.slam, s.slam_t = 1, SLAM_WIND
     y = s.wv_y = (s.py + 20) & 0xFF              # the surface under his feet
@@ -691,7 +729,7 @@ def _fire(room, s):
         return
     if s.fprev:
         s.jbuf = 0                               # fire held: no jumping, ever
-    if s.slam:
+    if s.slam or s.kick:
         return
     if not s.aiming:
         if not s.fedge or room.nlifts == 2:
@@ -704,6 +742,10 @@ def _fire(room, s):
     s.down_held = 0                              # aiming: down doesn't duck
     s.aim_t = min(s.aim_t + 1, 255)
     rawdir = s.dir                               # (the stick's side, before planting)
+    if s.act == 1 and not s.grounded and s.aiming == 1 and not s.upedge and rawdir:
+        s.kick, s.kdir = 1, rawdir               # Ace: fire + sideways in the air
+        s.aiming = s.pend = 0                    # arms the jet hop (no shot)
+        return
     if s.grounded and s.dir:                     # planted: the stick only turns him
         s.facing = 0 if s.dir == 1 else 1
         s.dir = 0
@@ -782,7 +824,7 @@ def _switch(room, s):
     s.px, s.py, s.facing = _hero(s, s.act)
     s.ent_x, s.ent_y, s.ftop = s.px, s.py, s.py
     s.px_f = s.py_f = s.vx = s.vy = s.jbuf = 0
-    s.aiming = s.pend = s.slam = 0
+    s.aiming = s.pend = s.slam = s.kick = 0
     s.coyote = COYOTE_FR
     s.xfer = SWITCH_FRAMES
 
@@ -889,7 +931,9 @@ def _physics(room, s):
     # ---- horizontal velocity ----
     acc, dec = (GROUND_ACCEL, GROUND_DECEL) if s.grounded else (AIR_ACCEL, AIR_DECEL)
     vx = s.vx
-    if s.dir == 1:
+    if s.kick == 2:                              # Ace's jet hop: a set speed
+        vx = KICK_VX if s.kdir == 1 else (0x10000 - KICK_VX)
+    elif s.dir == 1:
         s.facing = 0
         if vx & 0x8000:
             vx = (vx + dec) & 0xFFFF
@@ -922,7 +966,9 @@ def _physics(room, s):
         s.jbuf -= 1
 
     # ---- gravity ----
-    if s.vy & 0x8000:
+    if s.kick == 2:
+        g = KICK_G
+    elif s.vy & 0x8000:
         g = G_HOLD if s.held else G_RELEASE
     else:
         g = G_FALL
@@ -1000,6 +1046,8 @@ def _physics(room, s):
     if s.grounded:
         if not wasg and s.py >= s.ftop and s.py - s.ftop > FALL_MAX:
             s.dead, s.dead_t = 1, 0                # killed by the fall
+        elif not s.on_ev and any(room.live((s.py + 20) & 0xFF, ((s.px + d) & 0xFF) >> 2) for d in (1, 6)):
+            s.dead, s.dead_t, s.hp = 1, 0, 0       # on live floor: fried
         s.ftop = s.py
         s.coyote = COYOTE_FR
     else:
