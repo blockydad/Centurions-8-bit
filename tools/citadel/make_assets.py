@@ -423,23 +423,23 @@ FRAMES["dive"] = [
 # Ace's melee (Josh, 2026-12-03): the jet hop kick - leaning back, one leg
 # driven out straight ahead at hip height, the other tucked, a jet's
 # exhaust (P1: his white) sputtering out behind the back boot.
-FRAMES["kick"] = [
-    "........",
-    "........",
-    "..ggg...",
-    ".ggggg..",
-    ".gssss..",
-    ".gssgs..",
-    "..sss...",
+FRAMES["kick"] = [         # (v45, Josh: the leg looked stubby - torso and head
+    "........",            # moved back, leaning further, so the leg reaches
+    "........",            # 4 px past him instead of 2: 8 px is the sprite's width)
+    ".ggg....",
+    "ggggg...",
+    "gssss...",
+    "gssgs...",
+    ".sss....",
+    "oggo....",
+    "ooooo...",
+    "goggo...",
+    ".oooo...",
     ".oggo...",
-    "oooooo..",
-    "o.oggo..",
-    "g.oooo..",
-    "..oggo..",
-    "..oooooo",
-    "..ooooog",
-    ".oo.....",
+    "oooooooo",
+    "ooooooog",
     "oo......",
+    "o.o.....",
     "go......",
     "g.g.....",
     ".g......",

@@ -1203,6 +1203,14 @@ third time, escalating per encounter) is retired.
      - Why a live strip and not a pit: every door sits at floor level
        (rows 19-21) so the rooms line up, and there's no screen below the
        floor - a pit can't be deep. A live strip works as the gap.
+     - **Josh, after v44: the jet hop's mechanics and animation are
+       booked.** Nitpick: the kicking leg looked stubby in flight - v45
+       leans him further back so the leg reaches 4 px past his body (the
+       sprite is 8 px wide). (`dist/citadel_room_test_v45.car`) Josh: looks good.
+     - **Josh, after v44: the live floor's look stays.** It can read as
+       water at first glance - and that's wanted: some dangers should be
+       ambiguous enough to catch a player out the first time (die once,
+       learn). Not more "jittery" (that would make it unmistakable).
      - Josh's aside: brainstorm enemies that need a mix of shooting and
        melee to beat - see the conversation of 2026-12-02.
 9. Then the missions, one at a time.
