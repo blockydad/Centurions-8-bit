@@ -1248,6 +1248,11 @@ third time, escalating per encounter) is retired.
      "snarl", B "growl"; bomb A "doom whistle", B "siren drop". Josh leans
      to one of the bomb candidates (undecided which), less keen on the new
      shots - to listen again, then decide.
+     **Bomb: A "doom whistle" booked (Josh, 2026-12-04).** Lateral shot:
+     neither A nor B; Josh asked for a second pair - tinny, unpleasant,
+     somewhat staccato: C "tin rattle" (three clipped bursts of a high
+     harsh buzz, two clashing notes), D "tin chatter" (four needle-thin
+     high ticks a clashing interval apart, gaps between).
    - **v47: Max's melee, and a room that needs it**
      (`dist/citadel_room_test_v47.car`, 133 tests; Josh, 2026-12-03).
      - **Shoulder charge:** on the ground, fire held, the stick one way then
