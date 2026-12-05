@@ -1311,6 +1311,20 @@ third time, escalating per encounter) is retired.
      - memory: banks 0 and 15 were full - the sound-effect tables now
        live in bank 3 and are copied to RAM ($2C00) at power-on, like the
        hero frames. Next squeeze: the room maps (a RAM copy per room).
+     **Josh, after v50:** colours, the stock Atari font (an authentic
+     8-bit feel) and the inverse highlight: keep. Changes asked:
+     - no "SHIELD" section: right of the clock, the three names in turn,
+       each with **his own** heart (lives) and shield icons and a number
+       for each - i.e. shields counted per Centurion, not one shared pool
+       (to confirm);
+     - hearts continuously red (asked whether that's possible);
+     - **one cumulative mission clock only** - no per-room timers (never
+       recorded; any such idea is scrapped);
+     - the status line for the three hero missions: to rethink when we
+       get there.
+     The red "flash" Josh saw on a hit was not a feature: the "oof"
+     sample plays with interrupts off (~1/4 s), so the status line lost
+     its own font and colours and showed in the room's (red PF2).
    - **v47: Max's melee, and a room that needs it**
      (`dist/citadel_room_test_v47.car`, 133 tests; Josh, 2026-12-03).
      - **Shoulder charge:** on the ground, fire held, the stick one way then
