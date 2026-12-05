@@ -231,7 +231,9 @@ tentative - details to tinker with):**
   were). If his shield already ran out, see 1. below.
 - **Where the Centurions are together (Josh, 2026-12-05):** all three
   stand together outside the hub; Max breaches; all three appear in the
-  hub together; then some mechanic (TBD) sends each to his own door. From
+  hub together; then each goes to his own door (Josh picked, 2026-12-05:
+  the self-destruct starts and the three doors begin to seal - the
+  player gets all three through, one at a time, before they close). From
   there to Doc Terror's inner hideout no two are ever in the same room.
   Sharing a room otherwise (v55: walking back through doors) is only a
   testing convenience until the forward-only doors (step 4).
@@ -1304,9 +1306,8 @@ third time, escalating per encounter) is retired.
         death unless done, per-room "done" flags, reachability = exit
         from entrance;
      5. briefing (placeholder text); all three outside the hub, Max's
-        breach, all three in the hub (three exits), a mechanic (TBD) to
-        disperse them to their doors; self-destruct countdown starts,
-        doors seal;
+        breach, all three in the hub (three exits); the self-destruct
+        starts and the doors begin to seal: all three through in time;
      6. three short solo paths to the citadel door; all three there:
         placeholder final-battle screen; time out / lives out: game over
         -> Continue screen.
