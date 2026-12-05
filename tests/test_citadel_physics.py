@@ -1795,7 +1795,7 @@ class StatusLine(RoomBase):
     """v50/v51 (Josh): under the room, a line of text in the Atari's own
     font (copied to RAM, + an hourglass and a shield): the countdown, then
     each Centurion's name with his lives (a red heart) and shields (a
-    yellow shield). The name in control in inverse; the clock flashing red
+    shield with a cross; v52: in the bar's light blue, not yellow). The name in control in inverse; the clock flashing red
     in its last minute. Placeholder numbers; only the countdown moves."""
 
     LAYOUT = "H15:00  JAKE L5 S3  ACE L5 S3  MAX L5 S3"
@@ -1850,7 +1850,7 @@ class StatusLine(RoomBase):
         """The 8 x 8 screen pixels of status line character 'col'."""
         return im[218:226, 32 + 8 * col:40 + 8 * col]
 
-    def test_drawn_in_the_os_font_hearts_red_shields_yellow(self):
+    def test_drawn_in_the_os_font_hearts_red_the_rest_blue(self):
         im = self.a.screen().astype(int)
         band = im[218:226, 32:352]
         bg = np.median(band.reshape(-1, 3), axis=0)
@@ -1865,9 +1865,11 @@ class StatusLine(RoomBase):
         for col in (13, 24, 35):                           # hearts: red
             r, g, b = tint(col)
             self.assertTrue(r > g + 40 and r > b + 30, (col, r, g, b))
-        for col in (16, 27, 38):                           # shields: yellow
-            r, g, b = tint(col)
-            self.assertTrue(r > b + 40 and g > b + 40, (col, r, g, b))
+        for col in (16, 27, 38):                           # shields: the text's light blue
+            r, g, b = tint(col)                            # (Josh, after v51)
+            self.assertTrue(b > r + 20, (col, r, g, b))
+        sh = self.cell(im, 16).sum(axis=2) > bg.sum() + 150
+        self.assertFalse(sh[2, 2:6].any())                 # the cross on it (dark)
         r, g, b = tint(1)                                  # the clock: plain (light blue) text
         self.assertLess(r, b)
         room = im[24:216, 32:352]

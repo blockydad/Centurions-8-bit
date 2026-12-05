@@ -1881,10 +1881,9 @@ Dli:    pha
         sta COLPF2
         lda #COL_STATFG
         sta COLPF1
-        lda #$11                        ; sprites over the text (each icon takes
-        sta PRIOR                       ; its sprite's hue); missiles: 5th player
-        lda #COL_STSHIELD
-        sta COLPF3
+        lda GPRIOR                      ; sprites over the text (each icon takes
+        ora #1                          ; its sprite's hue)
+        sta PRIOR
         lda #COL_STHEART
         sta COLPM0
         sta COLPM1
@@ -1897,8 +1896,6 @@ Dli:    pha
         sta SIZEP2
         lda #3                          ; (the clock's: quad width)
         sta SIZEP3
-        lda #$15                        ; (M0-M2: double width)
-        sta SIZEM
         lda st_hpos
         sta HPOSP0
         lda st_hpos+1
@@ -1907,12 +1904,6 @@ Dli:    pha
         sta HPOSP2
         lda st_hpos+3
         sta HPOSP3
-        lda st_hpos+4
-        sta HPOSM0
-        lda st_hpos+5
-        sta HPOSM1
-        lda st_hpos+6
-        sta HPOSM2
         pla
         rti
 
@@ -1953,8 +1944,6 @@ Status:
         sta P0MEM + ST_ROW,x
         sta P0MEM + $100 + ST_ROW,x
         sta P0MEM + $200 + ST_ROW,x
-        lda st_shield,x
-        sta MMEM + ST_ROW,x
         lda #0
         sta P3MEM + ST_ROW,x
         dex

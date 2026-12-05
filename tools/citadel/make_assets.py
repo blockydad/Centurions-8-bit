@@ -889,9 +889,10 @@ lines.append("sfx_hi: .byte " + ",".join(f">sfx_{n}" for n in EFFECTS))
 # (ATASCII 0). 40 characters, ANTIC codes (ATASCII 32-95 -> 0-63; the
 # graphics characters ATASCII 0-31 -> 64-95). The icons take their colour
 # from a sprite under each (a hi-res pixel takes the hue of what's beneath
-# it): hearts red (players 0-2), shields yellow (missiles 0-2, the 5th
-# player, PF3), the clock flashing red in its last minute (player 3, quad
-# width). Placeholders: 15:00, 5 lives and 3 shields each.
+# it): hearts red (players 0-2), the clock flashing red in its last
+# minute (player 3, quad width). Everything else the bar's blues (Josh,
+# after v51: no yellow shields - the shield light blue, with a cross).
+# Placeholders: 15:00, 5 lives and 3 shields each.
 ICON = {"H": 0x41, "S": 0x42, "L": 0x40}       # hourglass, shield, heart (ANTIC codes)
 STATUS_TEXT = "H15:00  JAKE L5 S3  ACE L5 S3  MAX L5 S3"
 assert len(STATUS_TEXT) == 40
@@ -912,7 +913,7 @@ _shields = [k for k, ch in enumerate(STATUS_TEXT) if ch == "S"]
 assert len(_hearts) == len(_shields) == 3 and STATUS_TEXT[0] == "H"
 # the icons: 8 x 8 hi-res (2 per colour clock)
 _HOURGLASS = [0x7E, 0x3C, 0x3C, 0x18, 0x18, 0x24, 0x5A, 0x7E]
-_SHIELD = [0x7E, 0x7E, 0x7E, 0x7E, 0x3C, 0x3C, 0x18, 0x00]
+_SHIELD = [0x7E, 0x66, 0x42, 0x66, 0x66, 0x24, 0x18, 0x00]   # a cross on it (v52)
 _HEART = [0x00, 0x36, 0x7F, 0x7F, 0x3E, 0x1C, 0x08, 0x00]   # (the OS font's)
 lines.append("icon_glyphs: .byte " + ",".join(f"${b:02X}" for b in _HOURGLASS + _SHIELD)
              + "   ; hourglass, shield -> FONTRAM codes $41, $42")
@@ -921,19 +922,11 @@ def _clocks(row):                                 # hi-res byte -> 4 colour cloc
 # hearts: players 0-2, normal width: the heart's colour clocks in bits 7-4
 lines.append("st_heart: .byte " + ",".join(
     f"${sum(1 << (7 - c) for c, on in enumerate(_clocks(r)) if on):02X}" for r in _HEART))
-# shields: missiles 0-2, double width (a bit = 2 clocks): its two halves
-def _halves(row):
-    c = _clocks(row)
-    return (2 if (c[0] or c[1]) else 0) | (1 if (c[2] or c[3]) else 0)
-lines.append("st_shield: .byte " + ",".join(f"${_halves(r) * 0x15:02X}" for r in _SHIELD)
-             + "   ; (M0-M2 together)")
-lines.append("st_hpos: .byte " + ",".join(str(48 + 4 * k) for k in _hearts) + ", 48, "
-             + ",".join(str(48 + 4 * k) for k in _shields) + "   ; HPOSP0-3, HPOSM0-2")
+lines.append("st_hpos: .byte " + ",".join(str(48 + 4 * k) for k in _hearts) + ", 48   ; HPOSP0-3")
 lines.append(f"ST_ROW = {32 + 192 + 2}         ; its first line's row in player memory (VOFF + y)")
 lines.append("COL_STATBG = $90       ; status line: deep blue...")
 lines.append("COL_STATFG = $0C       ; ...light text")
 lines.append("COL_STHEART = $40      ; hearts' sprites: red (the icon: red hue, the text's brightness)")
-lines.append("COL_STSHIELD = $10     ; shields': yellow")
 lines.append("COL_STCLOCK = $40      ; the clock, flashing in its last minute: red")
 open(os.path.join(OUT, "citadel_assets.inc"), "w").write("\n".join(lines) + "\n")
 

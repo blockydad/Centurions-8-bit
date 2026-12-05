@@ -1348,6 +1348,12 @@ third time, escalating per encounter) is retired.
        line) and clears the icon sprites; the next frame brings it back. No
        red flash.
        It so pauses play 17 frames instead of 16 (model: OOF_FRAMES).
+   - **v52** (`dist/citadel_room_test_v52.car`, 142 tests; Josh, after v51: no yellow
+     shields - the olive boxes, and too many colours along the bottom):
+     **the bar is all shades of blue except the hearts.** Shields drawn in
+     the text's light blue, with a cross on them (dark, cut out of the
+     shield); their sprites are gone (missiles untouched by the DLI). The
+     clock's last-minute red flash stays (Josh: keep it).
    - **v47: Max's melee, and a room that needs it**
      (`dist/citadel_room_test_v47.car`, 133 tests; Josh, 2026-12-03).
      - **Shoulder charge:** on the ground, fire held, the stick one way then
