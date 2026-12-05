@@ -177,10 +177,10 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .exportzp down_held, ducking, ev_y, ev_t, ev_s, on_ev, dead, dead_t
 .exportzp room, xfer, ent_x, ent_y, ftop, ev_x, act, swreq
 .exportzp hx0, hx1, hx2, hy0, hy1, hy2, hface0, hface1, hface2
-.exportzp e2_y, e2_t, e2_s, nlifts, lcur
+.exportzp e2_y, e2_t, e2_s, nlifts, lcur, ptr
 .export cs, locked, d_hp, d_x, d_y, d_wp, d_flash, d_boom, e_on, e_x, e_y, e_vx, e_vy, e_cd
 .export s_on, s_x, s_y, s_dir, fprev, fedge, hp, inv, hhp0, hhp1, hhp2, rsolved, dtype, dpy, bar_t
-.export slam, slam_t, wv_l, wv_r, wl_on, wr_on, wv_y, wv_t, sn_on, sn_x, sn_dir, sn_boom, sn_leg, sn_wait, kick, kdir, charge, cdir, mback, mwin, mprev, bcol, bpush, rbroke, rcoff
+.export slam, slam_t, wv_l, wv_r, wl_on, wr_on, wv_y, wv_t, sn_on, sn_x, sn_dir, sn_boom, sn_leg, sn_wait, kick, kdir, charge, cdir, mback, mwin, mprev, bcol, bpush, rbroke, rcoff, hroom, rsnap, warp, SNAP, snap_a
 .export aiming, aim_t, pend, upedge, oof, bar_d, doff, jake_frames, FRAMERAM, zap_seq, tmin, tsec, tfr, STATUS
 .export sfx_req, sfx_pl, sfx_ph, oof_sample, BARGLYPH, LIVEGLYPH, LIVE, CRATE
 
@@ -264,7 +264,11 @@ bcol:       .res 1          ; the room's crate: its left column ($FF: none)
 bpush:      .res 1          ; ...frames Max has pushed it towards the next cell
 rbroke:     .res 8          ; per room: its cracked plates are broken
 rcoff:      .res 8          ; per room: cells its crate has been pushed (v48, Josh: it stays put)
+hroom:      .res 3          ; per hero: the room he's in (v55: each his own)
+rsnap:      .res 8          ; per room: its state is kept in SNAP (a hero waits
+                            ; there, the room frozen as he left it)
 CS_LEN = * - cs
+warp:       .res 1          ; (tests) set: place the heroes anew (Place)
 ; --- the current room's drone (SetRoom) ---
 dr_wp0:     .res 1          ; its path: first point in wp_x / wp_y
 dr_nwp:     .res 1          ; ...and how many
@@ -519,11 +523,13 @@ start:
         lda #3                          ; players + missiles on
         sta GRACTL
 
-        ldx #2                          ; the three heroes where they start
-@hs:    lda hero_x0,x
+        ldx #2                          ; the three heroes where they start,
+@hs:    lda hero_x0,x                   ; each in his own room (v55)
         sta hx0,x
         lda hero_y0,x
         sta hy0,x
+        lda hero_r0,x
+        sta hroom,x
         dex
         bpl @hs
         lda #HERO_HP                    ; every hero's hits
@@ -533,13 +539,13 @@ start:
         sta hp
         lda #0                          ; Jake in control
         sta act
-        lda #SPAWN_X
+        lda hx0
         sta px
-        lda #SPAWN_Y
+        lda hy0
         sta py
         sta old_py
         sta ftop
-        lda #START_ROOM
+        lda hroom
         sta room
         jsr SetRoom                     ; lifts wait at the bottom
         lda ev_y
@@ -595,7 +601,10 @@ Main:
         beq @go
         jsr PlayOof
         jmp Main
-@go:    jsr ReadInput
+@go:    lda warp                        ; (tests: the heroes placed anew)
+        beq @nw
+        jsr Place
+@nw:    jsr ReadInput
         lda xfer
         beq @play
         jsr Transfer                    ; new room: draw it, play paused
@@ -2813,6 +2822,120 @@ WRow:
         sta rptr+1
         rts
 
+; ---------------------------------------------------------------------------
+; Three heroes, three places (v55, Josh): each hero is in a room of his own
+; (hroom). The hero in control goes to another room through a door, or by
+; switching to a hero who waits in another room. A room a hero waits in
+; stays frozen while he's away: its moving parts (lifts, drone, shots,
+; sentry, the door's delay) are kept in SNAP (32 bytes a room) and put back
+; when someone comes into it again.
+SNAP    = PMG + $100        ; 8 rooms x 32 bytes, in PMG's unused pages
+
+; what a frozen room keeps: zero-page addresses first, then page 6 (BSS)
+snap_a: .byte <ev_y, <ev_t, <ev_s, <e2_y, <e2_t, <e2_s
+SNAP_ZP = * - snap_a
+        .byte <locked, <d_hp, <d_x, <d_y, <d_wp, <d_flash, <d_boom
+        .byte <e_on, <e_x, <e_y, <e_vx, <e_vy, <e_cd
+        .byte <s_on, <s_x, <s_y, <s_dir, <bar_d
+        .byte <sn_on, <sn_x, <sn_dir, <sn_boom, <sn_leg, <sn_wait
+SNAP_N = * - snap_a
+.assert SNAP_N <= 32, error, "a frozen room keeps at most 32 bytes"
+.assert >locked = 6 && >sn_wait = 6 && >bar_d = 6, error, "snap_a: page 6 assumed"
+.assert NROOMS <= 8, error, "SNAP holds 8 rooms"
+
+; GoRoom: A = the room the hero in control goes to. The room he leaves is
+; kept (rsnap) if another hero waits in it; the new one is set up - as it
+; was kept, if it was - and drawn over the next 6 frames with the picture
+; off, play paused (Transfer).
+GoRoom: pha
+        ldx act
+        jsr NextHero
+        lda hroom,x
+        cmp room
+        beq @keep
+        jsr NextHero
+        lda hroom,x
+        cmp room
+        bne @go
+@keep:  ldx room
+        lda #1
+        sta rsnap,x
+        jsr SnapPtr
+@sv:    ldx snap_a,y
+        cpy #SNAP_ZP
+        bcc @sz
+        lda $0600,x
+        bcs @ss                         ; (always: carry still set)
+@sz:    lda $00,x
+@ss:    sta (ptr),y
+        dey
+        bpl @sv
+@go:    pla
+        sta room
+        ldx act
+        sta hroom,x
+Enter:  jsr SetRoom                     ; (fresh, his position his respawn point)
+        ldx room
+        lda rsnap,x
+        beq @draw
+        lda #0                          ; kept: as it was left
+        sta rsnap,x
+        jsr SnapPtr
+@rs:    lda (ptr),y
+        ldx snap_a,y
+        cpy #SNAP_ZP
+        bcc @rz
+        sta $0600,x
+        bcs @rn                         ; (always)
+@rz:    sta $00,x
+@rn:    dey
+        bpl @rs
+@draw:  lda #6                          ; draw it over the next 6 frames,
+        sta xfer                        ; picture off meanwhile
+        lda #0
+        sta SDMCTL
+        rts
+
+; SnapPtr: ptr = the current room's place in SNAP; Y = SNAP_N - 1
+SnapPtr:
+        lda room
+        asl
+        asl
+        asl
+        asl
+        asl
+        sta ptr
+        lda #>SNAP
+        sta ptr+1
+        ldy #SNAP_N - 1
+        rts
+
+; Place (tests: 'warp' set): the heroes anew where hroom, hx, hy, hface
+; say - Jake in control, no room kept, his room set up and drawn afresh.
+Place:  ldx #7
+        lda #0
+        sta warp
+@r:     sta rsnap,x
+        dex
+        bpl @r
+        sta act
+        sta px_f
+        sta py_f
+        sta vx_l
+        sta vx_h
+        sta vy_l
+        sta vy_h
+        lda hx0
+        sta px
+        lda hy0
+        sta py
+        sta ftop
+        lda hface0
+        sta facing
+        lda hroom
+        sta room
+        jmp Enter
+
 .segment "CODE"
 
 ; ---------------------------------------------------------------------------
@@ -2837,9 +2960,9 @@ Switch:
         lda on_ev
         bne @r
         lda ducking
-        bne @x
+        bne @r
         jsr ShaftClear                  ; his drawing clear of every shaft?
-        bne @x
+        bne @r
         jsr TwoLifts
         bne @ok
         jsr SwapLift
@@ -2847,7 +2970,7 @@ Switch:
         pha
         jsr SwapLift
         pla
-        bne @x
+        bne @r
 @ok:    jsr EraseHeroes
         ldx act
         lda px
@@ -2888,9 +3011,14 @@ Switch:
         sta charge
         lda #COYOTE_FR
         sta coyote
-        lda #2                          ; redraw the waiting two over the next
+        ldx act                         ; he waits in another room (v55):
+        lda hroom,x                     ; that room, as it was left
+        cmp room
+        beq @here
+        jmp GoRoom
+@here:  lda #2                          ; redraw the waiting two over the next
         sta xfer                        ; 2 frames, play paused (Transfer)
-@x:     rts
+        rts
 
 ; ShaftClear: A = 0 if his 3 drawn cell columns are clear of the (current)
 ; lift's shaft, else 1.
@@ -3544,38 +3672,18 @@ Physics:
         bcs @exl
         lda rm_right,x
         bmi @inroom                     ; no room there (can't happen: walls)
-        sta room
         ldy #0                          ; arriving at its left edge
         beq @enter
 @exl:   lda rm_left,x
         bmi @inroom
-        sta room
         ldy #3                          ; arriving at its right edge
-@enter: lda arrive,y                    ; all three come through (Josh): the
-        sta px                          ; leader first in line, the other two
-        lda #0                          ; behind him by the door
-        sta px_f
-        ldx act
-        jsr NextHero
-        lda arrive+1,y
-        sta hx0,x
-        lda #ARRIVE_Y
-        sta hy0,x
-        lda facing
-        sta hface0,x
-        jsr NextHero
-        lda arrive+2,y
-        sta hx0,x
-        lda #ARRIVE_Y
-        sta hy0,x
-        lda facing
-        sta hface0,x
-        jsr SetRoom
-        lda #6                          ; draw it over the next 6 frames,
-        sta xfer                        ; picture off meanwhile
+@enter: tax                             ; he comes through alone (v55: the
+        lda arrive,y                    ; others stay where they were left)
+        sta px
         lda #0
-        sta SDMCTL
-        rts
+        sta px_f
+        txa
+        jmp GoRoom                      ; (draw it, picture off meanwhile)
 @inroom:
         lda vx_h
         ora vx_l

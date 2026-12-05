@@ -11,10 +11,17 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "tools", "harness"))
 sys.path.insert(0, os.path.join(HERE, "..", "tools", "citadel"))
-from a8 import Atari  # noqa: E402
+from a8 import Atari as _Atari  # noqa: E402
 import physics_model as pm  # noqa: E402
 import reach  # noqa: E402
-from rooms import ROOMS, START_ROOM, START_SPAWN, HEROES  # noqa: E402
+from rooms import ROOMS, START, TEST_START, CAVE_START  # noqa: E402
+
+
+def Atari(*args, heroes=TEST_START, **kw):
+    """The cartridge with the heroes in the test layout (rooms.TEST_START:
+    Jake in the first room, Ace and Max where the game starts them), unless
+    'heroes' says otherwise (None: just as the game starts)."""
+    return _Atari(*args, heroes=heroes, **kw)
 
 FIELDS = ["px_f", "px", "py_f", "py", "vx_l", "vx_h", "vy_l", "vy_h",
           "grounded", "coyote", "jbuf", "held", "prev_up", "dir", "facing",
@@ -31,7 +38,7 @@ CFIELDS = ["locked", "d_hp", "d_x", "d_y", "d_wp", "d_flash", "d_boom",
            "slam", "slam_t", "wv_l", "wv_r", "wl_on", "wr_on", "wv_y", "wv_t",
            "sn_on", "sn_x", "sn_dir", "sn_boom", "sn_leg", "sn_wait", "kick", "kdir",
            "charge", "cdir", "mback", "mwin", "mprev", "bcol", "bpush"] + [f"rbroke{i}" for i in range(8)] + [
-           f"rcoff{i}" for i in range(8)]
+           f"rcoff{i}" for i in range(8)] + [f"hroom{i}" for i in range(3)] + [f"rsnap{i}" for i in range(8)]
 LEDGE_D_TOP = 72
 
 
@@ -74,9 +81,10 @@ class Planner:
     the same inputs. (They only follow the same path if model and cartridge
     really match - which is what these tests check.)"""
 
-    def __init__(self):
+    def __init__(self, layout=TEST_START):
         self.room = pm.World.from_rooms(ROOMS)
-        self.s = self.room.rooms[START_ROOM].start(*START_SPAWN, heroes=[p for _, p in HEROES])
+        self.layout = layout
+        self.s = self.room.start(layout)
         for _ in range(30):
             self.s = pm.step(self.room, self.s, 0)
         self.seq = []
@@ -252,11 +260,12 @@ def door_inputs():
     """Through the guard post (drone shot down), the sentry hall (sentry
     knocked over, cracked plates broken), the live floor and the breach
     (its crate stays where Max left it) into room 1, get crushed under its
-    lift (respawn at the door), then back to the sentry hall: its sentry
-    stays down, its plates stay broken."""
+    lift (respawn at the door), then back to the live floor, where Jake
+    takes over again (he waits there) and goes back to the sentry hall: its
+    sentry stays down, its plates stay broken."""
     p = Planner()
     to_room_1(p)
-    assert (p.s.px, p.s.ent_x, p.s.ent_y) == (18, 18, 156)       # first of three in line
+    assert (p.s.px, p.s.ent_x, p.s.ent_y) == (18, 18, 156)       # in by the door
     p.until(lambda s: s.ev_s == 2)                       # lift up at the top...
     p.until(lambda s: s.px >= 80, R)                     # ...walk in under it
     p.until(lambda s: s.dead, 0)                         # ...and stay there
@@ -266,7 +275,8 @@ def door_inputs():
     goto_surface(p, 144, 104, 111)                       # (back up to the window,
     assert p.s.bcol == ROOMS[5]["crate"]["solved"]       # the crate still under it (v48),
     p.until(lambda s: s.room == 4 and s.xfer == 0, L)    # through the broken wall)
-    hop_live_floor(p, L)                                 # (back over the live floor)
+    take_over(p, 0)                                      # (Jake: he waits this side of
+    assert p.s.room == 4                                 #  the live floor)
     p.until(lambda s: s.room == 3 and s.xfer == 0, L)
     assert (p.s.px, p.s.sn_on, p.s.rbroke3) == (135, 0, 1), "back in the sentry hall, still clear"
     p.press(0, 10)
@@ -563,9 +573,10 @@ def fall_inputs():
 
 
 def switching_inputs():
-    """Space bar: Jake -> Ace -> Max -> Jake, each moving a little; a switch
-    refused in the corner under the lift; then all three through the door."""
-    p = Planner()
+    """All three in the first room: space bar Jake -> Ace -> Max -> Jake,
+    each moving a little; a switch refused in the corner under the lift;
+    then Jake through the door alone, and Ace back in the first room."""
+    p = Planner(CAVE_START)
     log = []
     p.press(K)
     p.press(0, 9)
@@ -587,17 +598,61 @@ def switching_inputs():
     p.press(K)
     p.press(0, 9)
     log.append(p.s.act)
-    # walk back right and through the door: the others follow
+    # walk back right and through the door: alone (v55) - the others stay
     p.until(lambda s: s.px >= 60, R)
     p.until(lambda s: s.px >= 100, R)
     p.until(lambda s: s.px >= 134 or s.room == 2, D | R)
     p.until(lambda s: s.room == 2 and s.xfer == 0, R)
-    log.append((p.s.px, p.s.hx1, p.s.hx2, p.s.hy1, p.s.hy2))
+    log.append((p.s.px, p.s.hx1, p.s.hx2, p.s.hroom0, p.s.hroom1, p.s.hroom2))
     p.press(0, 3)
-    p.press(K)                                           # Ace takes over in room 2
+    p.press(K)                                           # Ace takes over: back in room 0
     p.press(0, 9)
     log.append((p.s.act, p.s.px, p.s.room))
     return p.seq, log, ace_x
+
+
+# all three in the sentry hall, lined up by its left door as they arrived
+# up to v54 (Jake, then Ace, then Max): for Ace's and Max's moves on its sentry
+SENTRY_START = [(3, 18, 156), (3, 9, 156), (3, 0, 156)]
+
+
+def three_places_inputs():
+    """v55 (Josh): the game's start - Jake in the guard post, Ace by the
+    live floor, Max in the breach room. Space jumps to the next hero, in his
+    room, exactly where he was left; the room left behind stays frozen (the
+    guard post's drone just where it was) till someone comes back."""
+    p = Planner(START)
+    log = {}
+    p.press(0, 40)                                       # the drone flies its path
+    p.press(R, 6)
+    p.until(lambda s: s.vx == 0 and s.grounded and not s.oof and not s.stall)
+    p.press(0, 2)
+    log["jake"] = p.s.px
+    p.press(K)                                           # -> Ace, in room 4
+    log["ace"] = (p.s.act, p.s.room, p.s.px, p.s.py, p.s.xfer, p.s.rsnap2)
+    log["kept2"] = p.s.snap[2]
+    p.until(lambda s: not s.xfer)
+    p.press(R, 8)                                        # Ace walks a little
+    p.until(lambda s: s.vx == 0)
+    p.press(0, 2)
+    log["ace_x"] = p.s.px
+    p.press(K)                                           # -> Max, in room 5
+    p.until(lambda s: not s.xfer)
+    log["max"] = (p.s.act, p.s.room, p.s.px, p.s.rsnap2, p.s.rsnap4)
+    p.press(R, 6)
+    p.until(lambda s: s.vx == 0)
+    p.press(0, 2)
+    p.press(K)                                           # -> Jake, back in room 2
+    p.until(lambda s: not s.xfer)
+    log["back"] = (p.s.act, p.s.room, p.s.px, p.s.rsnap2, p.s.rsnap4, p.s.rsnap5)
+    log["now2"] = tuple(getattr(p.s, f) for f in pm.SNAP)
+    p.press(0, 60)                                       # and the drone flies on
+    p.press(0, 2)
+    p.press(K)                                           # -> Ace, where he was left
+    p.until(lambda s: not s.xfer)
+    log["ace2"] = (p.s.act, p.s.room, p.s.px)
+    p.press(0, 30)
+    return p.seq, log
 
 
 def lift_b_inputs():
@@ -673,13 +728,13 @@ def perch_inputs():
 
 
 class ModelMatchesCartridge(unittest.TestCase):
-    def check(self, inputs, label):
-        a = Atari()
+    def check(self, inputs, label, layout=TEST_START):
+        a = Atari(heroes=layout)
         try:
             for i, f in enumerate(FIELDS):
                 self.assertEqual(a.lbl[f], a.lbl["px_f"] + i, f"zero-page order changed: {f}")
             for i, f in enumerate(CFIELDS):
-                if not f.startswith(("rsolved", "rbroke", "rcoff")):
+                if not f.startswith(("rsolved", "rbroke", "rcoff", "hroom", "rsnap")):
                     self.assertEqual(a.lbl[f], a.lbl["cs"] + i, f"combat block order changed: {f}")
             room = pm.World.from_rooms(ROOMS)
             a.run(30)
@@ -748,15 +803,39 @@ class ModelMatchesCartridge(unittest.TestCase):
         # stepping off room 1's lift at the top (64) onto step G (152): 88
         self.assertEqual(jump_off(86, 44, R, on_ev=1, ev=(64, 2, 80), up=False, push=6), (88, 0))
 
-    def test_switching_heroes_and_travelling_together(self):
+    def test_switching_heroes_and_going_through_doors_alone(self):
         seq, log, ace_x = switching_inputs()
         self.assertEqual(log[0], (1, 60))                 # Ace took over where he waited
         self.assertEqual(log[1], (2, 84, ace_x))          # Max; Ace waits where he stopped
         self.assertEqual(log[2], (0, 100))                # Jake back where he was
         self.assertEqual(log[3], 0)                       # refused under the shaft
-        self.assertEqual(log[4], (18, 9, 0, 156, 156))    # single file at room 2's door
-        self.assertEqual(log[5], (1, 9, 2))               # Ace, next in line
-        self.check(seq, "switching")
+        self.assertEqual(log[4], (18, ace_x, 84, 2, 0, 0))   # Jake alone in room 2
+        self.assertEqual(log[5], (1, ace_x, 0))           # Ace: back in room 0, where he was
+        self.check(seq, "switching", CAVE_START)
+
+    def test_the_game_starts_each_hero_in_his_own_room(self):
+        a = _Atari()                                     # just as the game starts
+        try:
+            a.run(30)
+            self.assertEqual((a.peek("room"), a.peek("act"), a.peek("px"), a.peek("py")), (2, 0, 18, 156))
+            self.assertEqual(list(a.peek("hroom", 3)), [r for r, _, _ in START])
+            self.assertEqual(list(a.peek("hx0", 6)), [x for _, x, _ in START] + [y for _, _, y in START])
+            self.assertEqual(list(a.peek("rsnap", 8)), [0] * 8)
+        finally:
+            a.close()
+
+    def test_three_heroes_three_places(self):
+        seq, log = three_places_inputs()
+        ace0, max0 = START[1], START[2]
+        self.assertEqual(log["ace"], (1, 4, ace0[1], ace0[2], 6, 1))   # Ace in room 4; room 2 kept
+        self.assertEqual(log["max"], (2, 5, max0[1], 1, 1))            # Max in room 5; 2 and 4 kept
+        self.assertEqual(log["back"], (0, 2, log["jake"], 0, 1, 1))    # Jake where he was left
+        self.assertEqual(log["now2"], log["kept2"])      # the guard post exactly as he left it
+        kept = dict(zip(pm.SNAP, log["kept2"]))
+        drone0 = ROOMS[2]["drone"]["path"][0]
+        self.assertNotEqual((kept["d_x"], kept["d_y"]), drone0)   # (its drone had flown)
+        self.assertEqual(log["ace2"], (1, 4, log["ace_x"]))
+        self.check(seq, "three places", START)
 
     def test_second_lift_ride_to_ledge_h(self):
         seq, rode, on_h = lift_b_inputs()
@@ -998,10 +1077,7 @@ class ModelMatchesCartridge(unittest.TestCase):
         """Ace's hop into the sentry knocks it over (like Jake's dive onto
         it); he isn't hurt."""
         import copy
-        p = Planner()
-        to_room_2(p)
-        clear_guard_post(p)
-        p.until(lambda s: s.room == 3 and s.xfer == 0, R)
+        p = Planner(SENTRY_START)
         p.press(0, 2)                                     # (settle: see hop_live_floor)
         p.press(K)
         p.until(lambda s: not s.xfer and s.grounded, 0)
@@ -1018,7 +1094,7 @@ class ModelMatchesCartridge(unittest.TestCase):
                 break
         self.assertEqual((q.s.sn_on, q.s.hp, q.s.rsolved3), (0, p.s.hp, 1))
         q.press(0, 30)
-        real = self.check(p.seq + q.seq, "Ace's hop into the sentry")
+        real = self.check(p.seq + q.seq, "Ace's hop into the sentry", SENTRY_START)
         self.assertEqual((real.act, real.sn_on, real.hp), (1, 0, p.s.hp))
 
     def test_max_breaches_the_breach_room(self):
@@ -1100,10 +1176,7 @@ class ModelMatchesCartridge(unittest.TestCase):
         """Max's charge into the sentry knocks it over (like Jake's dive and
         Ace's hop); he isn't hurt."""
         import copy
-        p = Planner()
-        to_room_2(p)
-        clear_guard_post(p)
-        p.until(lambda s: s.room == 3 and s.xfer == 0, R)
+        p = Planner(SENTRY_START)
         take_over(p, 2)
         p.until(lambda s: s.px >= 24, R, 100)              # (closer: v48's charge is short)
         p.until(lambda s: s.vx == 0, 0, 30)
@@ -1116,7 +1189,7 @@ class ModelMatchesCartridge(unittest.TestCase):
             if not q.s.sn_on and q.s.hp == p.s.hp and not q.s.dead:
                 break
         self.assertEqual((q.s.sn_on, q.s.hp, q.s.rsolved3), (0, p.s.hp, 1))
-        real = self.check(p.seq + q.seq, "Max's charge into the sentry")
+        real = self.check(p.seq + q.seq, "Max's charge into the sentry", SENTRY_START)
         self.assertEqual((real.act, real.sn_on, real.hp), (2, 0, p.s.hp))
 
     def test_only_jake_slams(self):

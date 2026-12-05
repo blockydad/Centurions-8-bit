@@ -186,6 +186,17 @@ class S:
     rcoff5: int = 0
     rcoff6: int = 0
     rcoff7: int = 0
+    hroom0: int = 0      # per hero: the room he's in (v55: each his own)
+    hroom1: int = 0
+    hroom2: int = 0
+    rsnap0: int = 0      # per room: kept frozen (a hero waits there) - in snap
+    rsnap1: int = 0
+    rsnap2: int = 0
+    rsnap3: int = 0
+    rsnap4: int = 0
+    rsnap5: int = 0
+    rsnap6: int = 0
+    rsnap7: int = 0
     # working values (not part of the compared state): this frame's lift
     # movements, overlap before the x move, which lift ev_* is now
     ev_dy: int = field(default=0, compare=False)
@@ -196,6 +207,8 @@ class S:
     stall: int = field(default=0, compare=False)   # frames still paused by the "oof"
     kpend: int = field(default=0, compare=False)   # space pressed during the pause
     pfeet: int = field(default=0, compare=False)
+    # the frozen rooms' kept values (the cartridge's SNAP): room -> SNAP values
+    snap: dict = field(default_factory=dict, compare=False)
 
 
 NO_LIFT = dict(x=0, top=0, bottom=0, wait_bottom=1, wait_top=1)
@@ -259,7 +272,8 @@ class Room:
         room, its lift waiting at the bottom; heroes = [(x, y)] * 3 where
         the three start (default: all at (x, y))."""
         s = S(px=x, py=y, room=self.index, ftop=y, hp=HERO_HP,
-              hhp0=HERO_HP, hhp1=HERO_HP, hhp2=HERO_HP)
+              hhp0=HERO_HP, hhp1=HERO_HP, hhp2=HERO_HP,
+              hroom0=self.index, hroom1=self.index, hroom2=self.index)
         for k, (hx, hy) in enumerate(heroes or [(x, y)] * 3):
             _set_hero(s, k, hx, hy, 0)
         _set_room(self, s)
@@ -281,6 +295,15 @@ class World:
         self.rooms = rooms
         for i, r in enumerate(rooms):
             r.index, r.world = i, self
+
+    def start(self, layout):
+        """State right after boot with the heroes at layout = [(room, x, y)]
+        * 3 (rooms.START): Jake in control in his room."""
+        (r, x, y), _, _ = layout
+        s = self.rooms[r].start(x, y, heroes=[(hx, hy) for _, hx, hy in layout])
+        for k, (hr, _, _) in enumerate(layout):
+            setattr(s, f"hroom{k}", hr)
+        return s
 
     @classmethod
     def from_rooms(cls, defs, solid="#=x"):
@@ -315,6 +338,33 @@ def _set_room(room, s):
     room.locked = s.locked
     room.broke = getattr(s, f"rbroke{room.index}")
     s.ent_x, s.ent_y = s.px, s.py
+
+
+# what a frozen room keeps (the cartridge's snap_a, in order)
+SNAP = ["ev_y", "ev_t", "ev_s", "e2_y", "e2_t", "e2_s",
+        "locked", "d_hp", "d_x", "d_y", "d_wp", "d_flash", "d_boom",
+        "e_on", "e_x", "e_y", "e_vx", "e_vy", "e_cd",
+        "s_on", "s_x", "s_y", "s_dir", "bar_d",
+        "sn_on", "sn_x", "sn_dir", "sn_boom", "sn_leg", "sn_wait"]
+
+
+def _go_room(world, s, new):
+    """GoRoom: the hero in control goes to room 'new'. The room he leaves is
+    kept if another hero waits in it; the new one is set up (SetRoom) - as
+    it was kept, if it was - and drawn over the next frames."""
+    if any(getattr(s, f"hroom{k}") == s.room for k in range(3) if k != s.act):
+        setattr(s, f"rsnap{s.room}", 1)
+        s.snap = {**s.snap, s.room: tuple(getattr(s, f) for f in SNAP)}
+    s.room = new
+    setattr(s, f"hroom{s.act}", new)
+    room = world.rooms[new]
+    _set_room(room, s)
+    if getattr(s, f"rsnap{new}"):
+        setattr(s, f"rsnap{new}", 0)
+        for f, v in zip(SNAP, s.snap[new]):
+            setattr(s, f, v)
+        room.locked = s.locked
+    s.xfer = XFER_FRAMES
 
 
 def _swap(room, s):
@@ -926,7 +976,11 @@ def _switch(room, s):
     s.px_f = s.py_f = s.vx = s.vy = s.jbuf = 0
     s.aiming = s.pend = s.slam = s.kick = s.charge = 0
     s.coyote = COYOTE_FR
-    s.xfer = SWITCH_FRAMES
+    new = getattr(s, f"hroom{s.act}")
+    if new != s.room:                            # he waits in another room (v55)
+        _go_room(room.world, s, new)
+    else:
+        s.xfer = SWITCH_FRAMES
 
 
 def _shaft_blocked(room, s):
@@ -1089,14 +1143,10 @@ def _physics(room, s):
     if s.px >= DOOR_RIGHT:                       # through a door
         side = "left" if s.px >= DOOR_LEFT else "right"
         if side in room.exits:
-            s.room = room.exits[side]
-            # all three come through, single file (Josh)
+            # he comes through alone (v55: the others stay where they were)
             spots = ARRIVE["right" if side == "left" else "left"]
             s.px, s.px_f = spots[0], 0
-            _set_hero(s, (s.act + 1) % 3, spots[1], ARRIVE_Y, s.facing)
-            _set_hero(s, (s.act + 2) % 3, spots[2], ARRIVE_Y, s.facing)
-            _set_room(room.world.rooms[s.room], s)
-            s.xfer = XFER_FRAMES
+            _go_room(room.world, s, room.exits[side])
             return s
     if s.vx:
         if not s.vx & 0x8000:

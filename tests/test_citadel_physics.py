@@ -23,7 +23,15 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "harness"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "citadel"))
-from a8 import Atari  # noqa: E402
+from a8 import Atari as _Atari  # noqa: E402
+from rooms import TEST_START, CAVE_START, START  # noqa: E402
+
+
+def Atari(*args, heroes=TEST_START, **kw):
+    """The cartridge with the heroes in the test layout (rooms.TEST_START:
+    Jake in the first room, Ace and Max where the game starts them), unless
+    'heroes' says otherwise (None: just as the game starts)."""
+    return _Atari(*args, heroes=heroes, **kw)
 
 FLOOR_Y = 156
 STEP_Y = 132
@@ -33,9 +41,10 @@ WALK_MAX = 1.25
 
 class RoomBase(unittest.TestCase):
     """Boots the cartridge; shared helpers (no tests here)."""
+    HEROES_AT = TEST_START                   # where the heroes are (None: as the game starts)
 
     def setUp(self):
-        self.a = Atari()
+        self.a = Atari(heroes=self.HEROES_AT)
         self.a.run(30)                       # boot and settle
 
     def tearDown(self):
@@ -762,7 +771,9 @@ HERO_X = [100, 60, 84]
 
 
 class Heroes(RoomBase):
-    """Three heroes: space switches; the two waiting aren't drawn (v37)."""
+    """Three heroes in one room: space switches; the two waiting aren't
+    drawn (v37)."""
+    HEROES_AT = CAVE_START
 
     def drawn_cells(self, x):
         """Screen codes of the 3 x 4 cells a hero standing at x covers."""
@@ -820,6 +831,46 @@ class Heroes(RoomBase):
         self.a.run(1, key=" ")
         self.a.run(5)
         self.assertEqual(self.a.peek("act"), 0)
+
+
+class ThreePlaces(RoomBase):
+    """v55 (Josh): three heroes, three places - the game starts with Jake in
+    the guard post, Ace by the live floor, Max in the breach room; space
+    jumps to the next hero, in his room, where he was left (the screen goes
+    dark while the room is drawn, as through a door)."""
+    HEROES_AT = None
+
+    def screen_codes(self):
+        return bytes(c & 0x7F for c in self.a.mem(0x2000, 960))
+
+    def test_space_shows_the_next_heros_room(self):
+        live = self.a.lbl["LIVE"]
+        self.assertEqual((self.a.peek("room"), self.a.peek("act")), (2, 0))
+        self.assertNotIn(live, self.screen_codes()[22 * 40:23 * 40])
+        self.a.run(1, key=" ")
+        self.assertEqual(self.a.mem(0x022F)[0], 0)              # picture off...
+        self.a.run(8)
+        self.assertEqual(self.a.mem(0x022F)[0], 0x3E)           # ...and on again
+        self.assertEqual((self.a.peek("room"), self.a.peek("act"), self.a.peek("px")), (4, 1, START[1][1]))
+        self.assertIn(live, self.screen_codes()[22 * 40:23 * 40])   # the live floor
+        self.assertEqual(tuple(self.a.mem(0x02C0, 3)), HERO_COLORS[1])   # Ace's colors
+        inv = [c >> 7 for c in self.a.mem(self.a.lbl["STATUS"], 40)]
+        self.assertEqual([i for i in range(40) if inv[i]], [20, 21, 22])   # ACE in control
+        self.a.run(1, key=" ")
+        self.a.run(9)
+        self.assertEqual((self.a.peek("room"), self.a.peek("act"), self.a.peek("px")), (5, 2, START[2][1]))
+        self.assertEqual(tuple(self.a.mem(0x02C0, 3)), HERO_COLORS[2])
+
+    def test_the_guard_post_comes_back_as_it_was(self):
+        before = self.screen_codes()
+        drone = (self.a.peek("d_x"), self.a.peek("d_y"))
+        for _ in range(3):                                       # Ace, Max, Jake again
+            self.a.run(1, key=" ")
+            self.a.run(20)
+        self.assertEqual((self.a.peek("room"), self.a.peek("act")), (2, 0))
+        self.assertEqual(self.screen_codes(), before)
+        self.assertEqual(self.a.peek("locked"), 1)               # its door still barred
+        self.assertNotEqual((self.a.peek("d_x"), self.a.peek("d_y")), drone)   # (the drone flew on)
 
 
 class SecondLift(RoomBase):
@@ -1026,7 +1077,7 @@ class Combat(RoomBase):
         self.assertGreater(rows[ys[0]], rows[ys[-1]])       # top further right: "/"
 
     def test_same_laser_color_for_every_hero(self):
-        self.enter()
+        self.a.place([(2, 18, 156), (2, 9, 156), (2, 0, 156)])   # all three in the guard post
         self.a.run(10)
         cols = set()
         for k in range(3):
@@ -1911,12 +1962,21 @@ class StatusLine(RoomBase):
         self.assertEqual(after[0] + after[6:], before[0] + before[6:])
         self.assertRegex(after[1:6], r"^\d\d:\d\d$")
 
+    def lift_resting(self):
+        """Play on till the room's lift has just come down (it then rests
+        at the bottom for a while: nothing on screen moves)."""
+        for _ in range(600):
+            self.a.run(1)
+            if self.a.peek("ev_s") == 0 and self.a.peek("ev_t") >= 25:
+                break
+        self.a.run(2)
+
     def test_room_looks_the_same_while_the_oof_plays(self):
         """v53 (Josh, after v52: the whole screen turned to symbols on a
         hit): with interrupts off through the oof, the room keeps its own
         font, colours and sprite positions - nothing the status line's DLI
         set is left over."""
-        self.a.run(40)
+        self.lift_resting()
         im0 = self.a.screen().astype(int)[24:216, 32:352]
         hero0 = np.nonzero(np.abs(im0 - im0[0, 0]).sum(axis=2)[:, :] > 0)
         self.a.poke(self.a.lbl["oof"], [1])
@@ -1933,7 +1993,7 @@ class StatusLine(RoomBase):
         oof's own playback loop does it, in an idle line just above the
         bar, and puts the room back in the top blank lines - the bar and
         the room look exactly as before the hit, all through it."""
-        self.a.run(40)
+        self.lift_resting()
         im0 = self.a.screen().astype(int)
         self.a.poke(self.a.lbl["oof"], [1])
         for _ in range(24):

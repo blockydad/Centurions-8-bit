@@ -16,7 +16,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from rooms import (ROOMS, START_ROOM, START_SPAWN, EV_W, SOLID_CELLS,  # noqa: E402
-                   FLOOR_ROW, HEROES, ARRIVE, ARRIVE_Y)
+                   FLOOR_ROW, HEROES, ARRIVE, ARRIVE_Y, START)
 import backgrounds  # noqa: E402
 from sfx import EFFECTS, LIFT_HUM, DRONE_HUM, SENTRY_WHINE  # noqa: E402
 
@@ -613,9 +613,10 @@ STANDBY_TONES = {"Jake": {"o": 2, "g": 1, "s": 1},
 lines.append("; heroes: colors in control (P0, P1, P2), in switching order")
 for k, n in enumerate(("hero_c0", "hero_c1", "hero_c2")):
     lines.append(f"{n}: .byte " + ",".join(f"${HERO_COLORS[h][k]:02X}" for h, _ in HEROES))
-lines.append("; where each hero starts (room START_ROOM)")
-lines.append("hero_x0: .byte " + ",".join(str(p[0]) for _, p in HEROES))
-lines.append("hero_y0: .byte " + ",".join(str(p[1]) for _, p in HEROES))
+lines.append("; where each hero starts: room, x, y (v55: each in his own room)")
+lines.append("hero_r0: .byte " + ",".join(str(r) for r, _, _ in START))
+lines.append("hero_x0: .byte " + ",".join(str(x) for _, x, _ in START))
+lines.append("hero_y0: .byte " + ",".join(str(y) for _, _, y in START))
 lines.append(f"ARRIVE_Y = {ARRIVE_Y}")
 lines.append("; arriving through a door: px of the leader, next, last - at the")
 lines.append("; next room's left edge, then at its right edge")

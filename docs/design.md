@@ -826,7 +826,8 @@ third time, escalating per encounter) is retired.
      hero's tones arranged differently so they can be told apart: the
      hardware has only Jake's 3 sprites plus the lift's. They are not
      obstacles (the one in control walks through them).
-   - **All three travel together (Josh):** when the hero in control goes
+   - **All three travel together (Josh) - superseded in v55:** each hero
+     now goes through doors alone (three heroes, three places). Was: when the hero in control goes
      through a door, the other two follow him, single file; they arrive
      lined up by the door (leader first). Josh's two versions of the
      trigger: the hero in control "summons" them on reaching the door, or
@@ -1392,6 +1393,32 @@ third time, escalating per encounter) is retired.
      thirds of a v54 draft's 1% came just from drawing the text line).
      Josh to judge by ear; fallback: v53's blank bar.
      Barrier moved to bank 0 (fixed bank full again).
+   - **v55: step 2, three heroes, three places**
+     (`dist/citadel_room_test_v55.car`, 149 tests). The game starts with Jake (in
+     control) in the guard post, Ace by the live floor (room 4, x 40) and
+     Max in the breach room (room 5) - rooms.START. Each hero has his own
+     room (hroom). Space jumps to the next hero, in his room, exactly where
+     he was left: the room is drawn as through a door (picture off for 6
+     frames); a switch to a hero in the same room is as before (2 frames).
+     Doors: the hero in control goes through alone; the others stay put.
+     **Frozen rooms:** a room someone waits in is kept as he left it - its
+     lifts, drone, shots and bomb, sentry and the door's countdown (30
+     bytes a room, in PMG's unused page $3100; the list is snap_a in
+     src/citadel.s = SNAP in the model) - and put back when anyone comes
+     into it again. A room nobody waits in is set up afresh on entry, as
+     before (its done flags, broken plates and the crate's place kept).
+     Shots and waves of the hero being left are frozen with his room
+     (waves stop). Tests: the start layout; switching across rooms (model =
+     cartridge frame by frame; the guard post's drone exactly where it was
+     on coming back); the screen (each room drawn, the picture off then
+     on, the hero's colours, the status line's inverse name). For the
+     tests the cartridge has a "Place" routine (poked by the harness: the
+     heroes anywhere, Jake in control) - the game never calls it; most
+     tests place Jake in the first room (rooms.TEST_START) and the
+     switching tests all three there (CAVE_START), as up to v54. Lesson:
+     the harness must wait for the game loop before placing - power-on
+     takes ~25 frames and clears page 6; a first try placed too early and
+     every test silently ran from the game's own start.
    - **v47: Max's melee, and a room that needs it**
      (`dist/citadel_room_test_v47.car`, 133 tests; Josh, 2026-12-03).
      - **Shoulder charge:** on the ground, fire held, the stick one way then

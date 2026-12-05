@@ -248,15 +248,27 @@ CUSHION = 32
 START_ROOM = 0
 START_SPAWN = (100, 156)      # sprite left edge x, top y: on the floor, clear air above
 
-# The three heroes (Dominion Descent): Jake starts in control at START_SPAWN;
-# the other two wait on the floor of the first room. Order = switching order
-# (space bar: Jake -> Ace -> Max -> Jake).
+# The three heroes (Dominion Descent), in switching order (space bar: Jake
+# -> Ace -> Max -> Jake), with where they stood up to v54: all three in the
+# first room, Jake in control at START_SPAWN (CAVE_START below).
 HEROES = [("Jake", START_SPAWN), ("Ace", (60, 156)), ("Max", (84, 156))]
 
-# All three always travel together (Josh): the hero in control goes through
-# a door and the other two follow him, single file. Arriving in the next
-# room, the leader stands first in line, the other two behind him by the door
-# (px of: leader, next hero, last hero), all on the floor.
+# Where each hero starts the game (v55, Josh: three heroes, three places -
+# each Centurion in his own room; space jumps to the next one, in his room,
+# exactly where he was left): (room, x, y), in switching order. Jake (in
+# control) in the guard post, Ace by the live floor, Max in the breach room.
+START = [(2, 18, 156), (4, 40, 156), (5, 18, 156)]
+# The tests' layouts (placed by the harness through the cartridge's Place):
+# all three in the first room, as up to v54; and the usual one - Jake in the
+# first room (the whole way through the rooms ahead of him), Ace and Max
+# where the game starts them.
+CAVE_START = [(START_ROOM, _x, _y) for _, (_x, _y) in HEROES]
+TEST_START = [(START_ROOM,) + START_SPAWN] + START[1:]
+
+# Arriving through a door, the hero stands at the first px of these, on the
+# floor (left door, right door). Up to v54 all three travelled together and
+# the other two stood behind him (the other px); since v55 each hero goes
+# through doors alone - the others stay where they were left.
 ARRIVE = {"left": (18, 9, 0), "right": (135, 144, 153)}
 ARRIVE_Y = 176 - 20
 
@@ -343,6 +355,8 @@ for _i, _room in enumerate(ROOMS):
 
 for _name, (_x, _y) in HEROES:
     assert standing_spot_ok(ROOMS[START_ROOM], _x, _y), _name
+for _r, _x, _y in START:
+    assert standing_spot_ok(ROOMS[_r], _x, _y), (_r, _x)
 for _i, _room in enumerate(ROOMS):
     for _side in _room["exits"]:
         for _x in ARRIVE[_side]:

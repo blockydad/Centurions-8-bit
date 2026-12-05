@@ -25,12 +25,38 @@ def labels(path):
 
 
 class Atari:
-    def __init__(self, car=os.path.join(ROOT, "build", "citadel.car"), lbl=None):
+    def __init__(self, car=os.path.join(ROOT, "build", "citadel.car"), lbl=None, heroes=None):
+        """heroes: [(room, x, y)] * 3 - right after power-on, the heroes are
+        placed there instead (place)."""
         self.lbl = labels(lbl or car.rsplit(".", 1)[0] + ".lbl")
         self.p = subprocess.Popen([os.path.join(ROOT, "tools", "bin", "a8run"), car, "0"],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, text=True, bufsize=1)
         self.frame = 0
+        if heroes:
+            for _ in range(100):             # power-on done (it clears page 6):
+                self.run(1)                  # the game's steps counting
+                if self.peek("frames"):
+                    break
+            self.place(heroes)
+
+    def place(self, heroes):
+        """Place the three heroes at [(room, x, y)] (facing right), Jake in
+        control, through the cartridge's own Place (its 'warp' request);
+        returns once his room is drawn."""
+        self.poke(self.lbl["hroom"], [r for r, _, _ in heroes])
+        self.poke(self.lbl["hx0"], [x for _, x, _ in heroes] + [y for _, _, y in heroes] + [0, 0, 0])
+        self.poke(self.lbl["warp"], [1])
+        for _ in range(20):
+            self.run(1)
+            if not self.peek("warp") and not self.peek("xfer"):
+                break
+        else:
+            raise RuntimeError("Place did not finish")
+        got = (self.peek("room"), list(self.peek("hroom", 3)), self.peek("px"), self.peek("py"))
+        want = (heroes[0][0], [r for r, _, _ in heroes], heroes[0][1], heroes[0][2])
+        if got != want:
+            raise RuntimeError(f"Place: heroes at {got}, not {want}")
 
     def _cmd(self, c):
         self.p.stdin.write(c + "\n")
