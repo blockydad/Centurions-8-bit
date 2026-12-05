@@ -1325,6 +1325,29 @@ third time, escalating per encounter) is retired.
      The red "flash" Josh saw on a hit was not a feature: the "oof"
      sample plays with interrupts off (~1/4 s), so the status line lost
      its own font and colours and showed in the room's (red PF2).
+     Josh's answers (2026-12-04): an **hourglass** icon instead of "TIME";
+     the clock **flashes red from 60 seconds left**; no red flash on a hit
+     (fix the oof glitch); **3 shields per Centurion** for now (per hero,
+     not a shared pool; numbers to tune once Dominion is playable); the
+     shield icon **yellowish**, like the shields themselves.
+   - **v51: the status line, Josh's layout** (`dist/citadel_room_test_v51.car`, 142 tests):
+     `⧗15:00  JAKE ♥5 ⛨3  ACE ♥5 ⛨3  MAX ♥5 ⛨3` (40 characters).
+     - Font: the OS's, copied to RAM ($2400) at power-on, with two icons
+       drawn into it (hourglass, shield; the heart is the font's own).
+     - Colours: a hi-res text pixel takes its brightness from the text
+       colour and its hue from whatever is beneath it - so a sprite under
+       an icon colours it (verified in the emulator). The status line's
+       DLI moves the sprites under the icons for that line only: hearts =
+       players 0-2 (red), shields = missiles 0-2 as the 5th player (PF3,
+       yellow), the clock = player 3 at quad width (red, flashing twice a
+       second from 1:00 left). The VBI puts every sprite back for the room.
+       Side effect: around each shield a faint olive box (the missile is
+       coarser than the icon - 2 blocks across); hearts barely show one.
+     - The oof (interrupts off ~1/4 s) now waits for the frame's end, then
+       shows the room with a blank bar (a second display list, no status
+       line) and clears the icon sprites; the next frame brings it back. No
+       red flash.
+       It so pauses play 17 frames instead of 16 (model: OOF_FRAMES).
    - **v47: Max's melee, and a room that needs it**
      (`dist/citadel_room_test_v47.car`, 133 tests; Josh, 2026-12-03).
      - **Shoulder charge:** on the ground, fire held, the stick one way then

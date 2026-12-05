@@ -37,7 +37,8 @@ DRONE_HP, HERO_HP, INV_FR = 3, 2, 60
 AIM_MIN = 4              # frames the arm is out before a shot leaves it
 UP_GRACE = 3             # pushed up: shoot on the 3rd frame (a late diagonal side counts)
 DIAG_V = 2               # a diagonal shot: 2 px across and 2 up a frame
-OOF_FRAMES = 16          # the "oof" pauses play this many frames (PlayOof)
+OOF_FRAMES = 17          # the "oof" pauses play this many frames (PlayOof; 17 since v51: it
+                         # starts at the end of a frame, after the status line is drawn)
 SLAM_WIND = 8            # the strike: slam_t starts here as he lands...
 SLAM_END = 20            # ...and he's planted till 20 (12 frames)
 WAVE_V = 2               # the shockwave: each front 2 px a frame

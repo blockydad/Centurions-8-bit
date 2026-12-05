@@ -883,22 +883,58 @@ lines.append("hum_f: .byte " + ",".join(str(v) for lf in LIFT_HUM["lifts"] for v
 lines.append(".export " + ", ".join(f"sfx_{n}" for n in EFFECTS))
 lines.append("sfx_lo: .byte " + ",".join(f"<sfx_{n}" for n in EFFECTS))
 lines.append("sfx_hi: .byte " + ",".join(f">sfx_{n}" for n in EFFECTS))
-# the status line (v50; Josh: at the bottom): mode 2 text in the OS's own
-# font - 40 characters, ANTIC codes (ATASCII 32-95 -> 0-63). Placeholder
-# numbers: the countdown from TIME_MIN, 5 shields, 5 lives each.
-STATUS_TEXT = "TIME 15:00  SHIELD 5  JAKE 5 ACE 5 MAX 5"
+# the status line (v50; Josh: at the bottom; v51 layout, Josh after v50):
+# mode 2 text in the OS's own font, copied to RAM (FONTRAM) so two icons
+# can be added - an hourglass and a shield; the heart is the font's own
+# (ATASCII 0). 40 characters, ANTIC codes (ATASCII 32-95 -> 0-63; the
+# graphics characters ATASCII 0-31 -> 64-95). The icons take their colour
+# from a sprite under each (a hi-res pixel takes the hue of what's beneath
+# it): hearts red (players 0-2), shields yellow (missiles 0-2, the 5th
+# player, PF3), the clock flashing red in its last minute (player 3, quad
+# width). Placeholders: 15:00, 5 lives and 3 shields each.
+ICON = {"H": 0x41, "S": 0x42, "L": 0x40}       # hourglass, shield, heart (ANTIC codes)
+STATUS_TEXT = "H15:00  JAKE L5 S3  ACE L5 S3  MAX L5 S3"
 assert len(STATUS_TEXT) == 40
+def _code(ch):
+    return ICON[ch] if ch in ICON else ord(ch) - 32
 lines.append(".segment \"RODATA\"")
-lines.append("status_tmpl: .byte " + ",".join(str(ord(ch) - 32) for ch in STATUS_TEXT))
+lines.append("status_tmpl: .byte " + ",".join(str(_code(ch)) for ch in STATUS_TEXT))
 lines.append("TIME_MIN = 15          ; the countdown starts here (placeholder, game time)")
+lines.append("FLASH_SECS = 60        ; ...and flashes red from here on (Josh, after v50)")
 lines.append(f"ST_MIN = {STATUS_TEXT.index('15')}")
 lines.append(f"ST_SEC = {STATUS_TEXT.index(':') + 1}")
 lines.append(f"ST_ZERO = {ord('0') - 32}")
 _nm = [(STATUS_TEXT.index(n), STATUS_TEXT.index(n) + len(n)) for n in ("JAKE", "ACE", "MAX")]
 lines.append("st_nm0: .byte " + ",".join(str(a) for a, _ in _nm) + "   ; the names: first...")
 lines.append("st_nm1: .byte " + ",".join(str(b) for _, b in _nm) + "   ; ...and one past the last")
+_hearts = [k for k, ch in enumerate(STATUS_TEXT) if ch == "L"]
+_shields = [k for k, ch in enumerate(STATUS_TEXT) if ch == "S"]
+assert len(_hearts) == len(_shields) == 3 and STATUS_TEXT[0] == "H"
+# the icons: 8 x 8 hi-res (2 per colour clock)
+_HOURGLASS = [0x7E, 0x3C, 0x3C, 0x18, 0x18, 0x24, 0x5A, 0x7E]
+_SHIELD = [0x7E, 0x7E, 0x7E, 0x7E, 0x3C, 0x3C, 0x18, 0x00]
+_HEART = [0x00, 0x36, 0x7F, 0x7F, 0x3E, 0x1C, 0x08, 0x00]   # (the OS font's)
+lines.append("icon_glyphs: .byte " + ",".join(f"${b:02X}" for b in _HOURGLASS + _SHIELD)
+             + "   ; hourglass, shield -> FONTRAM codes $41, $42")
+def _clocks(row):                                 # hi-res byte -> 4 colour clocks
+    return [bool(row >> (6 - 2 * c) & 3) for c in range(4)]
+# hearts: players 0-2, normal width: the heart's colour clocks in bits 7-4
+lines.append("st_heart: .byte " + ",".join(
+    f"${sum(1 << (7 - c) for c, on in enumerate(_clocks(r)) if on):02X}" for r in _HEART))
+# shields: missiles 0-2, double width (a bit = 2 clocks): its two halves
+def _halves(row):
+    c = _clocks(row)
+    return (2 if (c[0] or c[1]) else 0) | (1 if (c[2] or c[3]) else 0)
+lines.append("st_shield: .byte " + ",".join(f"${_halves(r) * 0x15:02X}" for r in _SHIELD)
+             + "   ; (M0-M2 together)")
+lines.append("st_hpos: .byte " + ",".join(str(48 + 4 * k) for k in _hearts) + ", 48, "
+             + ",".join(str(48 + 4 * k) for k in _shields) + "   ; HPOSP0-3, HPOSM0-2")
+lines.append(f"ST_ROW = {32 + 192 + 2}         ; its first line's row in player memory (VOFF + y)")
 lines.append("COL_STATBG = $90       ; status line: deep blue...")
 lines.append("COL_STATFG = $0C       ; ...light text")
+lines.append("COL_STHEART = $40      ; hearts' sprites: red (the icon: red hue, the text's brightness)")
+lines.append("COL_STSHIELD = $10     ; shields': yellow")
+lines.append("COL_STCLOCK = $40      ; the clock, flashing in its last minute: red")
 open(os.path.join(OUT, "citadel_assets.inc"), "w").write("\n".join(lines) + "\n")
 
 charset = []

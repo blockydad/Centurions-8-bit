@@ -36,13 +36,21 @@ SIZEP1   = $D009
 SIZEP2   = $D00A
 SIZEP3   = $D00B
 SIZEM    = $D00C
+COLPM0   = $D012
+COLPM1   = $D013
+COLPM2   = $D014
+COLPM3   = $D015
 COLPF1   = $D017    ; (mode 2 text: its luminance)
 COLPF2   = $D018    ; (mode 2 text: its background)
+COLPF3   = $D019
 COLBK    = $D01A
+PRIOR    = $D01B
 GRACTL   = $D01D
 
 ; --- ANTIC ---
 PMBASE   = $D407
+DLISTL   = $D402
+DLISTH   = $D403
 CHBASE   = $D409
 WSYNC    = $D40A
 VCOUNT   = $D40B    ; scanline / 2

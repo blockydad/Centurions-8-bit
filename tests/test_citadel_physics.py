@@ -1792,25 +1792,37 @@ class Breach(RoomBase):
 
 
 class StatusLine(RoomBase):
-    """v50 (Josh, 2026-12-04: at the bottom): the countdown, shields and
-    lives on a text line under the room - the OS's own font, its own
-    colours (a display list interrupt). Placeholder numbers; only the
-    countdown moves."""
+    """v50/v51 (Josh): under the room, a line of text in the Atari's own
+    font (copied to RAM, + an hourglass and a shield): the countdown, then
+    each Centurion's name with his lives (a red heart) and shields (a
+    yellow shield). The name in control in inverse; the clock flashing red
+    in its last minute. Placeholder numbers; only the countdown moves."""
+
+    LAYOUT = "H15:00  JAKE L5 S3  ACE L5 S3  MAX L5 S3"
 
     def text(self):
         return bytes(c & 0x7F for c in self.a.mem(self.a.lbl["STATUS"], 40))
 
+    def show(self):
+        icons = {0x41: "H", 0x42: "S", 0x40: "L"}
+        return "".join(icons.get(c, chr(c + 32)) for c in self.text())
+
     def test_reads_as_placed(self):
-        t = "".join(chr(c + 32) for c in self.text())
-        self.assertEqual(t[:4], "TIME")
-        self.assertEqual(t[10:], "  SHIELD 5  JAKE 5 ACE 5 MAX 5")
+        t = self.show()
+        self.assertEqual(t[0] + t[6:], self.LAYOUT[0] + self.LAYOUT[6:])
         inv = [c >> 7 for c in self.a.mem(self.a.lbl["STATUS"], 40)]
-        self.assertEqual([i for i in range(40) if inv[i]], [22, 23, 24, 25])   # JAKE: in control
+        self.assertEqual([i for i in range(40) if inv[i]], [8, 9, 10, 11])   # JAKE: in control
+
+    def test_icons_in_the_font(self):
+        font = self.a.lbl["FONTRAM"] if "FONTRAM" in self.a.lbl else 0x2400
+        self.assertEqual(self.a.mem(font + 0x40 * 8, 8), bytes([0x00, 0x36, 0x7F, 0x7F, 0x3E, 0x1C, 0x08, 0x00]))
+        self.assertEqual(self.a.mem(font + 0x21 * 8, 8), self.a.mem(0xE000 + 0x21 * 8, 8))  # 'A': the OS's
+        self.assertNotEqual(self.a.mem(font + 0x41 * 8, 8), bytes(8))                       # hourglass
+        self.assertNotEqual(self.a.mem(font + 0x42 * 8, 8), bytes(8))                       # shield
 
     def test_countdown_ticks_once_a_second_and_stops_at_zero(self):
         def mmss():
-            t = "".join(chr(c + 32) for c in self.text())
-            return t[5:10]
+            return self.show()[1:6]
         while self.a.peek("tfr") != 0:
             self.a.run(1)
         start = (self.a.peek("tmin"), self.a.peek("tsec"))
@@ -1832,20 +1844,71 @@ class StatusLine(RoomBase):
         self.a.run(8)
         self.assertEqual(self.a.peek("act"), 1)
         inv = [c >> 7 for c in self.a.mem(self.a.lbl["STATUS"], 40)]
-        self.assertEqual([i for i in range(40) if inv[i]], [29, 30, 31])       # ACE
+        self.assertEqual([i for i in range(40) if inv[i]], [20, 21, 22])       # ACE
 
-    def test_drawn_under_the_room_in_the_os_font(self):
-        """On screen: a line of light text on deep blue under the room's
-        last row; the room itself drawn as before (its colours, its font)."""
+    def cell(self, im, col):
+        """The 8 x 8 screen pixels of status line character 'col'."""
+        return im[218:226, 32 + 8 * col:40 + 8 * col]
+
+    def test_drawn_in_the_os_font_hearts_red_shields_yellow(self):
         im = self.a.screen().astype(int)
-        band = im[24 + 192 + 2:24 + 192 + 10, 32:352]       # (2 blank lines, then 8 of text)
+        band = im[218:226, 32:352]
         bg = np.median(band.reshape(-1, 3), axis=0)
         self.assertGreater(bg[2], bg[0] + 20)              # deep blue
         light = (band.sum(axis=2) > bg.sum() + 200)
-        self.assertGreater(light.sum(), 300)               # text
-        # 'T' (the OS font's: a top bar, a stem) at the first character -
-        # 8 screen pixels wide (mode 2: half a colour clock a pixel)
-        t = light[:, 0:8]
-        self.assertTrue(t[1].sum() == 6 and t[3, 3:5].all() and not t[3, 0:3].any())
+        t = light[:, 8 * 9:8 * 10]                         # 'A' of JAKE (inverse: dark on light)
+        self.assertGreater((~light[:, 8 * 8:8 * 12]).sum(), 20)
+        def tint(col):
+            c = self.cell(im, col).reshape(-1, 3)
+            lit = c[c.sum(axis=1) > bg.sum() + 150]
+            return lit.mean(axis=0)
+        for col in (13, 24, 35):                           # hearts: red
+            r, g, b = tint(col)
+            self.assertTrue(r > g + 40 and r > b + 30, (col, r, g, b))
+        for col in (16, 27, 38):                           # shields: yellow
+            r, g, b = tint(col)
+            self.assertTrue(r > b + 40 and g > b + 40, (col, r, g, b))
+        r, g, b = tint(1)                                  # the clock: plain (light blue) text
+        self.assertLess(r, b)
         room = im[24:216, 32:352]
         self.assertLess(np.abs(room.mean(axis=(0, 1)) - np.array([20, 20, 40])).max(), 60)
+
+    def test_last_minute_the_clock_flashes_red(self):
+        def red():
+            for _ in range(40):
+                self.a.run(1)
+                if self.a.mem(self.a.lbl["P3MEM"] + 226)[0] if "P3MEM" in self.a.lbl else self.a.mem(0x3700 + 226)[0]:
+                    r, g, b = self.cell(self.a.screen().astype(int), 2).reshape(-1, 3).mean(axis=0)
+                    return r > b + 30
+            return False
+        self.a.poke(self.a.lbl["tmin"], [1])
+        self.a.poke(self.a.lbl["tsec"], [30])
+        self.assertFalse(red())                            # 1:30: no
+        self.a.poke(self.a.lbl["tmin"], [1])
+        self.a.poke(self.a.lbl["tsec"], [0])
+        self.a.poke(self.a.lbl["tfr"], [0])
+        self.assertTrue(red())                             # 1:00: flashing
+        on = []
+        for _ in range(64):
+            self.a.run(1)
+            on.append(self.a.mem(0x3700 + 226)[0] != 0)
+        self.assertTrue(any(on) and not all(on))           # on and off
+
+    def test_bar_stays_clean_while_the_oof_plays(self):
+        """The "oof" plays with interrupts off: no DLI to set the status
+        line up - so it's blank meanwhile (not the room's red and font),
+        and back after."""
+        self.a.poke(self.a.lbl["oof"], [1])
+        reds, blank = [], []
+        for _ in range(22):
+            self.a.run(1)
+            band = self.a.screen().astype(int)[218:226, 32:352]
+            reds.append(((band[..., 0] > band[..., 1] + 40) & (band[..., 0] > band[..., 2] + 40)
+                         & (band.sum(axis=2) > 150) & (band[..., 1] < 120)).sum())
+            blank.append(band.max() < 40)
+        self.assertGreaterEqual(blank.count(True), 12)     # blank while it plays
+        self.assertEqual([r for r, b in zip(reds, blank) if not b and r > 200], [])   # never a red bar
+        self.a.run(30)
+        self.assertTrue(self.show().startswith("H"))
+        band = self.a.screen().astype(int)[218:226, 32:352]
+        self.assertGreater(band[..., 2].mean(), band[..., 0].mean() + 20)   # the bar's back

@@ -32,8 +32,8 @@ SHOW_WAITING = 0            ; the two waiting heroes drawn in the room? (Josh,
                             ; separate missions; space still switches, the next
                             ; hero appearing where he was last left)
 PMG     = $3000             ; player/missile area (2 KB aligned)
-STATUS  = $2400             ; the status line: 40 characters (ANTIC codes)
-ROMFONT = $E0               ; the OS's own font (page), for the status line
+STATUS  = $23C0             ; the status line: 40 characters (ANTIC codes)
+FONTRAM = $2400             ; the OS's font copied here (1 KB), + icons (v51)
 FRAMERAM = $3800            ; hero frames, copied from bank 1 at power-on
 CARTBANK = $D500            ; XEGS cartridge: write a bank number (0-7) here
 BANK_PLAY = 0               ; the bank switched in during play (rooms)
@@ -329,6 +329,15 @@ dlist:
         .byte $10                       ; 2 blank lines
         .byte $42, <STATUS, >STATUS     ; ...the status line: mode 2 text (v50)
         .byte $41, <dlist, >dlist       ; wait for vertical blank, restart
+; while the "oof" plays (interrupts off: no DLI) - the status line blank
+dlist_oof:
+        .byte $70, $70, $70
+        .byte $44, <SCREEN, >SCREEN
+        .repeat 23
+        .byte $04
+        .endrepeat
+        .byte $10, $70
+        .byte $41, <dlist_oof, >dlist_oof
 
 .segment "RODATA"
 .include "citadel_assets.inc"
@@ -541,6 +550,22 @@ start:
         lda xfer
         bne @cp
 
+        ldy #0                          ; the OS's font -> RAM (v51), and the
+@fn:    lda $E000,y                     ; status line's two icons into it
+        sta FONTRAM,y
+        lda $E100,y
+        sta FONTRAM+$100,y
+        lda $E200,y
+        sta FONTRAM+$200,y
+        lda $E300,y
+        sta FONTRAM+$300,y
+        iny
+        bne @fn
+        ldy #15
+@ic:    lda icon_glyphs,y
+        sta FONTRAM + $41 * 8,y
+        dey
+        bpl @ic
         jsr StatusInit                  ; the status line's text
         lda #<Dli                       ; its display list interrupt
         sta VDSLST
@@ -604,18 +629,6 @@ Main:
         jmp Main
 
 ; (the boot runs straight on into Main: nothing may sit between them)
-; Dli: on the room's last row - the status line below it is mode 2 text in
-; the OS's own font, its colours (the VBI's shadows put the room's back)
-Dli:    pha
-        lda #ROMFONT
-        sta WSYNC
-        sta CHBASE
-        lda #COL_STATBG
-        sta COLPF2
-        lda #COL_STATFG
-        sta COLPF1
-        pla
-        rti
 
 ; ---------------------------------------------------------------------------
 ; SetRoom: make 'room' current: its lifts (reset to waiting at the bottom)
@@ -1501,9 +1514,17 @@ OOF_BYTES  = 1001           ; 2002 samples = 4004 lines (tools/citadel/make_soun
 OOF_SYNC   = 50             ; start on line 100 (VCOUNT 50): ends on line 174,
                             ; 15 frames on, well before the VBI at 248
 PlayOof:
+@vb:    lda VCOUNT                      ; wait for the frame's end (its status
+        cmp #120                        ; line drawn, the VBI still to come)...
+        bcc @vb
         lda #0
         sta oof
         sta NMIEN                       ; no VBI while it plays
+        jsr StIconsOff                  ; ...the status line blank meanwhile -
+        lda #<dlist_oof                 ; no DLI to set it up (from the next
+        sta DLISTL                      ; frame: its display list is through)
+        lda #>dlist_oof
+        sta DLISTH
         sei
         lda #BANK_SOUND
         sta CARTBANK
@@ -1850,6 +1871,65 @@ StatusInit:
         sta tfr
         rts
 
+; Dli (CODE0: interrupts are on only while bank 0 is in): on the room's last row - the status line below it is mode 2 text in
+; the OS's own font, its colours (the VBI's shadows put the room's back)
+Dli:    pha
+        lda #>FONTRAM
+        sta WSYNC
+        sta CHBASE
+        lda #COL_STATBG
+        sta COLPF2
+        lda #COL_STATFG
+        sta COLPF1
+        lda #$11                        ; sprites over the text (each icon takes
+        sta PRIOR                       ; its sprite's hue); missiles: 5th player
+        lda #COL_STSHIELD
+        sta COLPF3
+        lda #COL_STHEART
+        sta COLPM0
+        sta COLPM1
+        sta COLPM2
+        lda #COL_STCLOCK
+        sta COLPM3
+        lda #0
+        sta SIZEP0
+        sta SIZEP1
+        sta SIZEP2
+        lda #3                          ; (the clock's: quad width)
+        sta SIZEP3
+        lda #$15                        ; (M0-M2: double width)
+        sta SIZEM
+        lda st_hpos
+        sta HPOSP0
+        lda st_hpos+1
+        sta HPOSP1
+        lda st_hpos+2
+        sta HPOSP2
+        lda st_hpos+3
+        sta HPOSP3
+        lda st_hpos+4
+        sta HPOSM0
+        lda st_hpos+5
+        sta HPOSM1
+        lda st_hpos+6
+        sta HPOSM2
+        pla
+        rti
+
+; StIconsOff: the status line's sprites cleared (PlayOof: no DLI to put
+; them under the status line - they'd show at the room's positions)
+StIconsOff:
+        lda #0
+        ldx #7
+@c:     sta P0MEM + ST_ROW,x
+        sta P0MEM + $100 + ST_ROW,x
+        sta P0MEM + $200 + ST_ROW,x
+        sta P3MEM + ST_ROW,x
+        sta MMEM + ST_ROW,x
+        dex
+        bpl @c
+        rts
+
 ; Status (every frame): the countdown ticks a second every 60 frames,
 ; stopping at 0:00 (what happens then: later); the hero in control's
 ; name in inverse.
@@ -1868,7 +1948,32 @@ Status:
         lda #60
         sta tsec
 @dec:   dec tsec
-@draw:  lda tmin
+@draw:  ldx #7                          ; the icons' sprites (their colours)
+@sp:    lda st_heart,x
+        sta P0MEM + ST_ROW,x
+        sta P0MEM + $100 + ST_ROW,x
+        sta P0MEM + $200 + ST_ROW,x
+        lda st_shield,x
+        sta MMEM + ST_ROW,x
+        lda #0
+        sta P3MEM + ST_ROW,x
+        dex
+        bpl @sp
+        lda tmin                        ; the last minute (1:00 on): the clock
+        beq @lm                         ; flashes red
+        cmp #1
+        bne @nf
+        lda tsec
+        bne @nf
+@lm:    lda frames
+        and #16
+        beq @nf
+        lda #$FC                        ; (6 characters' worth, quad width)
+        ldx #7
+@fl:    sta P3MEM + ST_ROW,x
+        dex
+        bpl @fl
+@nf:    lda tmin
         jsr @dig
         stx STATUS+ST_MIN
         sta STATUS+ST_MIN+1
@@ -4392,6 +4497,9 @@ Vbi:
         sta HPOSP0
         sta HPOSP1
         sta HPOSP2
+        lda #0                          ; (the status line's DLI changes them)
+        sta SIZEP0
+        sta SIZEP2
         jsr Bloody                      ; blood: P1 double width, centred
         sta SIZEP1
         beq @nb
