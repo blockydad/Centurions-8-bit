@@ -229,6 +229,13 @@ tentative - details to tinker with):**
   evasive action at once against whatever is active in his room (the room
   was frozen as he left it, so its enemies pick up exactly where they
   were). If his shield already ran out, see 1. below.
+- **Rooms while a Centurion is away (Josh, 2026-12-05; replaces v55's
+  frozen rooms):** the damage he takes while away comes only from the
+  shield timer, which stands in for the enemies. His room's enemies are
+  taken out while he's away - nothing runs off screen - and the room
+  remembers only which enemies are still there (and their damage). On
+  switching back they're put in again, placed at that moment (the
+  placement rule is set in step 3). Lifts and other machinery: as left.
 - **Where the Centurions are together (Josh, 2026-12-05):** all three
   stand together outside the hub; Max breaches; all three appear in the
   hub together; then each goes to his own door (Josh picked, 2026-12-05:
