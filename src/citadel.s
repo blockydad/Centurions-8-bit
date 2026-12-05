@@ -32,7 +32,9 @@ SHOW_WAITING = 0            ; the two waiting heroes drawn in the room? (Josh,
                             ; separate missions; space still switches, the next
                             ; hero appearing where he was last left)
 PMG     = $3000             ; player/missile area (2 KB aligned)
-STATUS  = $23C0             ; the status line: 40 characters (ANTIC codes)
+STATUS  = $3000             ; the status line: 40 characters (ANTIC codes) - in
+                            ; PMG's unused first pages (v53: not just after the
+                            ; screen - Transfer copies whole pages, $2000-$23FF)
 FONTRAM = $2400             ; the OS's font copied here (1 KB), + icons (v51)
 FRAMERAM = $3800            ; hero frames, copied from bank 1 at power-on
 CARTBANK = $D500            ; XEGS cartridge: write a bank number (0-7) here
@@ -290,6 +292,11 @@ pushv:      .res 1          ; frames left showing Max's push pose
 tmin:       .res 1          ; the countdown (status line): minutes,
 tsec:       .res 1          ; seconds,
 tfr:        .res 1          ; frames into this second
+sv_hp0:     .res 1          ; the room's sprite positions and sizes as the VBI
+sv_hp1:     .res 1          ; last set them (PlayOof puts them back: the status
+sv_sz1:     .res 1          ; line's DLI moved them, and with interrupts off
+sv_hp3:     .res 1          ; nothing else will)
+sv_sz3:     .res 1
 owr:        .res 1          ; the shockwave as drawn last (DrawWaves): its row,
 owc:        .res 2          ; per front its first column and how many cells (0-2)
 own:        .res 2
@@ -1520,7 +1527,7 @@ PlayOof:
         lda #0
         sta oof
         sta NMIEN                       ; no VBI while it plays
-        jsr StIconsOff                  ; ...the status line blank meanwhile -
+        jsr StIconsOff                  ; ...the room's look back, the status line blank meanwhile -
         lda #<dlist_oof                 ; no DLI to set it up (from the next
         sta DLISTL                      ; frame: its display list is through)
         lda #>dlist_oof
@@ -1907,8 +1914,11 @@ Dli:    pha
         pla
         rti
 
-; StIconsOff: the status line's sprites cleared (PlayOof: no DLI to put
-; them under the status line - they'd show at the room's positions)
+; StIconsOff (PlayOof, interrupts off, at the frame's end): the status
+; line's sprites cleared (no DLI to put them under it - they'd show at the
+; room's positions), and everything its DLI changed put back for the room
+; - font, colours, priority, sprite positions and sizes (v53: the room was
+; drawn in the status line's font all through the oof)
 StIconsOff:
         lda #0
         ldx #7
@@ -1919,6 +1929,36 @@ StIconsOff:
         sta MMEM + ST_ROW,x
         dex
         bpl @c
+        lda CHBAS
+        sta CHBASE
+        lda COLOR1
+        sta COLPF1
+        lda COLOR2
+        sta COLPF2
+        lda GPRIOR
+        sta PRIOR
+        lda PCOLR0
+        sta COLPM0
+        lda PCOLR1
+        sta COLPM1
+        lda PCOLR2
+        sta COLPM2
+        lda PCOLR3
+        sta COLPM3
+        lda sv_hp0
+        sta HPOSP0
+        sta HPOSP2
+        lda sv_hp1
+        sta HPOSP1
+        lda sv_sz1
+        sta SIZEP1
+        lda sv_hp3
+        sta HPOSP3
+        lda sv_sz3
+        sta SIZEP3
+        lda #0
+        sta SIZEP0
+        sta SIZEP2
         rts
 
 ; Status (every frame): the countdown ticks a second every 60 frames,
@@ -2549,10 +2589,12 @@ OpenCracks:
 VSentry:
         lda #0
         sta SIZEP3
+        sta sv_sz3
         lda sn_x
         clc
         adc #48
         sta HPOSP3
+        sta sv_hp3
         lda sn_top
         clc
         adc #VOFF
@@ -4486,16 +4528,20 @@ Vbi:
         sta HPOSP0
         sta HPOSP1
         sta HPOSP2
+        sta sv_hp0
+        sta sv_hp1
         lda #0                          ; (the status line's DLI changes them)
         sta SIZEP0
         sta SIZEP2
         jsr Bloody                      ; blood: P1 double width, centred
         sta SIZEP1
+        sta sv_sz1
         beq @nb
         lda px
         clc
         adc #48 - 4
         sta HPOSP1
+        sta sv_hp1
 @nb:    ldx #0
 @pl:    lda old_py                      ; erase the old 20 rows
         clc
@@ -4543,10 +4589,12 @@ Vbi:
         jmp @lifts_done
 @lift0: lda #1                          ; lifts: player 3 double width
         sta SIZEP3
+        sta sv_sz3
         lda l_x                         ; first lift: player 3, 4 lines tall,
         clc                             ; top at vy0 (lift tops come from the
         adc #48                         ; main loop: never mid-swap)
         sta HPOSP3
+        sta sv_hp3
         lda old_ev_y
         clc
         adc #VOFF
@@ -4785,10 +4833,12 @@ HumLift:
 VDrone:
         lda #0
         sta SIZEP3
+        sta sv_sz3
         lda d_x
         clc
         adc #48
         sta HPOSP3
+        sta sv_hp3
         lda old_dy                      ; erase where it was
         clc
         adc #VOFF

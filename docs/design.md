@@ -1354,6 +1354,25 @@ third time, escalating per encounter) is retired.
      the text's light blue, with a cross on them (dark, cut out of the
      shield); their sprites are gone (missiles untouched by the DLI). The
      clock's last-minute red flash stays (Josh: keep it).
+   - **v53: two bugs in v51/v52 (Josh found them in Altirra)**
+     (`dist/citadel_room_test_v53.car`, 144 tests):
+     1. *On a hit, the whole screen turned to symbols for the oof.* Since
+        v51 the oof starts at the frame's end - after the status line's
+        DLI had set its font, colours and sprite positions - and with
+        interrupts off nothing put the room's back: the room was drawn in
+        the OS font. Fix: the oof now restores everything the DLI changed
+        (font, colours, priority, sprite positions/sizes - the VBI keeps
+        copies, sv_*).
+     2. *Numbers and symbols in the status bar after changing rooms.*
+        Drawing a room copies whole 256-byte pages ($2000-$23FF); the
+        status line's text sat just after the 960-byte screen ($23C0) and
+        was overwritten by the next room's map. Fix: the text lives at
+        $3000 (unused PMG memory).
+     Lesson: the status line tests never hit or changed rooms. New tests
+     do both (and fail on v52). Josh also saw a ~4 s freeze when the
+     drone died after an oof: not reproduced (an oof just before/at the
+     drone's death: the door opens 75 frames after it dies, as always;
+     the only pause is the oof's 17 frames) - to watch for in v53.
    - **v47: Max's melee, and a room that needs it**
      (`dist/citadel_room_test_v47.car`, 133 tests; Josh, 2026-12-03).
      - **Shoulder charge:** on the ground, fire held, the stick one way then

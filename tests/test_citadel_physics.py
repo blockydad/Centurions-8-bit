@@ -1896,6 +1896,37 @@ class StatusLine(RoomBase):
             on.append(self.a.mem(0x3700 + 226)[0] != 0)
         self.assertTrue(any(on) and not all(on))           # on and off
 
+    def test_bar_survives_room_changes(self):
+        """v53 (Josh, after v52: numbers and symbols in the bar after
+        changing rooms): drawing a room copies whole pages of screen
+        memory - the status line's text must live elsewhere."""
+        import test_physics_model as M
+        p = M.Planner()
+        M.to_room_2(p)
+        before = self.show()
+        self.replay(p.seq)
+        self.a.run(10)
+        self.assertEqual(self.a.peek("room"), 2)
+        after = self.show()
+        self.assertEqual(after[0] + after[6:], before[0] + before[6:])
+        self.assertRegex(after[1:6], r"^\d\d:\d\d$")
+
+    def test_room_looks_the_same_while_the_oof_plays(self):
+        """v53 (Josh, after v52: the whole screen turned to symbols on a
+        hit): with interrupts off through the oof, the room keeps its own
+        font, colours and sprite positions - nothing the status line's DLI
+        set is left over."""
+        self.a.run(40)
+        im0 = self.a.screen().astype(int)[24:216, 32:352]
+        hero0 = np.nonzero(np.abs(im0 - im0[0, 0]).sum(axis=2)[:, :] > 0)
+        self.a.poke(self.a.lbl["oof"], [1])
+        worst = 0
+        for _ in range(20):
+            self.a.run(1)
+            im = self.a.screen().astype(int)[24:216, 32:352]
+            worst = max(worst, (np.abs(im - im0).sum(axis=2) > 30).sum())
+        self.assertLess(worst, 60)                          # (the lift's hum aside: still)
+
     def test_bar_stays_clean_while_the_oof_plays(self):
         """The "oof" plays with interrupts off: no DLI to set the status
         line up - so it's blank meanwhile (not the room's red and font),
