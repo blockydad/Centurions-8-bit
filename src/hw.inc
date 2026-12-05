@@ -60,6 +60,7 @@ NMIEN    = $D40E
 AUDF1    = $D200
 AUDC1    = $D201    ; bit 4 set: volume only (bits 0-3 go straight out: samples)
 AUDCTL   = $D208
+RANDOM   = $D20A    ; (read) POKEY's random number generator
 SKCTL    = $D20F    ; serial port / keyboard control (3: normal keyboard, no two-tone)
 SSKCTL   = $0232    ; ...the OS's copy
 

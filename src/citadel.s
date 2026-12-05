@@ -180,7 +180,8 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .exportzp e2_y, e2_t, e2_s, nlifts, lcur, ptr
 .export cs, locked, d_hp, d_x, d_y, d_wp, d_flash, d_boom, e_on, e_x, e_y, e_vx, e_vy, e_cd
 .export s_on, s_x, s_y, s_dir, fprev, fedge, hp, inv, hhp0, hhp1, hhp2, rsolved, dtype, dpy, bar_t
-.export slam, slam_t, wv_l, wv_r, wl_on, wr_on, wv_y, wv_t, sn_on, sn_x, sn_dir, sn_boom, sn_leg, sn_wait, kick, kdir, charge, cdir, mback, mwin, mprev, bcol, bpush, rbroke, rcoff, hroom, rsnap, warp, SNAP, snap_a
+.export slam, slam_t, wv_l, wv_r, wl_on, wr_on, wv_y, wv_t, sn_on, sn_x, sn_dir, sn_boom, sn_leg, sn_wait, kick, kdir, charge, cdir, mback, mwin, mprev, bcol, bpush, rbroke, rcoff, hroom, rsnap, warp
+.export hsh, hlv, hph, hst, afr, shf, shd, rng, SNAP, snap_a, sh_on, Status, SHIELD
 .export aiming, aim_t, pend, upedge, oof, bar_d, doff, jake_frames, FRAMERAM, zap_seq, tmin, tsec, tfr, STATUS
 .export sfx_req, sfx_pl, sfx_ph, oof_sample, BARGLYPH, LIVEGLYPH, LIVE, CRATE
 
@@ -265,8 +266,18 @@ bpush:      .res 1          ; ...frames Max has pushed it towards the next cell
 rbroke:     .res 8          ; per room: its cracked plates are broken
 rcoff:      .res 8          ; per room: cells its crate has been pushed (v48, Josh: it stays put)
 hroom:      .res 3          ; per hero: the room he's in (v55: each his own)
-rsnap:      .res 8          ; per room: its state is kept in SNAP (a hero waits
-                            ; there, the room frozen as he left it)
+rsnap:      .res 8          ; per room: kept in SNAP (a hero waits there: its
+                            ; lifts and door as left, which enemies are left)
+hsh:        .res 3          ; per hero: shields left (v56)
+hlv:        .res 3          ; per hero: lives left
+hph:        .res 3          ; per hero, while away: 0 none (in control) / 1
+                            ; shielded / 2 exposed / 3 down (died away)
+hst:        .res 3          ; per hero: seconds left of being shielded / exposed
+afr:        .res 1          ; frames into the away timers' second
+shf:        .res 1          ; a shield forming (frames; play paused), then the switch
+shd:        .res 1          ; switched back to a shielded hero: frames of his
+                            ; shield dissolving (no hits meanwhile)
+rng:        .res 1          ; random numbers: one step a frame (never 0)
 CS_LEN = * - cs
 warp:       .res 1          ; (tests) set: place the heroes anew (Place)
 ; --- the current room's drone (SetRoom) ---
@@ -332,6 +343,7 @@ charset:
 .include "citadel_charset.inc"
 
 .import __SFXDATA_LOAD__, __SFXDATA_RUN__, __SFXDATA_SIZE__
+.import __RAMCODE_LOAD__, __RAMCODE_RUN__, __RAMCODE_SIZE__
 
 .segment "DLIST"
 dlist:
@@ -471,15 +483,19 @@ start:
         lda #>__SFXDATA_RUN__
         sta dst+1
         ldx #>(__SFXDATA_SIZE__ + 255)
-        ldy #0
-@sx:    lda (ptr),y
-        sta (dst),y
-        iny
-        bne @sx
-        inc ptr+1
-        inc dst+1
-        dex
-        bne @sx
+        jsr CopyPages
+        lda #4                          ; code run from RAM (v56: bank 4)
+        sta CARTBANK
+        lda #<__RAMCODE_LOAD__
+        sta ptr
+        lda #>__RAMCODE_LOAD__
+        sta ptr+1
+        lda #<__RAMCODE_RUN__
+        sta dst
+        lda #>__RAMCODE_RUN__
+        sta dst+1
+        ldx #>(__RAMCODE_SIZE__ + 255)
+        jsr CopyPages
         lda #BANK_PLAY                  ; rooms and the code in bank 0
         sta CARTBANK                    ; (CODE0): bank 0, for play
 
@@ -530,8 +546,15 @@ start:
         sta hy0,x
         lda hero_r0,x
         sta hroom,x
+        lda #SHIELDS                    ; (v56) shields and lives, each his own
+        sta hsh,x
+        lda #LIVES
+        sta hlv,x
         dex
         bpl @hs
+        lda RANDOM                      ; random numbers from somewhere
+        ora #1                          ; (never 0)
+        sta rng
         lda #HERO_HP                    ; every hero's hits
         sta hhp0
         sta hhp1
@@ -601,13 +624,22 @@ Main:
         beq @go
         jsr PlayOof
         jmp Main
-@go:    lda warp                        ; (tests: the heroes placed anew)
+@go:    lda rng                         ; random numbers: one step a frame
+        lsr
+        bcc @r1
+        eor #$B8
+@r1:    sta rng
+        lda warp                        ; (tests: the heroes placed anew)
         beq @nw
         jsr Place
 @nw:    jsr ReadInput
         lda xfer
-        beq @play
+        beq @sf
         jsr Transfer                    ; new room: draw it, play paused
+        jmp @anim
+@sf:    lda shf                         ; a shield forming, play paused; then
+        beq @play                       ; the switch
+        jsr Forming
         jmp @anim
 @play:  lda nlifts
         beq @one
@@ -618,16 +650,19 @@ Main:
         jsr Elevator
         jsr SwapLift
 @one:   jsr Combat
+        jsr Away                        ; the heroes away: their timers
         lda dead
         beq @alive
         jsr DeathStep                   ; squashed: no movement, count down
         jmp @anim
 @alive: jsr Switch
         lda xfer
-        bne @anim                       ; switched: paused while redrawing
+        ora shf
+        bne @anim                       ; switching: paused (shield, redrawing)
         jsr Physics
         jsr Squash
 @anim:  jsr Barrier
+        jsr ShieldDraw
         jsr DrawCrate
         jsr Status
         jsr Animate
@@ -637,11 +672,24 @@ Main:
         lda e2_y
         sta vy1
         inc frames
-        bne Main
+        bne @m
         inc frames+1
-        jmp Main
+@m:     jmp Main
 
 ; (the boot runs straight on into Main: nothing may sit between them)
+
+; CopyPages: X pages from (ptr) to (dst) (power-on)
+CopyPages:
+        ldy #0
+@c:     lda (ptr),y
+        sta (dst),y
+        iny
+        bne @c
+        inc ptr+1
+        inc dst+1
+        dex
+        bne @c
+        rts
 
 ; ---------------------------------------------------------------------------
 ; SetRoom: make 'room' current: its lifts (reset to waiting at the bottom)
@@ -1692,6 +1740,8 @@ OofJob:
 
 ; HeroHit: an enemy hit the hero: one hit fewer; the last one zaps him
 HeroHit:
+        lda shd                         ; his shield still dissolving: no hit
+        bne @x
         dec hp
         bne @ok
         lda #1
@@ -1704,7 +1754,7 @@ HeroHit:
         sta inv
         lda #1                          ; "oof!" (Josh's voice), next step
         sta oof
-        rts
+@x:     rts
 
 ; DroneTouches: A = 1 if the living drone (d_x..+7, d_y..+7) overlaps his
 ; box and he isn't blinking
@@ -2054,81 +2104,6 @@ StIconsOff:
         lda #0
         sta SIZEP0
         sta SIZEP2
-        rts
-
-; Status (every frame): the countdown ticks a second every 60 frames,
-; stopping at 0:00 (what happens then: later); the hero in control's
-; name in inverse.
-Status:
-        inc tfr
-        lda tfr
-        cmp #60
-        bcc @draw
-        lda #0
-        sta tfr
-        lda tsec
-        bne @dec
-        lda tmin
-        beq @draw
-        dec tmin
-        lda #60
-        sta tsec
-@dec:   dec tsec
-@draw:  ldx #7                          ; the icons' sprites (their colours)
-@sp:    lda st_heart,x
-        sta P0MEM + ST_ROW,x
-        sta P0MEM + $100 + ST_ROW,x
-        sta P0MEM + $200 + ST_ROW,x
-        lda #0
-        sta P3MEM + ST_ROW,x
-        dex
-        bpl @sp
-        lda tmin                        ; the last minute (1:00 on): the clock
-        beq @lm                         ; flashes red
-        cmp #1
-        bne @nf
-        lda tsec
-        bne @nf
-@lm:    lda frames
-        and #16
-        beq @nf
-        lda #$FC                        ; (6 characters' worth, quad width)
-        ldx #7
-@fl:    sta P3MEM + ST_ROW,x
-        dex
-        bpl @fl
-@nf:    lda tmin
-        jsr @dig
-        stx STATUS+ST_MIN
-        sta STATUS+ST_MIN+1
-        lda tsec
-        jsr @dig
-        stx STATUS+ST_SEC
-        sta STATUS+ST_SEC+1
-        ldy #0                          ; the three names
-@nm:    ldx st_nm0,y
-@ch:    lda STATUS,x
-        and #$7F
-        cpy act
-        bne @pl
-        ora #$80                        ; (in control: inverse)
-@pl:    sta STATUS,x
-        inx
-        txa
-        cmp st_nm1,y
-        bne @ch
-        iny
-        cpy #3
-        bne @nm
-        rts
-@dig:   ldx #ST_ZERO                    ; A (0-99) -> X tens, A ones (digits)
-@t:     cmp #10
-        bcc @o
-        sbc #10
-        inx
-        bne @t
-@o:     clc
-        adc #ST_ZERO
         rts
 
 ; KickStep: Ace's jet hop (Josh, 2026-12-03). Armed in the air (FireStep),
@@ -2822,120 +2797,6 @@ WRow:
         sta rptr+1
         rts
 
-; ---------------------------------------------------------------------------
-; Three heroes, three places (v55, Josh): each hero is in a room of his own
-; (hroom). The hero in control goes to another room through a door, or by
-; switching to a hero who waits in another room. A room a hero waits in
-; stays frozen while he's away: its moving parts (lifts, drone, shots,
-; sentry, the door's delay) are kept in SNAP (32 bytes a room) and put back
-; when someone comes into it again.
-SNAP    = PMG + $100        ; 8 rooms x 32 bytes, in PMG's unused pages
-
-; what a frozen room keeps: zero-page addresses first, then page 6 (BSS)
-snap_a: .byte <ev_y, <ev_t, <ev_s, <e2_y, <e2_t, <e2_s
-SNAP_ZP = * - snap_a
-        .byte <locked, <d_hp, <d_x, <d_y, <d_wp, <d_flash, <d_boom
-        .byte <e_on, <e_x, <e_y, <e_vx, <e_vy, <e_cd
-        .byte <s_on, <s_x, <s_y, <s_dir, <bar_d
-        .byte <sn_on, <sn_x, <sn_dir, <sn_boom, <sn_leg, <sn_wait
-SNAP_N = * - snap_a
-.assert SNAP_N <= 32, error, "a frozen room keeps at most 32 bytes"
-.assert >locked = 6 && >sn_wait = 6 && >bar_d = 6, error, "snap_a: page 6 assumed"
-.assert NROOMS <= 8, error, "SNAP holds 8 rooms"
-
-; GoRoom: A = the room the hero in control goes to. The room he leaves is
-; kept (rsnap) if another hero waits in it; the new one is set up - as it
-; was kept, if it was - and drawn over the next 6 frames with the picture
-; off, play paused (Transfer).
-GoRoom: pha
-        ldx act
-        jsr NextHero
-        lda hroom,x
-        cmp room
-        beq @keep
-        jsr NextHero
-        lda hroom,x
-        cmp room
-        bne @go
-@keep:  ldx room
-        lda #1
-        sta rsnap,x
-        jsr SnapPtr
-@sv:    ldx snap_a,y
-        cpy #SNAP_ZP
-        bcc @sz
-        lda $0600,x
-        bcs @ss                         ; (always: carry still set)
-@sz:    lda $00,x
-@ss:    sta (ptr),y
-        dey
-        bpl @sv
-@go:    pla
-        sta room
-        ldx act
-        sta hroom,x
-Enter:  jsr SetRoom                     ; (fresh, his position his respawn point)
-        ldx room
-        lda rsnap,x
-        beq @draw
-        lda #0                          ; kept: as it was left
-        sta rsnap,x
-        jsr SnapPtr
-@rs:    lda (ptr),y
-        ldx snap_a,y
-        cpy #SNAP_ZP
-        bcc @rz
-        sta $0600,x
-        bcs @rn                         ; (always)
-@rz:    sta $00,x
-@rn:    dey
-        bpl @rs
-@draw:  lda #6                          ; draw it over the next 6 frames,
-        sta xfer                        ; picture off meanwhile
-        lda #0
-        sta SDMCTL
-        rts
-
-; SnapPtr: ptr = the current room's place in SNAP; Y = SNAP_N - 1
-SnapPtr:
-        lda room
-        asl
-        asl
-        asl
-        asl
-        asl
-        sta ptr
-        lda #>SNAP
-        sta ptr+1
-        ldy #SNAP_N - 1
-        rts
-
-; Place (tests: 'warp' set): the heroes anew where hroom, hx, hy, hface
-; say - Jake in control, no room kept, his room set up and drawn afresh.
-Place:  ldx #7
-        lda #0
-        sta warp
-@r:     sta rsnap,x
-        dex
-        bpl @r
-        sta act
-        sta px_f
-        sta py_f
-        sta vx_l
-        sta vx_h
-        sta vy_l
-        sta vy_h
-        lda hx0
-        sta px
-        lda hy0
-        sta py
-        sta ftop
-        lda hface0
-        sta facing
-        lda hroom
-        sta room
-        jmp Enter
-
 .segment "CODE"
 
 ; ---------------------------------------------------------------------------
@@ -2971,54 +2832,7 @@ Switch:
         jsr SwapLift
         pla
         bne @r
-@ok:    jsr EraseHeroes
-        ldx act
-        lda px
-        sta hx0,x
-        lda py
-        sta hy0,x
-        lda facing
-        sta hface0,x
-        lda hp
-        sta hhp0,x
-        jsr NextHero
-        stx act
-        lda hhp0,x
-        sta hp
-        lda #0
-        sta inv
-        lda hx0,x
-        sta px
-        sta ent_x
-        lda hy0,x
-        sta py
-        sta ent_y
-        sta ftop
-        lda hface0,x
-        sta facing
-        lda #0
-        sta px_f
-        sta py_f
-        sta vx_l
-        sta vx_h
-        sta vy_l
-        sta vy_h
-        sta jbuf
-        sta aiming
-        sta pend
-        sta slam
-        sta kick
-        sta charge
-        lda #COYOTE_FR
-        sta coyote
-        ldx act                         ; he waits in another room (v55):
-        lda hroom,x                     ; that room, as it was left
-        cmp room
-        beq @here
-        jmp GoRoom
-@here:  lda #2                          ; redraw the waiting two over the next
-        sta xfer                        ; 2 frames, play paused (Transfer)
-        rts
+@ok:    jmp SwitchGo                    ; (shield first: heroes.s)
 
 ; ShaftClear: A = 0 if his 3 drawn cell columns are clear of the (current)
 ; lift's shaft, else 1.
@@ -4287,6 +4101,10 @@ DeathStep:
         lda ent_y
         sta py
         sta ftop
+        ldx act                         ; a life fewer (v56)
+        lda hlv,x
+        beq @x
+        dec hlv,x
 @x:     rts
 
 ; BoxTop: A = top line of the collision box (lower when ducked)
@@ -5232,3 +5050,5 @@ init:   rts
         .byte 0                         ; cartridge present
         .byte 4                         ; run the cartridge, no disk boot
         .word init                      ; init address
+
+.include "heroes.s"

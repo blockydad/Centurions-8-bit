@@ -1415,6 +1415,32 @@ third time, escalating per encounter) is retired.
      thirds of a v54 draft's 1% came just from drawing the text line).
      Josh to judge by ear; fallback: v53's blank bar.
      Barrier moved to bank 0 (fixed bank full again).
+   - **v56: step 3, shields and switching** (`dist/citadel_room_test_v56.car`, 156 tests).
+     Space: a shield forms round the hero in control (16 frames, play
+     paused; yellow - PF3 set to the laser yellow while it shows - its
+     glyph's rows turning like the energy door's; only on the room's open
+     cells), then the next hero takes over. Shields: 3 per hero, counted
+     on the status line; lives (hearts) 5 per hero, a life fewer at each
+     death. While a hero is away: shielded 30 s (placeholder, game time),
+     his name flashing on the status line the last 10 s; then a hit, and
+     exposed 5 s (name flashing fast); then he dies away - a life fewer,
+     back at his room's entrance (rooms.ARRIVE left spot), his room as
+     new; he stays safe till switched to. No shields left: space switches
+     at once and the hero left is exposed 10 s. Switching back to a
+     shielded hero: his shield dissolves over 30 frames (half a second),
+     no hits meanwhile; he can move at once. **Rooms someone waits in**
+     (replacing v55's frozen rooms, Josh 2026-12-05): they keep only
+     their lifts, door countdown and which enemies are left (and the
+     drone's damage); coming back, the drone and the sentry are put back
+     at a point of their own route chosen then (random start, at least
+     40 px from the hero, heading his way if one is; else the first that
+     far) - nothing runs off screen. Code: src/heroes.s, run from RAM
+     ($1000, copied from bank 4 at power-on: bank 0 and the fixed bank
+     were full - new code goes there from now on); the status line's
+     Status moved there too. A random number (rng) steps every frame of
+     play, in the model too. Same-room switches (the hub, later): the
+     shield forms and goes; shields drawn round heroes waiting in the
+     same room come with step 5.
    - **v55: step 2, three heroes, three places**
      (`dist/citadel_room_test_v55.car`, 149 tests). The game starts with Jake (in
      control) in the guard post, Ace by the live floor (room 4, x 40) and

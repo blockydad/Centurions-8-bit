@@ -38,7 +38,8 @@ CFIELDS = ["locked", "d_hp", "d_x", "d_y", "d_wp", "d_flash", "d_boom",
            "slam", "slam_t", "wv_l", "wv_r", "wl_on", "wr_on", "wv_y", "wv_t",
            "sn_on", "sn_x", "sn_dir", "sn_boom", "sn_leg", "sn_wait", "kick", "kdir",
            "charge", "cdir", "mback", "mwin", "mprev", "bcol", "bpush"] + [f"rbroke{i}" for i in range(8)] + [
-           f"rcoff{i}" for i in range(8)] + [f"hroom{i}" for i in range(3)] + [f"rsnap{i}" for i in range(8)]
+           f"rcoff{i}" for i in range(8)] + [f"hroom{i}" for i in range(3)] + [f"rsnap{i}" for i in range(8)] \
+    + [f"{f}{i}" for f in ("hsh", "hlv", "hph", "hst") for i in range(3)] + ["afr", "shf", "shd", "rng"]
 LEDGE_D_TOP = 72
 
 
@@ -431,7 +432,7 @@ def hop_live_floor(p, d):
     while p.s.act != 1:
         p.press(0, 2)                                # (the stick acts a frame late,
         p.press(K)                                   # the space bar at once: settle first)
-        p.until(lambda s: not s.xfer and s.grounded, 0)
+        p.until(lambda s: not s.xfer and not s.shf and s.grounded, 0)
     x = LIVE_EDGE[d]
     if p.s.px != x:
         way = R if p.s.px < x else L
@@ -454,12 +455,20 @@ def cross_live_floor(p):
     p.until(lambda s: s.room == 5 and s.xfer == 0, R)
 
 
+def switch(p):
+    """Space: the shield forms (play paused), the next hero takes over;
+    till play goes on, and a few frames more."""
+    p.press(K)
+    p.until(lambda s: not s.shf and not s.xfer, 0)
+    p.press(0, 3)
+
+
 def take_over(p, k):
     """Switch heroes (space) until hero k (0 Jake, 1 Ace, 2 Max) is in control."""
     while p.s.act != k:
         p.press(0, 2)                                # (settle: see hop_live_floor)
         p.press(K)
-        p.until(lambda s: not s.xfer and s.grounded, 0)
+        p.until(lambda s: not s.xfer and not s.shf and s.grounded, 0)
 
 
 def charge(p, d):
@@ -578,17 +587,14 @@ def switching_inputs():
     then Jake through the door alone, and Ace back in the first room."""
     p = Planner(CAVE_START)
     log = []
-    p.press(K)
-    p.press(0, 9)
+    switch(p)
     log.append((p.s.act, p.s.px))                       # Ace, where he waited
     p.press(L, 20)                                       # Ace walks left
     p.press(0, 8)
     ace_x = p.s.px
-    p.press(K)
-    p.press(0, 9)
+    switch(p)
     log.append((p.s.act, p.s.px, p.s.hx1))               # Max; Ace waits where he stopped
-    p.press(K)
-    p.press(0, 9)
+    switch(p)
     log.append((p.s.act, p.s.px))                        # Jake again
     # under the lift's shaft a switch is refused
     p.onto_step()
@@ -605,8 +611,7 @@ def switching_inputs():
     p.until(lambda s: s.room == 2 and s.xfer == 0, R)
     log.append((p.s.px, p.s.hx1, p.s.hx2, p.s.hroom0, p.s.hroom1, p.s.hroom2))
     p.press(0, 3)
-    p.press(K)                                           # Ace takes over: back in room 0
-    p.press(0, 9)
+    switch(p)                                            # Ace takes over: back in room 0
     log.append((p.s.act, p.s.px, p.s.room))
     return p.seq, log, ace_x
 
@@ -617,10 +622,12 @@ SENTRY_START = [(3, 18, 156), (3, 9, 156), (3, 0, 156)]
 
 
 def three_places_inputs():
-    """v55 (Josh): the game's start - Jake in the guard post, Ace by the
-    live floor, Max in the breach room. Space jumps to the next hero, in his
-    room, exactly where he was left; the room left behind stays frozen (the
-    guard post's drone just where it was) till someone comes back."""
+    """v55/v56 (Josh): the game's start - Jake in the guard post, Ace by the
+    live floor, Max in the breach room. Space: a shield forms round the
+    hero in control (play paused), then the next takes over, in his room,
+    where he was left. A room left behind keeps only its lifts, door and
+    which enemies are left: coming back, its drone is put back on its path,
+    away from him; his shield dissolves meanwhile."""
     p = Planner(START)
     log = {}
     p.press(0, 40)                                       # the drone flies its path
@@ -628,8 +635,11 @@ def three_places_inputs():
     p.until(lambda s: s.vx == 0 and s.grounded and not s.oof and not s.stall)
     p.press(0, 2)
     log["jake"] = p.s.px
-    p.press(K)                                           # -> Ace, in room 4
-    log["ace"] = (p.s.act, p.s.room, p.s.px, p.s.py, p.s.xfer, p.s.rsnap2)
+    p.press(K)                                           # the shield forms...
+    log["forming"] = (p.s.act, p.s.shf, p.s.xfer)
+    p.until(lambda s: not s.shf, 0)                      # ...-> Ace, in room 4
+    log["ace"] = (p.s.act, p.s.room, p.s.px, p.s.py, p.s.xfer, p.s.rsnap2,
+                  p.s.hph0, p.s.hst0, p.s.hsh0)
     log["kept2"] = p.s.snap[2]
     p.until(lambda s: not s.xfer)
     p.press(R, 8)                                        # Ace walks a little
@@ -637,22 +647,35 @@ def three_places_inputs():
     p.press(0, 2)
     log["ace_x"] = p.s.px
     p.press(K)                                           # -> Max, in room 5
-    p.until(lambda s: not s.xfer)
+    p.until(lambda s: not s.shf and not s.xfer)
     log["max"] = (p.s.act, p.s.room, p.s.px, p.s.rsnap2, p.s.rsnap4)
     p.press(R, 6)
     p.until(lambda s: s.vx == 0)
     p.press(0, 2)
     p.press(K)                                           # -> Jake, back in room 2
-    p.until(lambda s: not s.xfer)
-    log["back"] = (p.s.act, p.s.room, p.s.px, p.s.rsnap2, p.s.rsnap4, p.s.rsnap5)
+    p.until(lambda s: not s.shf and not s.xfer)
+    log["back"] = (p.s.act, p.s.room, p.s.px, p.s.rsnap2, p.s.rsnap4, p.s.rsnap5,
+                   p.s.shd, p.s.hph0)
     log["now2"] = tuple(getattr(p.s, f) for f in pm.SNAP)
+    log["drone"] = (p.s.d_x, p.s.d_y, p.s.d_wp)
     p.press(0, 60)                                       # and the drone flies on
     p.press(0, 2)
     p.press(K)                                           # -> Ace, where he was left
-    p.until(lambda s: not s.xfer)
+    p.until(lambda s: not s.shf and not s.xfer)
     log["ace2"] = (p.s.act, p.s.room, p.s.px)
     p.press(0, 30)
     return p.seq, log
+
+
+def away_inputs(seconds):
+    """Jake switches away (shielded) and Ace waits out 'seconds' of play in
+    the live floor's room."""
+    p = Planner(START)
+    p.press(0, 2)
+    p.press(K)
+    p.until(lambda s: not s.shf and not s.xfer, 0)
+    p.press(0, seconds * 60)
+    return p
 
 
 def lift_b_inputs():
@@ -734,7 +757,7 @@ class ModelMatchesCartridge(unittest.TestCase):
             for i, f in enumerate(FIELDS):
                 self.assertEqual(a.lbl[f], a.lbl["px_f"] + i, f"zero-page order changed: {f}")
             for i, f in enumerate(CFIELDS):
-                if not f.startswith(("rsolved", "rbroke", "rcoff", "hroom", "rsnap")):
+                if not f.startswith(("rsolved", "rbroke", "rcoff", "hroom", "rsnap", "hsh", "hlv", "hph", "hst")):
                     self.assertEqual(a.lbl[f], a.lbl["cs"] + i, f"combat block order changed: {f}")
             room = pm.World.from_rooms(ROOMS)
             a.run(30)
@@ -827,15 +850,63 @@ class ModelMatchesCartridge(unittest.TestCase):
     def test_three_heroes_three_places(self):
         seq, log = three_places_inputs()
         ace0, max0 = START[1], START[2]
-        self.assertEqual(log["ace"], (1, 4, ace0[1], ace0[2], 6, 1))   # Ace in room 4; room 2 kept
-        self.assertEqual(log["max"], (2, 5, max0[1], 1, 1))            # Max in room 5; 2 and 4 kept
-        self.assertEqual(log["back"], (0, 2, log["jake"], 0, 1, 1))    # Jake where he was left
-        self.assertEqual(log["now2"], log["kept2"])      # the guard post exactly as he left it
-        kept = dict(zip(pm.SNAP, log["kept2"]))
-        drone0 = ROOMS[2]["drone"]["path"][0]
-        self.assertNotEqual((kept["d_x"], kept["d_y"]), drone0)   # (its drone had flown)
+        self.assertEqual(log["forming"], (0, pm.FORM_FR, 0))    # shield first, play paused
+        self.assertEqual(log["ace"], (1, 4, ace0[1], ace0[2], 6, 1, 1, pm.SHIELD_S, 2))
+        self.assertEqual(log["max"], (2, 5, max0[1], 1, 1))     # Max in room 5; 2 and 4 kept
+        self.assertEqual(log["back"], (0, 2, log["jake"], 0, 1, 1, pm.DISSOLVE_FR, 0))
+        self.assertEqual(log["now2"], log["kept2"])      # the guard post's door, lifts, drone's hits
+        d_x, d_y, d_wp = log["drone"]                    # its drone put back on its path,
+        path = ROOMS[2]["drone"]["path"]                 # well away from him
+        self.assertIn((d_x, d_y), path)
+        self.assertGreaterEqual(abs(d_x - (log["jake"] + 3)), pm.FOE_GAP)
+        self.assertEqual(path[d_wp], path[(path.index((d_x, d_y)) + 1) % len(path)])
         self.assertEqual(log["ace2"], (1, 4, log["ace_x"]))
         self.check(seq, "three places", START)
+
+    def test_a_shield_runs_out_then_he_dies_away(self):
+        """Away, Jake's shield holds SHIELD_S seconds, then a hit; EXPOSE_S
+        seconds later he dies: a life fewer, back at his room's entrance."""
+        p = away_inputs(pm.SHIELD_S - 1)
+        self.assertEqual((p.s.hph0, p.s.hst0, p.s.hhp0), (1, 1, pm.HERO_HP))
+        p.press(0, 60)
+        self.assertEqual((p.s.hph0, p.s.hst0, p.s.hhp0), (2, pm.EXPOSE_S, pm.HERO_HP - 1))
+        p.press(0, pm.EXPOSE_S * 60)
+        self.assertEqual((p.s.hph0, p.s.hhp0, p.s.hlv0, p.s.hx0, p.s.rsnap2),
+                         (3, pm.HERO_HP, pm.LIVES - 1, 18, 0))
+        p.press(0, 2)
+        p.press(K)                                       # Max next; then Jake, as new
+        p.until(lambda s: not s.shf and not s.xfer, 0)
+        p.press(0, 2)
+        p.press(K)
+        p.until(lambda s: s.act == 0 and not s.xfer, 0)
+        self.assertEqual((p.s.room, p.s.px, p.s.hp, p.s.shd, p.s.hph0), (2, 18, pm.HERO_HP, 0, 0))
+        self.check(p.seq + [0] * 20, "a shield runs out")
+
+    def test_no_shields_left_switches_at_once_exposed_twice_as_long(self):
+        """With no shields left, space switches at once (no shield forms) and
+        the hero left is exposed for twice EXPOSE_S, then dies."""
+        p = Planner(START)
+        for _ in range(9):                               # 3 rounds: every shield used
+            p.press(0, 2)
+            p.press(K)
+            p.until(lambda s: not s.shf and not s.xfer, 0)
+        self.assertEqual((p.s.act, p.s.hsh0, p.s.hsh1, p.s.hsh2), (0, 0, 0, 0))
+        p.press(0, 2)
+        p.press(K)
+        self.assertEqual((p.s.act, p.s.shf, p.s.hph0, p.s.hst0), (1, 0, 2, pm.EXPOSE_S * 2))
+        p.until(lambda s: not s.xfer, 0)
+        p.press(0, pm.EXPOSE_S * 2 * 60 + 60)
+        self.assertEqual((p.s.hph0, p.s.hlv0), (3, pm.LIVES - 1))
+        self.check(p.seq, "no shields left")
+
+    def test_switched_back_his_shield_takes_no_hits_while_it_dissolves(self):
+        """The model's rule: HeroHit does nothing while shd counts down."""
+        s = pm.S(hp=2, shd=5)
+        pm._hero_hit(s)
+        self.assertEqual((s.hp, s.oof, s.dead), (2, 0, 0))
+        s.shd = 0
+        pm._hero_hit(s)
+        self.assertEqual((s.hp, s.oof), (1, 1))
 
     def test_second_lift_ride_to_ledge_h(self):
         seq, rode, on_h = lift_b_inputs()
@@ -1080,7 +1151,7 @@ class ModelMatchesCartridge(unittest.TestCase):
         p = Planner(SENTRY_START)
         p.press(0, 2)                                     # (settle: see hop_live_floor)
         p.press(K)
-        p.until(lambda s: not s.xfer and s.grounded, 0)
+        p.until(lambda s: not s.xfer and not s.shf and s.grounded, 0)
         self.assertEqual(p.s.act, 1)
         for k in range(0, 300, 2):
             q = copy.copy(p)
@@ -1217,7 +1288,7 @@ class ModelMatchesCartridge(unittest.TestCase):
         p.until(lambda s: s.oof, 0, 3000)                 # hit: the oof is next
         p.press(0, 5)
         p.press(K)                                        # space, mid-pause
-        p.press(0, 20)
+        p.press(0, 40)
         self.assertEqual(p.s.act, 1)                      # Ace took over after it
         self.check(p.seq, "space during the oof")
 

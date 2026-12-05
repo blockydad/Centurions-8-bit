@@ -789,16 +789,21 @@ class Heroes(RoomBase):
     def test_space_switches_jake_ace_max_and_back(self):
         for k in (1, 2, 0):
             self.a.run(1, key=" ")
-            self.a.run(10)
+            self.a.run(30)                        # (the shield forms first, v56)
             self.assertEqual(self.a.peek("act"), k)
             self.assertEqual(int(self.s()["x"]), HERO_X[k])
             self.assertEqual(tuple(self.a.mem(0x02C0, 3)), HERO_COLORS[k])   # his colors
             for x in HERO_X:                      # (no one drawn as he waits)
                 self.assertFalse(any(96 <= g < 120 for g in self.drawn_cells(x)), (k, x))
 
-    def test_switching_pauses_play_two_frames(self):
+    def test_switching_pauses_play_while_the_shield_forms_then_two_frames(self):
+        x = self.s()["x"]
         self.a.run(1, key=" ")
-        self.assertEqual(self.a.peek("xfer"), 2)
+        self.assertEqual((self.a.peek("shf"), self.a.peek("act")), (16, 0))
+        self.a.run(15, left=True)                 # (paused: he doesn't move)
+        self.assertEqual((self.a.peek("shf"), self.a.peek("act"), self.s()["x"]), (1, 0, x))
+        self.a.run(1)
+        self.assertEqual((self.a.peek("act"), self.a.peek("xfer")), (1, 2))
         self.a.run(1)
         self.assertEqual(self.a.peek("xfer"), 1)
         self.a.run(1)
@@ -848,6 +853,7 @@ class ThreePlaces(RoomBase):
         self.assertEqual((self.a.peek("room"), self.a.peek("act")), (2, 0))
         self.assertNotIn(live, self.screen_codes()[22 * 40:23 * 40])
         self.a.run(1, key=" ")
+        self.a.run(16)                                          # (the shield forms)
         self.assertEqual(self.a.mem(0x022F)[0], 0)              # picture off...
         self.a.run(8)
         self.assertEqual(self.a.mem(0x022F)[0], 0x3E)           # ...and on again
@@ -857,20 +863,80 @@ class ThreePlaces(RoomBase):
         inv = [c >> 7 for c in self.a.mem(self.a.lbl["STATUS"], 40)]
         self.assertEqual([i for i in range(40) if inv[i]], [20, 21, 22])   # ACE in control
         self.a.run(1, key=" ")
-        self.a.run(9)
+        self.a.run(30)
         self.assertEqual((self.a.peek("room"), self.a.peek("act"), self.a.peek("px")), (5, 2, START[2][1]))
         self.assertEqual(tuple(self.a.mem(0x02C0, 3)), HERO_COLORS[2])
 
-    def test_the_guard_post_comes_back_as_it_was(self):
+    def test_the_guard_post_comes_back(self):
+        """v56 (Josh): coming back, the room is drawn as before, its door
+        still barred, its drone put back on its path well away from him."""
         before = self.screen_codes()
-        drone = (self.a.peek("d_x"), self.a.peek("d_y"))
         for _ in range(3):                                       # Ace, Max, Jake again
             self.a.run(1, key=" ")
-            self.a.run(20)
+            self.a.run(30)
         self.assertEqual((self.a.peek("room"), self.a.peek("act")), (2, 0))
+        self.assertGreaterEqual(abs(self.a.peek("d_x") - (self.a.peek("px") + 3)), 40)
+        self.a.run(40)                                           # (his shield gone)
         self.assertEqual(self.screen_codes(), before)
         self.assertEqual(self.a.peek("locked"), 1)               # its door still barred
-        self.assertNotEqual((self.a.peek("d_x"), self.a.peek("d_y")), drone)   # (the drone flew on)
+
+
+class Shields(RoomBase):
+    """v56 (Josh): space puts a shield round the hero in control - yellow,
+    crawling like the energy door - then the next takes over; switched
+    back to a shielded hero, his shield dissolves; the status line counts
+    each hero's shields and lives, and flashes the name of a hero away
+    whose shield is running out."""
+    HEROES_AT = None
+
+    def shield_cells(self):
+        code = self.a.lbl["SHIELD"] | 0x80
+        return sum(1 for c in self.a.mem(0x2000, 960) if c == code)
+
+    def test_the_shield_forms_round_him_then_the_switch(self):
+        self.a.run(10)
+        self.a.run(1, key=" ")
+        self.a.run(12)
+        self.assertEqual((self.a.peek("act"), self.a.peek("room")), (0, 2))   # not yet
+        self.assertGreater(self.shield_cells(), 6)
+        self.assertEqual(self.a.mem(0x02C7)[0], 0x1E)        # the laser yellow
+        self.a.run(12)
+        self.assertEqual((self.a.peek("act"), self.a.peek("room")), (1, 4))
+        self.assertEqual(self.shield_cells(), 0)
+
+    def test_switched_back_his_shield_dissolves(self):
+        for _ in range(3):                                   # Ace, Max, Jake again
+            self.a.run(1, key=" ")
+            self.a.run(30)
+        self.assertEqual((self.a.peek("act"), self.a.peek("room")), (0, 2))
+        self.assertGreater(self.shield_cells(), 0)           # still dissolving...
+        self.a.run(30)
+        self.assertEqual(self.shield_cells(), 0)             # ...gone
+        self.assertEqual(self.a.peek("shd"), 0)
+
+    def test_status_counts_shields_and_lives(self):
+        self.a.run(1, key=" ")
+        self.a.run(30)
+        st = self.a.mem(self.a.lbl["STATUS"], 40)
+        zero = 16                                            # "0" (ANTIC code)
+        self.assertEqual([st[17] - zero, st[28] - zero, st[39] - zero], [2, 3, 3])   # shields
+        self.assertEqual([st[14] - zero, st[25] - zero, st[36] - zero], [5, 5, 5])   # lives
+
+    def test_his_name_flashes_as_his_shield_runs_out(self):
+        self.a.run(1, key=" ")
+        self.a.run(30)                                       # Ace in control, Jake away
+        st0 = self.a.lbl["STATUS"] + 8                       # "JAKE"
+        names = set()
+        for _ in range(40):
+            self.a.run(1)
+            names.add(bytes(self.a.mem(st0, 4)))
+        self.assertEqual(len(names), 1)                      # 30 s left: steady
+        self.a.poke(self.a.lbl["hst"], [5])                  # 5 s left
+        for _ in range(40):
+            self.a.run(1)
+            names.add(bytes(self.a.mem(st0, 4)))
+        self.assertIn(bytes(4), names)                       # blank...
+        self.assertEqual(len(names), 2)                      # ...and back
 
 
 class SecondLift(RoomBase):
@@ -1892,7 +1958,7 @@ class StatusLine(RoomBase):
 
     def test_the_hero_in_control_is_in_inverse(self):
         self.a.run(1, key=" ")
-        self.a.run(8)
+        self.a.run(30)
         self.assertEqual(self.a.peek("act"), 1)
         inv = [c >> 7 for c in self.a.mem(self.a.lbl["STATUS"], 40)]
         self.assertEqual([i for i in range(40) if inv[i]], [20, 21, 22])       # ACE

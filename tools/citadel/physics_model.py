@@ -197,6 +197,22 @@ class S:
     rsnap5: int = 0
     rsnap6: int = 0
     rsnap7: int = 0
+    hsh0: int = 3        # per hero: shields left (v56)
+    hsh1: int = 3
+    hsh2: int = 3
+    hlv0: int = 5        # per hero: lives left
+    hlv1: int = 5
+    hlv2: int = 5
+    hph0: int = 0        # per hero, away: 0 none / 1 shielded / 2 exposed / 3 down
+    hph1: int = 0
+    hph2: int = 0
+    hst0: int = 0        # per hero: seconds left of being shielded / exposed
+    hst1: int = 0
+    hst2: int = 0
+    afr: int = 0         # frames into the away timers' second
+    shf: int = 0         # a shield forming (frames, play paused), then the switch
+    shd: int = 0         # his shield dissolving, switched back to him: no hits
+    rng: int = 1         # random numbers: one step a frame
     # working values (not part of the compared state): this frame's lift
     # movements, overlap before the x move, which lift ev_* is now
     ev_dy: int = field(default=0, compare=False)
@@ -340,18 +356,21 @@ def _set_room(room, s):
     s.ent_x, s.ent_y = s.px, s.py
 
 
-# what a frozen room keeps (the cartridge's snap_a, in order)
+# heroes.s (v55, v56): shields, the heroes away, the rooms they wait in
+SHIELDS, LIVES = 3, 5
+SHIELD_S, WARN_S, EXPOSE_S = 30, 10, 5
+FORM_FR, DISSOLVE_FR, FOE_GAP = 16, 30, 40
+
+# what a room someone waits in keeps (the cartridge's snap_a, in order)
 SNAP = ["ev_y", "ev_t", "ev_s", "e2_y", "e2_t", "e2_s",
-        "locked", "d_hp", "d_x", "d_y", "d_wp", "d_flash", "d_boom",
-        "e_on", "e_x", "e_y", "e_vx", "e_vy", "e_cd",
-        "s_on", "s_x", "s_y", "s_dir", "bar_d",
-        "sn_on", "sn_x", "sn_dir", "sn_boom", "sn_leg", "sn_wait"]
+        "locked", "d_hp", "bar_d", "sn_on"]
 
 
 def _go_room(world, s, new):
     """GoRoom: the hero in control goes to room 'new'. The room he leaves is
     kept if another hero waits in it; the new one is set up (SetRoom) - as
-    it was kept, if it was - and drawn over the next frames."""
+    it was kept, its enemies put back (PlaceFoes), if it was - and drawn
+    over the next frames."""
     if any(getattr(s, f"hroom{k}") == s.room for k in range(3) if k != s.act):
         setattr(s, f"rsnap{s.room}", 1)
         s.snap = {**s.snap, s.room: tuple(getattr(s, f) for f in SNAP)}
@@ -364,7 +383,75 @@ def _go_room(world, s, new):
         for f, v in zip(SNAP, s.snap[new]):
             setattr(s, f, v)
         room.locked = s.locked
+        _place_foes(room, s)
     s.xfer = XFER_FRAMES
+
+
+def _pick(s, xs):
+    """Pick: from a random point of the route on, the first at least FOE_GAP
+    px from him whose next point is nearer him; else the first that far;
+    else the random one."""
+    n, ctr = len(xs), (s.px + 3) & 0xFF
+    first = s.rng % n
+    gap = lambda k: abs(xs[k] - ctr)
+    for want_heading in (True, False):
+        for i in range(n):
+            k = (first + i) % n
+            if gap(k) >= FOE_GAP and (not want_heading or gap((k + 1) % n) < gap(k)):
+                return k
+    return first
+
+
+def _place_foes(room, s):
+    """PlaceFoes: the room's living drone and sentry put back at a point of
+    their routes (Pick)."""
+    if s.d_hp:
+        path = room.drone["path"]
+        k = _pick(s, [x for x, _ in path])
+        s.d_x, s.d_y = path[k]
+        s.d_wp = (k + 1) % len(path)
+    if s.sn_on:
+        xs = [x for x, _ in room.sentry["path"]]
+        k = _pick(s, xs)
+        s.sn_x = xs[k]
+        s.sn_leg = (k + 1) % len(xs)
+        s.sn_dir = 1 if xs[s.sn_leg] >= s.sn_x else 0xFF
+        s.sn_wait = 0
+
+
+def _away(s):
+    """Away: the dissolving shield; each second, the timers of the heroes
+    away - shield gone: a hit, then exposed; exposed too long: down."""
+    if s.shd:
+        s.shd -= 1
+    s.afr += 1
+    if s.afr < 60:
+        return
+    s.afr = 0
+    for k in (2, 1, 0):
+        if k == s.act or getattr(s, f"hph{k}") not in (1, 2):
+            continue
+        setattr(s, f"hst{k}", (getattr(s, f"hst{k}") - 1) & 0xFF)
+        if getattr(s, f"hst{k}"):
+            continue
+        if getattr(s, f"hph{k}") == 1:
+            setattr(s, f"hhp{k}", (getattr(s, f"hhp{k}") - 1) & 0xFF)
+            if getattr(s, f"hhp{k}"):
+                setattr(s, f"hph{k}", 2)
+                setattr(s, f"hst{k}", EXPOSE_S)
+                continue
+        _down(s, k)
+
+
+def _down(s, k):
+    """Down: hero k died away: a life fewer; back at his room's entrance,
+    the room as new."""
+    if getattr(s, f"hlv{k}"):
+        setattr(s, f"hlv{k}", getattr(s, f"hlv{k}") - 1)
+    setattr(s, f"hhp{k}", HERO_HP)
+    setattr(s, f"hph{k}", 3)
+    _set_hero(s, k, ARRIVE["left"][0], ARRIVE_Y, 0)
+    setattr(s, f"rsnap{getattr(s, f'hroom{k}')}", 0)
 
 
 def _swap(room, s):
@@ -441,6 +528,8 @@ def _death_step(room, s):
         s.hp = HERO_HP
         s.px, s.py = s.ent_x, s.ent_y
         s.ftop = s.py
+        if getattr(s, f"hlv{s.act}"):            # a life fewer (v56)
+            setattr(s, f"hlv{s.act}", getattr(s, f"hlv{s.act}") - 1)
 
 
 def _lift_x(room, s):
@@ -565,6 +654,7 @@ def step(where, s, stick):
         else:
             s.stall -= 1
         return s
+    s.rng = (s.rng >> 1) ^ (0xB8 if s.rng & 1 else 0)
     _read_input(s, stick)
     s.swreq = 1 if stick & KEY or s.kpend else 0
     s.kpend = 0
@@ -574,6 +664,11 @@ def step(where, s, stick):
     if s.xfer:
         s.xfer -= 1
         return s
+    if s.shf:                                    # a shield forming, then the switch
+        s.shf -= 1
+        if not s.shf:
+            _switch_now(room, s)
+        return s
     if room.nlifts:
         s.ev_dy = elevator(room, s)
         if room.nlifts == 2:
@@ -581,12 +676,13 @@ def step(where, s, stick):
             s.ev_dy = elevator(room, s)
             _swap(room, s)
     _combat(room, s)
+    _away(s)
     room.locked = s.locked
     if s.dead:
         _death_step(room, s)
         return s
     _switch(room, s)
-    if s.xfer:
+    if s.xfer or s.shf:
         return s                                 # switched: paused while redrawing
     s = _physics(room, s)
     room = world.rooms[s.room]
@@ -934,7 +1030,10 @@ def _fire(room, s):
 
 
 def _hero_hit(s):
-    """HeroHit: one hit fewer; the last one zaps him."""
+    """HeroHit: one hit fewer; the last one zaps him. (Not while his shield
+    dissolves.)"""
+    if s.shd:
+        return
     s.hp = (s.hp - 1) & 0xFF
     if s.hp == 0:
         s.dead, s.dead_t = 1, 0
@@ -966,9 +1065,27 @@ def _switch(room, s):
         return
     if any(_both(room, s, _shaft_blocked)):
         return                                   # his drawing would meet a shaft
+    if getattr(s, f"hsh{s.act}"):                 # SwitchGo: a shield forms first
+        s.shf = FORM_FR
+        return
+    _switch_now(room, s)
+
+
+def _switch_now(room, s):
+    """SwitchNow: the hero in control waits (shielded if he has a shield
+    left, else exposed for twice as long); the next takes over."""
     _set_hero(s, s.act, s.px, s.py, s.facing)
     setattr(s, f"hhp{s.act}", s.hp)
+    if getattr(s, f"hsh{s.act}"):
+        setattr(s, f"hsh{s.act}", getattr(s, f"hsh{s.act}") - 1)
+        setattr(s, f"hph{s.act}", 1)
+        setattr(s, f"hst{s.act}", SHIELD_S)
+    else:
+        setattr(s, f"hph{s.act}", 2)
+        setattr(s, f"hst{s.act}", EXPOSE_S * 2)
     s.act = (s.act + 1) % 3
+    s.shd = DISSOLVE_FR if getattr(s, f"hph{s.act}") == 1 else 0
+    setattr(s, f"hph{s.act}", 0)
     s.hp = getattr(s, f"hhp{s.act}")
     s.inv = 0
     s.px, s.py, s.facing = _hero(s, s.act)

@@ -92,6 +92,12 @@ GLYPHS[BARRIER] = char(["0300", "0300", "3330", "0300", "0300", "0333", "0300", 
 GLYPHS[29] = char(["0300", "0000", "3030", "0300", "0000", "0303", "0300", "0000"])
 GLYPHS[30] = char(["0000", "0300", "0000", "0000", "0300", "0000", "0003", "0000"])
 GLYPHS[31] = char(["0000", "0000", "0000", "0300", "0000", "0000", "0000", "0000"])
+# a hero's shield (v56; Josh: yellow, pixelated, crawling like the energy
+# door): drawn round the hero being left, and round the one switched back
+# to while it dissolves; PF3 (the laser yellow while it shows), its rows
+# turning like the door's
+SHIELD = 46
+GLYPHS[SHIELD] = char(["3030", "0303", "3000", "0030", "0300", "3003", "0030", "3300"])
 # a cracked plate ('C'): Jake's ground slam breaks it (solid until then; the
 # 6502's Probe asks 'rbroke' for this code). A plate split by dark cracks,
 # a red glint in one (the warning colour: "this gives").
@@ -652,6 +658,7 @@ assert len(ROOMS) <= 8                      # rsolved has 8 slots
 lines.append(f"BARRIER = {BARRIER}")
 lines.append(f"CRACKED = {CRACKED}")
 lines.append(f"LIVE = {LIVE}")
+lines.append(f"SHIELD = {SHIELD}   ; a hero's shield (PF3: screen code SHIELD | $80)")
 lines.append(f"CRATE = {CRATE}   ; Max's crate: glyphs CRATE..CRATE+3 (TL, TR, BL, BR)")
 lines.append(f"WAVE_GLYPH = {WAVE_GLYPH}")
 # the Doom drone (player 3, 8 x 8): a hovering eye-pod with stub wings,
@@ -912,6 +919,8 @@ lines.append("st_nm1: .byte " + ",".join(str(b) for _, b in _nm) + "   ; ...and 
 _hearts = [k for k, ch in enumerate(STATUS_TEXT) if ch == "L"]
 _shields = [k for k, ch in enumerate(STATUS_TEXT) if ch == "S"]
 assert len(_hearts) == len(_shields) == 3 and STATUS_TEXT[0] == "H"
+lines.append("st_lv: .byte " + ",".join(str(k + 1) for k in _hearts) + "   ; each hero's lives digit")
+lines.append("st_sh: .byte " + ",".join(str(k + 1) for k in _shields) + "   ; ...and shields digit")
 # the icons: 8 x 8 hi-res (2 per colour clock)
 _HOURGLASS = [0x7E, 0x3C, 0x3C, 0x18, 0x18, 0x24, 0x5A, 0x7E]
 _SHIELD = [0x7E, 0x66, 0x42, 0x66, 0x66, 0x24, 0x18, 0x00]   # a cross on it (v52)
