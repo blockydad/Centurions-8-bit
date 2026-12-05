@@ -1848,11 +1848,11 @@ class StatusLine(RoomBase):
 
     def cell(self, im, col):
         """The 8 x 8 screen pixels of status line character 'col'."""
-        return im[218:226, 32 + 8 * col:40 + 8 * col]
+        return im[220:228, 32 + 8 * col:40 + 8 * col]
 
     def test_drawn_in_the_os_font_hearts_red_the_rest_blue(self):
         im = self.a.screen().astype(int)
-        band = im[218:226, 32:352]
+        band = im[220:228, 32:352]
         bg = np.median(band.reshape(-1, 3), axis=0)
         self.assertGreater(bg[2], bg[0] + 20)              # deep blue
         light = (band.sum(axis=2) > bg.sum() + 200)
@@ -1879,7 +1879,7 @@ class StatusLine(RoomBase):
         def red():
             for _ in range(40):
                 self.a.run(1)
-                if self.a.mem(self.a.lbl["P3MEM"] + 226)[0] if "P3MEM" in self.a.lbl else self.a.mem(0x3700 + 226)[0]:
+                if self.a.mem(self.a.lbl["P3MEM"] + 228)[0] if "P3MEM" in self.a.lbl else self.a.mem(0x3700 + 228)[0]:
                     r, g, b = self.cell(self.a.screen().astype(int), 2).reshape(-1, 3).mean(axis=0)
                     return r > b + 30
             return False
@@ -1893,7 +1893,7 @@ class StatusLine(RoomBase):
         on = []
         for _ in range(64):
             self.a.run(1)
-            on.append(self.a.mem(0x3700 + 226)[0] != 0)
+            on.append(self.a.mem(0x3700 + 228)[0] != 0)
         self.assertTrue(any(on) and not all(on))           # on and off
 
     def test_bar_survives_room_changes(self):
@@ -1927,21 +1927,30 @@ class StatusLine(RoomBase):
             worst = max(worst, (np.abs(im - im0).sum(axis=2) > 30).sum())
         self.assertLess(worst, 60)                          # (the lift's hum aside: still)
 
-    def test_bar_stays_clean_while_the_oof_plays(self):
+    def test_bar_stays_up_while_the_oof_plays(self):
         """The "oof" plays with interrupts off: no DLI to set the status
-        line up - so it's blank meanwhile (not the room's red and font),
-        and back after."""
+        line up. Since v54 (Josh, after v53: the bar shouldn't vanish) the
+        oof's own playback loop does it, in an idle line just above the
+        bar, and puts the room back in the top blank lines - the bar and
+        the room look exactly as before the hit, all through it."""
+        self.a.run(40)
+        im0 = self.a.screen().astype(int)
         self.a.poke(self.a.lbl["oof"], [1])
-        reds, blank = [], []
-        for _ in range(22):
+        for _ in range(24):
             self.a.run(1)
-            band = self.a.screen().astype(int)[218:226, 32:352]
-            reds.append(((band[..., 0] > band[..., 1] + 40) & (band[..., 0] > band[..., 2] + 40)
-                         & (band.sum(axis=2) > 150) & (band[..., 1] < 120)).sum())
-            blank.append(band.max() < 40)
-        self.assertGreaterEqual(blank.count(True), 12)     # blank while it plays
-        self.assertEqual([r for r, b in zip(reds, blank) if not b and r > 200], [])   # never a red bar
-        self.a.run(30)
+            im = self.a.screen().astype(int)
+            self.assertEqual((np.abs(im[24:228, 32:352] - im0[24:228, 32:352]).sum(axis=2) > 30).sum(), 0)
         self.assertTrue(self.show().startswith("H"))
-        band = self.a.screen().astype(int)[218:226, 32:352]
-        self.assertGreater(band[..., 2].mean(), band[..., 0].mean() + 20)   # the bar's back
+
+    def test_the_oof_sounds_as_booked(self):
+        """v54's playback loop does a little more work; the oof must still
+        sound as booked (v25, take 4): its length within 1.5% of the
+        booked one's (11224 samples at 44.1 kHz, v49-v53)."""
+        fmt = self.a.rec("/tmp/a8_oof54.raw")
+        self.a.poke(self.a.lbl["oof"], [1])
+        self.a.run(24)
+        self.a.rec(None)
+        x = self.a.pcm("/tmp/a8_oof54.raw", fmt)
+        act = np.nonzero(np.abs(x - np.median(x[:2000])) > 0.01)[0]
+        n = act[-1] - act[0]
+        self.assertTrue(11224 <= n <= 11224 * 1.015, n)

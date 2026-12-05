@@ -898,7 +898,7 @@ STATUS_TEXT = "H15:00  JAKE L5 S3  ACE L5 S3  MAX L5 S3"
 assert len(STATUS_TEXT) == 40
 def _code(ch):
     return ICON[ch] if ch in ICON else ord(ch) - 32
-lines.append(".segment \"RODATA\"")
+lines.append(".segment \"BANK0\"      ; (read only with bank 0 in - st_hpos stays fixed: PlayOof)")
 lines.append("status_tmpl: .byte " + ",".join(str(_code(ch)) for ch in STATUS_TEXT))
 lines.append("TIME_MIN = 15          ; the countdown starts here (placeholder, game time)")
 lines.append("FLASH_SECS = 60        ; ...and flashes red from here on (Josh, after v50)")
@@ -922,8 +922,9 @@ def _clocks(row):                                 # hi-res byte -> 4 colour cloc
 # hearts: players 0-2, normal width: the heart's colour clocks in bits 7-4
 lines.append("st_heart: .byte " + ",".join(
     f"${sum(1 << (7 - c) for c, on in enumerate(_clocks(r)) if on):02X}" for r in _HEART))
+lines.append(".segment \"RODATA\"")
 lines.append("st_hpos: .byte " + ",".join(str(48 + 4 * k) for k in _hearts) + ", 48   ; HPOSP0-3")
-lines.append(f"ST_ROW = {32 + 192 + 2}         ; its first line's row in player memory (VOFF + y)")
+lines.append(f"ST_ROW = {32 + 192 + 4}         ; its first line's row in player memory (VOFF + y; 4 blank lines first, v54)")
 lines.append("COL_STATBG = $90       ; status line: deep blue...")
 lines.append("COL_STATFG = $0C       ; ...light text")
 lines.append("COL_STHEART = $40      ; hearts' sprites: red (the icon: red hue, the text's brightness)")

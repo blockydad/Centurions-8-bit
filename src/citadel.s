@@ -297,6 +297,10 @@ sv_hp1:     .res 1          ; last set them (PlayOof puts them back: the status
 sv_sz1:     .res 1          ; line's DLI moved them, and with interrupts off
 sv_hp3:     .res 1          ; nothing else will)
 sv_sz3:     .res 1
+osmp:       .res 1          ; (PlayOof: the next sample, while its line idles;
+vjob:       .res 1          ;  the next job's window of VCOUNT,
+vend:       .res 1          ;  ...one past its end;
+oph:        .res 1          ;  which job: 0 status line, 1-2 room)
 owr:        .res 1          ; the shockwave as drawn last (DrawWaves): its row,
 owc:        .res 2          ; per front its first column and how many cells (0-2)
 own:        .res 2
@@ -333,18 +337,11 @@ dlist:
         .byte $04
         .endrepeat
         .byte $84                       ; (the last row: its DLI sets up...)
-        .byte $10                       ; 2 blank lines
+        .byte $30                       ; 4 blank lines (v54: the oof sets the
+                                        ;  status line up in them)
         .byte $42, <STATUS, >STATUS     ; ...the status line: mode 2 text (v50)
         .byte $41, <dlist, >dlist       ; wait for vertical blank, restart
-; while the "oof" plays (interrupts off: no DLI) - the status line blank
-dlist_oof:
-        .byte $70, $70, $70
-        .byte $44, <SCREEN, >SCREEN
-        .repeat 23
-        .byte $04
-        .endrepeat
-        .byte $10, $70
-        .byte $41, <dlist_oof, >dlist_oof
+
 
 .segment "RODATA"
 .include "citadel_assets.inc"
@@ -1518,6 +1515,13 @@ ShootOut:
 ; a fixed line, so the pause is always the same: OOF_FRAMES steps (this one
 ; and 15 more VBIs that never come). The model counts the same.
 OOF_BYTES  = 1001           ; 2002 samples = 4004 lines (tools/citadel/make_sound.py)
+; the idle lines' jobs (OofJob): a sample every 2 lines, or 3 now and then
+; (on the busiest lines the loop's work runs over) - so each job has a
+; window of lines (VCOUNT: line / 2), checked in every idle slot:
+OOF_V0     = 112            ; the status line's set-up: lines 224-227 (blank;
+                            ;  its text from 228)
+OOF_V1     = 4              ; the room back, in two halves: lines 8-29 (blank,
+OOF_V1E    = 15             ;  the playfield from 32)
 OOF_SYNC   = 50             ; start on line 100 (VCOUNT 50): ends on line 174,
                             ; 15 frames on, well before the VBI at 248
 PlayOof:
@@ -1527,12 +1531,8 @@ PlayOof:
         lda #0
         sta oof
         sta NMIEN                       ; no VBI while it plays
-        jsr StIconsOff                  ; ...the room's look back, the status line blank meanwhile -
-        lda #<dlist_oof                 ; no DLI to set it up (from the next
-        sta DLISTL                      ; frame: its display list is through)
-        lda #>dlist_oof
-        sta DLISTH
-        sei
+        jsr StIconsOff                  ; ...the room's look back (the loop below
+        sei                             ; sets the status line up, v54)
         lda #BANK_SOUND
         sta CARTBANK
         lda #<oof_sample
@@ -1554,6 +1554,12 @@ PlayOof:
         sta sfx_req,x
         dex
         bpl @stop
+        lda #OOF_V0                     ; (the idle lines' jobs: the first, the
+        sta vjob                        ;  status line's)
+        lda #OOF_V0 + 2
+        sta vend
+        lda #0
+        sta oph
 @sync:  lda VCOUNT
         cmp #OOF_SYNC
         bne @sync
@@ -1565,14 +1571,30 @@ PlayOof:
         lsr
         lsr
         ora #$10
-        sta WSYNC
-        sta WSYNC
+        sta osmp
+        sta WSYNC                       ; (a sample every other line - about:
+        lda VCOUNT                      ; the line between is idle. v54: in the
+        cmp vjob                        ; next job's window of lines it sets the
+        bcc @n1                         ; status line up, or puts the room back,
+        cmp vend                        ; as the DLI and VBI would - interrupts
+        bcs @n1                         ; are off)
+        jsr OofJob
+@n1:    sta WSYNC
+        lda osmp
         sta AUDC1
         txa
         and #$0F
         ora #$10
+        sta osmp
         sta WSYNC
-        sta WSYNC
+        lda VCOUNT
+        cmp vjob
+        bcc @n2
+        cmp vend
+        bcs @n2
+        jsr OofJob
+@n2:    sta WSYNC
+        lda osmp
         sta AUDC1
         iny
         bne @c
@@ -1592,6 +1614,71 @@ PlayOof:
         lda #$C0                        ; the VBI (and the status line's DLI) again
         sta NMIEN
         cli
+        rts
+
+; OofJob (PlayOof's idle lines, interrupts off; fixed bank - bank 2 is
+; in; A, the next sample, kept): in turn - just above the status line:
+; what its DLI sets up; in the top blank lines: the room's look back (the
+; VBI's copies), in two halves (each fits its idle line). Lines as NTSC
+; (262), as PlayOof's timing.
+OofJob:
+        pha
+        lda oph
+        beq @st
+        cmp #1
+        beq @r1
+        lda sv_hp0                      ; (half 2)
+        sta HPOSP0
+        sta HPOSP2
+        lda sv_hp1
+        sta HPOSP1
+        lda PCOLR2
+        sta COLPM2
+        lda #OOF_V0
+        sta vjob
+        lda #OOF_V0 + 2
+        sta vend
+        lda #0
+        sta oph
+        pla
+        rts
+@r1:    lda CHBAS                       ; (half 1)
+        sta CHBASE
+        lda COLOR1
+        sta COLPF1
+        lda COLOR2
+        sta COLPF2
+        lda PCOLR0
+        sta COLPM0
+        lda PCOLR1
+        sta COLPM1
+        lda #2                          ; (half 2: the next idle line)
+        sta oph
+        pla
+        rts
+@st:    lda #>FONTRAM                   ; (the status line)
+        sta CHBASE
+        lda #COL_STATBG
+        sta COLPF2
+        lda #COL_STATFG
+        sta COLPF1
+        lda #COL_STHEART
+        sta COLPM0
+        sta COLPM1
+        sta COLPM2
+        lda st_hpos
+        sta HPOSP0
+        lda st_hpos+1
+        sta HPOSP1
+        lda st_hpos+2
+        sta HPOSP2
+        lda #OOF_V1
+        sta vjob
+        lda #OOF_V1E
+        sta vend
+        lda #1                          ; (X untouched: it holds the byte's
+        sta oph                         ;  second sample)
+        pla
         rts
 
 ; HeroHit: an enemy hit the hero: one hit fewer; the last one zaps him
@@ -1715,7 +1802,10 @@ ShotHits:
 @no:    lda #0
         rts
 
-; Barrier: the dissolve once the room is done: every 8 frames a thinner
+; ---------------------------------------------------------------------------
+.segment "CODE0"            ; (bank 0: switched in all through play)
+
+; Barrier (CODE0 since v54: the fixed bank is full): the dissolve once the room is done: every 8 frames a thinner
 ; stage (glyphs 29-31), then gone (graphics only).
 Barrier:
         lda frames                      ; live floor: its arcs crawl the same
@@ -1779,8 +1869,6 @@ SetBarrier:
         bne @r
         rts
 
-; ---------------------------------------------------------------------------
-.segment "CODE0"            ; (bank 0: switched in all through play)
 
 ; SentryStep: the sentry patrols its stretch of floor, 1 px a frame: legs
 ; of (where it walks to, frames it then stands there), round and round
@@ -1922,10 +2010,8 @@ Dli:    pha
 StIconsOff:
         lda #0
         ldx #7
-@c:     sta P0MEM + ST_ROW,x
-        sta P0MEM + $100 + ST_ROW,x
-        sta P0MEM + $200 + ST_ROW,x
-        sta P3MEM + ST_ROW,x
+@c:     sta P3MEM + ST_ROW,x            ; (the hearts stay: v54, PlayOof sets
+                                        ;  the status line up itself)
         sta MMEM + ST_ROW,x
         dex
         bpl @c

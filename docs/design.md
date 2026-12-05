@@ -1373,6 +1373,25 @@ third time, escalating per encounter) is retired.
      drone died after an oof: not reproduced (an oof just before/at the
      drone's death: the door opens 75 frames after it dies, as always;
      the only pause is the oof's 17 frames) - to watch for in v53.
+     Josh, after v53: much better; the freeze not seen again. Asked: the
+     bar vanishing during the oof - can it stay?
+   - **v54: the status bar stays up through the oof**
+     (`dist/citadel_room_test_v54.car`, 145 tests). The oof plays with interrupts off,
+     one sample every 2 lines (WSYNC), so no DLI can set the bar up. Now
+     the playback loop does the DLI's and VBI's work itself in its idle
+     lines: each idle line reads VCOUNT and, inside the next job's window,
+     sets the status line up (just above it) or puts the room back (top
+     blank lines, in two halves). Windows, not exact lines: the original
+     loop already runs a line late on the busiest lines, so its position
+     drifts (a first try that counted lines landed them 10-14 lines off).
+     The bar moved down 2 lines (4 blank lines above it, not 2) so its
+     set-up window can't be missed. Result (emulator): the room and the
+     bar pixel-identical all through the oof; the oof 0.75% longer than
+     booked (11308 samples vs 11224 - about 1/8 of a semitone lower, if
+     audible at all; any extra work in the loop shifts some samples - two
+     thirds of a v54 draft's 1% came just from drawing the text line).
+     Josh to judge by ear; fallback: v53's blank bar.
+     Barrier moved to bank 0 (fixed bank full again).
    - **v47: Max's melee, and a room that needs it**
      (`dist/citadel_room_test_v47.car`, 133 tests; Josh, 2026-12-03).
      - **Shoulder charge:** on the ground, fire held, the stick one way then
