@@ -224,6 +224,17 @@ tentative - details to tinker with):**
 - **Space bar = shield + switch in one action:** a temporary shield
   forms around the Centurion being left (yellow, pixelated, moving like
   the energy door's crawl), then control switches.
+- **Switching back to a shielded Centurion (Josh, 2026-12-05):** his
+  shield shows only briefly, then quickly dissolves - he has to take
+  evasive action at once against whatever is active in his room (the room
+  was frozen as he left it, so its enemies pick up exactly where they
+  were). If his shield already ran out, see 1. below.
+- **Where the Centurions are together (Josh, 2026-12-05):** all three
+  stand together outside the hub; Max breaches; all three appear in the
+  hub together; then some mechanic (TBD) sends each to his own door. From
+  there to Doc Terror's inner hideout no two are ever in the same room.
+  Sharing a room otherwise (v55: walking back through doors) is only a
+  testing convenience until the forward-only doors (step 4).
 - Shields last a limited time; near expiry a warning along the top or
   bottom of the screen says another Centurion is about to be exposed and
   should be switched to.
@@ -1288,11 +1299,14 @@ third time, escalating per encounter) is retired.
         the next hero where he was left; other rooms frozen meanwhile;
      3. shield + switch: shield animation, per-shield timer, warning,
         expiry -> hit -> death after 5 s (10 s with no shields left);
+        switching back: the shield shows briefly, then dissolves;
      4. the rules of the way through: forward-only doors, room reset on
         death unless done, per-room "done" flags, reachability = exit
         from entrance;
-     5. briefing (placeholder text), Max's breach into the hub (three
-        exits), self-destruct countdown starts, doors seal;
+     5. briefing (placeholder text); all three outside the hub, Max's
+        breach, all three in the hub (three exits), a mechanic (TBD) to
+        disperse them to their doors; self-destruct countdown starts,
+        doors seal;
      6. three short solo paths to the citadel door; all three there:
         placeholder final-battle screen; time out / lives out: game over
         -> Continue screen.
