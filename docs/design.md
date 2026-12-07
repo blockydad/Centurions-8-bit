@@ -101,6 +101,31 @@ drive (or the SD-card disk emulation some multicarts offer).
 - Lifts take sprites too (lift 1 player 3, lift 2 the missiles), so each
   room trades lifts against enemies. The room generator gets these
   limits as rules per room type.
+- **Decisions (Josh, 2026-12-07):**
+  1. Flicker isn't ruled out: to be judged in a demo, in Altirra and then
+     on the real 800XL, before a ruling.
+  2. The heroes keep their 3 colours (3 players); sacrifices go elsewhere.
+  3. Lifts drawn as smooth character graphics (pre-shifted), freeing their
+     sprites - pending a test of the look and feel.
+  4. "Rooms in horizontal floors" is fine as a rule for busy rooms, but it
+     must not make floor reuse the only trick: the others stay in play.
+  5. Smooth (sprite) enemies: drones, sentries, chasers; coarse
+     (character) enemies: turrets, wall guns, hazards - drawn in a light
+     grey (a colour register of their own where the room allows, or a
+     colour change per band of rows) so they don't blend into walls and
+     floors. Josh wants to see the coarse ones in action.
+- **Shield polish (Josh's questions after v56, 2026-12-07):** a clearer
+  line round the hero (an outline drawn into a few characters, pixel-
+  aligned to him, its dashes marching); the yellow mustn't light the
+  room's border (PF3 to be kept for energy: lasers, the energy door, the
+  shield - the border and speckle on another register); a sound as the
+  shield forms (and dissolves).
+- **Rooms in bulk (Josh asked, 2026-12-07):** yes - a generator built on
+  the rules (each Centurion's moves, enemy limits, floors), every room
+  proven by the reach checker, rated (length, moves needed, danger) and
+  picked to climb in difficulty along each path; hand-made set pieces
+  mixed in. Rooms made offline and stored (compressed if need be), not
+  generated on the machine.
 
 ### Difficulty levels (Proposed, Josh asked if feasible: yes)
 - Chosen once on the start screen. Three levels, named after characters
