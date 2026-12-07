@@ -1440,6 +1440,23 @@ third time, escalating per encounter) is retired.
      thirds of a v54 draft's 1% came just from drawing the text line).
      Josh to judge by ear; fallback: v53's blank bar.
      Barrier moved to bank 0 (fixed bank full again).
+   - **v57: shield polish** (`dist/citadel_room_test_v57.car`, 159 tests; Josh's
+     questions after v56). (1) The shield is a thin outline round the
+     hero - a rounded box 12 px wide, 23 lines tall, pixel-aligned to him
+     - drawn with three missiles in the VBI (VShotsSh, src/heroes.s): M1
+     its left side, M0 its right side, M2 at quad width its top and
+     bottom; dashes marching round it every 4 frames; it flickers in as
+     it forms and out as it dissolves. While the hero's own shot is out
+     (M0), the right side isn't drawn; rooms with 2 lifts (missiles = the
+     second lift) show no outline - lifts become characters next. (A
+     first try drew it into 16 glyphs laid over the room's cells: too
+     slow - the game fell behind a frame - and it tore.) (2) The room
+     borders no longer use PF3 (the ice speckle in every room, as in the
+     combat rooms - the grey mountain border is gone), so turning PF3 the
+     laser yellow for the shield lights only the shield (and, in a lift
+     room, its pipe). (3) Sounds: "shield", a rising shimmer as it forms;
+     "unshield", a short falling crackle as it dissolves (tools/citadel/
+     sfx.py). RAM code now $0800-$1FFF.
    - **v56: step 3, shields and switching** (`dist/citadel_room_test_v56.car`, 156 tests).
      Space: a shield forms round the hero in control (16 frames, play
      paused; yellow - PF3 set to the laser yellow while it shows - its

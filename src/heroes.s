@@ -37,11 +37,15 @@ first:  .res 1              ; (Pick) the random first point
 pass:   .res 1              ; (Pick) 2: far and heading his way, 1: far
 sav:    .res 1
 cnt:    .res 1              ; (Pick) points on the route
-shi:    .res 1              ; (shield drawing) cell number
-shn:    .res 1              ; (shield drawing) cells to show
-sh_on:  .res 1              ; a shield is drawn, at:
-sh_c:   .res 1              ; ...its box's left column (may be -1)
-sh_r:   .res 1              ; ...and top row
+sh_on:  .res 1              ; a shield shows (PF3 yellow meanwhile)
+shv:    .res 1              ; ...its outline this frame (the VBI draws it)
+; (the VBI's own)
+shdrawn: .res 1             ; the outline is in the missiles, from line:
+shoy:   .res 1
+shkeep: .res 1              ; the missile bits that aren't the shield's
+shown:  .res 1              ; ...and those that are
+shn:    .res 1
+shbt:   .res 1
 
 .segment "RAMCODE"
 
@@ -55,6 +59,7 @@ SwitchGo:
         beq SwitchNow
         lda #FORM_FR
         sta shf
+        SFX "SHIELD"                    ; (v57) its shimmer
         rts
 
 ; Forming (each frame while shf, play paused): then the switch
@@ -418,46 +423,32 @@ Place:  ldx #7
 
 ; ---------------------------------------------------------------------------
 ; ShieldDraw (every frame; graphics only): the shield round the hero in
-; control while it forms (FORM_FR frames, before a switch) or dissolves
-; (switched back to a shielded hero) - a box of 5 x 3 cells round him,
-; cells appearing / going in a scattered order (sh_ord), on the room's open
-; cells only; in the laser yellow (PF3) meanwhile. Its glyph's rows turn
-; every 4 frames, like the energy door's.
+; control while it forms (FORM_FR frames before a switch, flickering in)
+; or dissolves (switched back to a shielded hero, flickering out). Sets
+; what the VBI draws (VShotsSh: a thin outline in the missiles, v57) and
+; PF3 the laser yellow meanwhile (the borders don't use PF3 since v57).
 ShieldDraw:
-        lda frames
-        and #3
-        bne @nr
-        ldx CHARRAM + SHIELD * 8 + 7
-        ldy #6
-@rot:   lda CHARRAM + SHIELD * 8,y
-        sta CHARRAM + SHIELD * 8 + 1,y
-        dey
-        bpl @rot
-        stx CHARRAM + SHIELD * 8
-@nr:    lda sh_on
-        beq @new
-        jsr ShErase                     ; the last one away
-        lda #1
-        sta sh_on                       ; (was drawn: the colour back, below)
-@new:   lda xfer
+        lda xfer
         bne @off
-        lda shf
+        ldx shf
         beq @d
-        lda #FORM_FR + 1                ; forming: one cell more a frame
-        sec
-        sbc shf
-        jmp @n
-@d:     lda shd
+        lda vis_f,x                     ; forming
+        jmp @v
+@d:     ldx shd
         beq @off
-        clc                             ; dissolving: one fewer every 2
-        adc #1
-        lsr
-@n:     cmp #16
-        bcc @c
-        lda #15
-@c:     sta shn
-        jmp ShPut
-@off:   lda sh_on                       ; none now: PF3 the room's own
+        cpx #DISSOLVE_FR                ; (dissolving: the sound, as it starts)
+        bne @nd
+        SFX "UNSHIELD"
+@nd:    lda vis_d,x
+@v:     sta shv
+        lda #1
+        sta sh_on
+        lda #COL_LASER
+        sta COLOR3
+        rts
+@off:   lda #0
+        sta shv
+        lda sh_on                       ; none now: PF3 the room's own
         beq @x
         lda #0
         sta sh_on
@@ -466,84 +457,93 @@ ShieldDraw:
         sta COLOR3
 @x:     rts
 
-; ShPut: the first shn cells of his shield box
-ShPut:  lda px
+; shown in which frames: forming (by shf, FORM_FR..1) and dissolving (by
+; shd, DISSOLVE_FR..1) - flickering in, steady, flickering out
+vis_f:  .byte 0, 1,1,1,1,1,1,1,1, 1,0,1,0,1,0,0,1
+vis_d:  .byte 0, 0,0,1,0,0,1,0,1,0,1, 0,1,0,1,1,0,1,1,1,1, 1,1,1,1,1,1,1,1,1,1
+.assert * - vis_d = DISSOLVE_FR + 1 && * - vis_f = FORM_FR + 1 + DISSOLVE_FR + 1, error, "vis tables"
+
+; VShotsSh (VBI; in place of VShots, rooms with fewer than 2 lifts): the
+; shots, then the shield's outline (shv) round him in the missiles - M1 its
+; left side, M2 (quad width) its top and bottom, M0 its right side unless
+; his own shot is out (M0 is his shot); M3 (the enemy's) untouched.
+VShotsSh:
+        jsr VShots
+        lda shdrawn                     ; last frame's away
+        beq @dr
+        lda shoy
+        clc
+        adc #VOFF
+        tax
+        ldy #SH_H
+@e:     lda MMEM,x
+        and shkeep
+        sta MMEM,x
+        inx
+        dey
+        bne @e
+        lda #0
+        sta shdrawn
+@dr:    lda shv
+        beq @x
+        lda px                          ; left side: x - 2
+        clc
+        adc #48 - 2
+        sta HPOSM1
+        adc #2                          ; top and bottom: x .. x + 7
+        sta HPOSM2
+        ldx #$C3                        ; (keeping M3 and his shot's M0)
+        lda #$30                        ; (M2 quad; M0 as VShots set it)
+        ldy s_on
+        beq @own
+        ldy s_dir
+        cpy #2
+        beq @sz
+        ora #$01
+        bne @sz
+@own:   lda px                          ; right side: x + 8
+        clc
+        adc #48 + 8
+        sta HPOSM0
+        ldx #$C0                        ; (keeping M3)
+        lda #$30
+@sz:    sta SIZEM
+        stx shkeep
+        txa
+        eor #$FF
+        sta shown                       ; the shield's bits
+        lda frames                      ; the march phase's lines
         lsr
         lsr
-        sec
-        sbc #1
-        sta sh_c
+        and #3
+        tay
+        lda sh_ph23,y
+        tay
         lda py
-        lsr
-        lsr
-        lsr
-        sta sh_r
-        lda #1
-        sta sh_on
-        lda #COL_LASER
-        sta COLOR3
-        lda #0
-        sta shi
-@l:     lda shi
-        cmp shn
-        bcs @x
+        sec
+        sbc #3
+        sta shoy
+        clc
+        adc #VOFF
         tax
-        ldy sh_ord,x
-        jsr ShCell
-        bcs @n
-        lda (rptr),y                    ; an open cell of the room, shown as is
-        cmp (sptr),y
-        bne @n
-        cmp #BARRIER
-        beq @n
-        tax
-        lda solid_tab,x
-        bne @n
-        lda #SHIELD | $80
-        sta (sptr),y
-@n:     inc shi
+        lda #SH_H
+        sta shn
+@l:     lda sh_mtab,y
+        and shown
+        sta shbt
+        lda MMEM,x
+        and shkeep
+        ora shbt
+        sta MMEM,x
+        inx
+        iny
+        dec shn
         bne @l
+        lda #1
+        sta shdrawn
 @x:     rts
 
-; ShErase: the shield box's cells back to the room's own
-ShErase:
-        lda #0
-        sta sh_on
-        lda #14
-        sta shi
-@l:     ldy shi
-        jsr ShCell
-        bcs @n
-        lda (sptr),y
-        cmp #SHIELD | $80
-        bne @n
-        lda (rptr),y
-        sta (sptr),y
-@n:     dec shi
-        bpl @l
-        rts
-
-; ShCell: Y = cell number (0-14) of the box -> sptr / rptr its row, Y its
-; column; carry set if it's off the screen
-ShCell: lda sh_c
-        clc
-        adc sh_dc,y
-        cmp #40
-        bcs @x
-        sta sav
-        lda sh_r
-        clc
-        adc sh_dr,y
-        cmp #24
-        bcs @x
-        jsr RowPtrs
-        ldy sav
-        clc
-@x:     rts
-
-sh_dc:  .byte 0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 0, 1, 2, 3, 4
-sh_dr:  .byte 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2
-sh_ord: .byte 7, 1, 13, 5, 9, 3, 11, 0, 14, 6, 2, 12, 8, 4, 10
+sh_ph23: .byte 0, SH_H, SH_H * 2, SH_H * 3
 
 ; ---------------------------------------------------------------------------
 ; Status (every frame): the countdown ticks a second every 60 frames,

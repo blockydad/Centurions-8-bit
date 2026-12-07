@@ -45,6 +45,10 @@ class RoomBase(unittest.TestCase):
 
     def setUp(self):
         self.a = Atari(heroes=self.HEROES_AT)
+        for _ in range(100):                 # (power-on: till the game runs)
+            if self.a.peek("frames"):
+                break
+            self.a.run(1)
         self.a.run(30)                       # boot and settle
 
     def tearDown(self):
@@ -882,36 +886,95 @@ class ThreePlaces(RoomBase):
 
 
 class Shields(RoomBase):
-    """v56 (Josh): space puts a shield round the hero in control - yellow,
-    crawling like the energy door - then the next takes over; switched
-    back to a shielded hero, his shield dissolves; the status line counts
-    each hero's shields and lives, and flashes the name of a hero away
-    whose shield is running out."""
+    """v56/v57 (Josh): space puts a shield round the hero in control - a
+    thin yellow outline round him (v57), its dashes marching - then the
+    next takes over; switched back to a shielded hero, his shield
+    dissolves; the status line counts each hero's shields and lives, and
+    flashes the name of a hero away whose shield is running out."""
     HEROES_AT = None
 
-    def shield_cells(self):
-        code = self.a.lbl["SHIELD"] | 0x80
-        return sum(1 for c in self.a.mem(0x2000, 960) if c == code)
+    def shield_bits(self):
+        """The shield's missile bits (M0-M2) set anywhere in the playfield."""
+        return sum(bin(b & 0x3F).count("1") for b in self.a.mem(self.a.lbl["MMEM"] + 32, 192))
+
+    def yellow(self, im):
+        """Pixels of the laser yellow ($1E) in a screenshot region."""
+        r, g, b = im[..., 0].astype(int), im[..., 1].astype(int), im[..., 2].astype(int)
+        return (r > 180) & (g > 200) & (b < 150)              # (~211, 229, 116)
+
+    def heard(self, frames, key_first=True):
+        from sfx import EFFECTS
+        spans = {n: (self.a.lbl["sfx_" + n], self.a.lbl["sfx_" + n] + 2 * len(f) + 1)
+                 for n, (c, f) in EFFECTS.items()}
+        heard = set()
+        for k in range(frames):
+            self.a.run(1, key=" " if key_first and k == 0 else None)
+            pl, ph = self.a.peek("sfx_pl", 4), self.a.peek("sfx_ph", 4)
+            for i in range(4):
+                ad = ph[i] << 8 | pl[i]
+                if ph[i]:
+                    heard |= {n for n, (lo, hi) in spans.items() if lo <= ad < hi}
+        return heard
 
     def test_the_shield_forms_round_him_then_the_switch(self):
         self.a.run(10)
         self.a.run(1, key=" ")
         self.a.run(12)
         self.assertEqual((self.a.peek("act"), self.a.peek("room")), (0, 2))   # not yet
-        self.assertGreater(self.shield_cells(), 6)
+        self.assertGreater(self.shield_bits(), 20)           # its outline, in the missiles
         self.assertEqual(self.a.mem(0x02C7)[0], 0x1E)        # the laser yellow
         self.a.run(12)
         self.assertEqual((self.a.peek("act"), self.a.peek("room")), (1, 4))
-        self.assertEqual(self.shield_cells(), 0)
+        self.assertEqual(self.shield_bits(), 0)
+
+    def test_the_shield_is_a_line_round_him(self):
+        """v57 (Josh: a clearer line round him): yellow on both sides of him
+        and above him, none on him, at most a thin line."""
+        self.a.run(10)
+        self.a.run(1, key=" ")
+        self.a.run(10)
+        px, py = self.a.peek("px"), self.a.peek("py")
+        im = self.a.screen()
+        def box(x0, x1, y0, y1):                 # (mode-4 x, playfield lines)
+            return self.yellow(im[24 + y0:24 + y1, 32 + 2 * x0:32 + 2 * x1])
+        self.assertGreater(box(px - 2, px - 1, py, py + 18).sum(), 10)        # left of him
+        self.assertGreater(box(px + 9, px + 10, py, py + 18).sum(), 10)       # right of him
+        self.assertGreater(box(px, px + 8, py - 3, py - 2).sum(), 4)          # above him
+        self.assertEqual(box(px - 6, px - 2, py, py + 18).sum(), 0)           # nothing outside
+        self.assertEqual(box(px, px + 8, py + 2, py + 17).sum(), 0)           # nor inside
+
+    def test_the_border_stays_put_while_the_shield_shows(self):
+        """v57 (Josh): the room's border doesn't light up in the shield's
+        yellow - Ace's room has no enemies, so its PF3 is grey otherwise."""
+        self.a.run(1, key=" ")
+        self.a.run(40)                                       # Ace, in room 4
+        self.a.run(1, key=" ")
+        self.a.run(10)                                       # his shield forming
+        self.assertEqual((self.a.peek("act"), self.a.peek("room")), (1, 4))
+        self.assertEqual(self.a.mem(0x02C7)[0], 0x1E)
+        im = self.a.screen()
+        border = np.concatenate([im[24:32, 32:352].reshape(-1, 3), im[24:216, 32:40].reshape(-1, 3),
+                                 im[24:216, 344:352].reshape(-1, 3)])
+        self.assertEqual(self.yellow(border[None]).sum(), 0)
+
+    def test_the_shield_sounds(self):
+        """v57 (Josh): a shimmer as it forms, a crackle as it dissolves."""
+        self.assertIn("shield", self.heard(10))              # space: it forms
+        self.a.run(30)                                       # (Ace)
+        self.a.run(1, key=" ")
+        self.a.run(30)                                       # (Max)
+        heard = self.heard(60)                               # space: Jake again,
+        self.assertEqual(self.a.peek("act"), 0)              # his shield dissolving
+        self.assertIn("unshield", heard)
 
     def test_switched_back_his_shield_dissolves(self):
         for _ in range(3):                                   # Ace, Max, Jake again
             self.a.run(1, key=" ")
             self.a.run(30)
         self.assertEqual((self.a.peek("act"), self.a.peek("room")), (0, 2))
-        self.assertGreater(self.shield_cells(), 0)           # still dissolving...
+        self.assertEqual(self.a.peek("sh_on"), 1)            # still dissolving...
         self.a.run(30)
-        self.assertEqual(self.shield_cells(), 0)             # ...gone
+        self.assertEqual((self.a.peek("sh_on"), self.shield_bits()), (0, 0))   # ...gone
         self.assertEqual(self.a.peek("shd"), 0)
 
     def test_status_counts_shields_and_lives(self):

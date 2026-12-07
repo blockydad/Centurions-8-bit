@@ -105,6 +105,12 @@ EFFECTS = {
     # 7. the energy door: a buzz that swells up, then is turned down over
     # the dissolve (Josh, v26: no punch at the start) - 32 frames
     "door":   (4, fx(BUZZ, [28, 30] * 16, ramp(1, 11, 10) + ramp(11, 1, 22))),
+    # the shield (Josh after v56): as it forms, a rising shimmer - a pure
+    # tone sweeping up, warbling between two close notes, swelling (16
+    # frames, the forming); as it dissolves, a short crackle falling away
+    "shield": (1, fx(PURE, [f + (3 if i % 2 else 0) for i, f in enumerate(ramp(90, 14, 16))],
+                     ramp(3, 10, 10) + [10, 9, 8, 6, 4, 2])),
+    "unshield": (1, fx([GRIT, NOISE] * 9, ramp(12, 60, 18), ramp(9, 1, 18))),
 }
 
 # The lifts' hum (Josh, v25: subtle, not harsh, cold machinery): a low pure

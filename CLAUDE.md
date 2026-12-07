@@ -14,8 +14,8 @@ numbered, linear instructions whenever something is needed from him.
   bank layout in docs/design.md: v23, moved to 128 KB in v38). Runs on Josh's
   real 800XL from his AVGCart; Josh tests in Altirra day to day.
 - **Code space:** bank 0 (CODE0) and the fixed bank (CODE) are full; new
-  code goes in `src/heroes.s`'s RAMCODE (bank 4, copied to RAM $1000 at
-  power-on; 4 KB).
+  code goes in `src/heroes.s`'s RAMCODE (bank 4, copied to RAM $0800 at
+  power-on; 6 KB).
 - **Build:** `tools/build.sh` → `build/citadel.car`. **Test:**
   `python3 -m unittest discover -s tests -v`. Tests drive the real cartridge
   on a headless 800XL through `tools/bin/a8run` (atari800 as a library,

@@ -92,12 +92,36 @@ GLYPHS[BARRIER] = char(["0300", "0300", "3330", "0300", "0300", "0333", "0300", 
 GLYPHS[29] = char(["0300", "0000", "3030", "0300", "0000", "0303", "0300", "0000"])
 GLYPHS[30] = char(["0000", "0300", "0000", "0000", "0300", "0000", "0003", "0000"])
 GLYPHS[31] = char(["0000", "0000", "0000", "0300", "0000", "0000", "0000", "0000"])
-# a hero's shield (v56; Josh: yellow, pixelated, crawling like the energy
-# door): drawn round the hero being left, and round the one switched back
-# to while it dissolves; PF3 (the laser yellow while it shows), its rows
-# turning like the door's
-SHIELD = 46
-GLYPHS[SHIELD] = char(["3030", "0303", "3000", "0030", "0300", "3003", "0030", "3300"])
+# A hero's shield (v57; Josh after v56: a clearer line round him): a thin
+# outline round his 8 x 20 - a rounded box 12 px wide and 23 lines tall -
+# drawn with three missiles (the fifth player: PF3, the laser yellow
+# while it shows): M1 its left side (x 0-1), M0 its right side (x 10-11),
+# M2 at quad width its top and bottom lines (x 2-9). Drawn as dashes that
+# march round it every 4 frames (sides a line at a time; the top and bottom
+# in 4-px halves, M2's two bits). SH_MTAB: per march phase, each line's
+# missile bits.
+SH_W, SH_H = 12, 23
+
+
+def _shield_mtab():
+    out = []
+    for ph in range(4):
+        # the sides, in order round it (clockwise): (line, bit)
+        right = [(1, 0x02)] + [(y, 0x01) for y in range(2, 21)] + [(21, 0x02)]
+        left = [(21, 0x04)] + [(y, 0x08) for y in range(20, 1, -1)] + [(1, 0x04)]
+        rows = [0] * SH_H
+        for n, (y, bit) in enumerate(right + left):
+            if (n - ph) % 4 < 2:
+                rows[y] |= bit
+        # top: left half, right half; bottom: right half, left half
+        for k, (y, bit) in enumerate([(0, 0x20), (0, 0x10), (22, 0x10), (22, 0x20)]):
+            if (k + ph // 2) % 2 == 0:
+                rows[y] |= bit
+        out += rows
+    return out
+
+
+SH_MTAB = _shield_mtab()
 # a cracked plate ('C'): Jake's ground slam breaks it (solid until then; the
 # 6502's Probe asks 'rbroke' for this code). A plate split by dark cracks,
 # a red glint in one (the warning colour: "this gives").
@@ -167,10 +191,8 @@ def cell_code(i, r, c):
         return BG_CODE[i](r, c)
     if sym in "#x":
         border = r in (0, len(room) - 1) or c in (0, len(room[0]) - 1)
-        if border:
-            if ROOMS[i].get("drone") or ROOMS[i].get("sentry"):
-                return 20 + (r + c) % 2             # (combat room: ice speckle)
-            return INVERSE | (26 + (r + c) % 2)     # the mountain around the base
+        if border:                                  # ice speckle (v57: in every room -
+            return 20 + (r + c) % 2                 # PF3 is kept for energy: the shield)
         return 1 if sym == "#" else 3
     if sym == "B":
         return BARRIER
@@ -658,7 +680,6 @@ assert len(ROOMS) <= 8                      # rsolved has 8 slots
 lines.append(f"BARRIER = {BARRIER}")
 lines.append(f"CRACKED = {CRACKED}")
 lines.append(f"LIVE = {LIVE}")
-lines.append(f"SHIELD = {SHIELD}   ; a hero's shield (PF3: screen code SHIELD | $80)")
 lines.append(f"CRATE = {CRATE}   ; Max's crate: glyphs CRATE..CRATE+3 (TL, TR, BL, BR)")
 lines.append(f"WAVE_GLYPH = {WAVE_GLYPH}")
 # the Doom drone (player 3, 8 x 8): a hovering eye-pod with stub wings,
@@ -874,6 +895,9 @@ lines.append("; sound effects (tools/citadel/sfx.py): per frame AUDC, AUDF; AUDC
 for i, (name, (ch, frames)) in enumerate(EFFECTS.items()):
     lines.append(f"SFX_{name.upper()} = {i + 1}   ; channel {ch}")
     lines.append(f"SFXCH_{name.upper()} = {ch - 1}")
+lines.append('.segment "RAMCODE"    ; (v57) the shield outline: missile bits per march phase and line')
+lines.append(f"SH_H = {SH_H}   ; the outline's lines")
+lines.append("sh_mtab: .byte " + ",".join(f"${b:02X}" for b in SH_MTAB))
 lines.append('.segment "SFXDATA"    ; (v50: kept in bank 3, copied to RAM at power-on -')
 lines.append("                      ; banks 0 and 15 are full; the VBI plays them from RAM)")
 for name, (ch, frames) in EFFECTS.items():
