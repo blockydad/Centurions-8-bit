@@ -10,8 +10,9 @@
 ;                      on the status line; then a hit, and exposed
 ;   exposed   (hph 2): EXPOSE_S seconds (twice that if he had no shield
 ;                      left), his name flashing fast; then he dies
-;   down      (hph 3): he died away: a life fewer, back at his room's
-;                      entrance, the room as new (safe till switched to)
+;   he dies away: a life fewer, back at his room's entrance, the room as
+;                      new - and exposed again (v58, Josh): another life
+;                      every LOSS_S seconds till he's switched to
 ; These timers stand in for his room's enemies (Josh, 2026-12-05): nothing
 ; runs off screen. A room someone waits in keeps only its lifts, door and
 ; which enemies are left (SNAP); coming into it again, its enemies are put
@@ -25,6 +26,7 @@ LIVES       = 5         ; per hero (placeholder: the status line's hearts)
 SHIELD_S    = 30        ; seconds a shield holds (placeholder, game time)
 WARN_S      = 10        ; ...the last ones: his name flashes
 EXPOSE_S    = 5         ; exposed: seconds till he dies (x2 with no shield)
+LOSS_S      = 10        ; (v58) died away, unswitched to: a life every this
 FORM_FR     = 16        ; frames the shield takes to form (play paused)
 DISSOLVE_FR = 30        ; frames it takes to dissolve, switched back to him
 FOE_GAP     = 40        ; px: enemies put back at least this far from him
@@ -178,14 +180,16 @@ Away:
 @x:     rts
 
 ; Down: hero X died away: a life fewer; back at his room's entrance, his
-; room as new (keeps X)
+; room as new, and exposed again: another life in LOSS_S s (keeps X)
 Down:   lda hlv,x
         beq @z
         dec hlv,x
 @z:     lda #HERO_HP
         sta hhp0,x
-        lda #3
+        lda #2
         sta hph,x
+        lda #LOSS_S
+        sta hst,x
         lda arrive
         sta hx0,x
         lda #ARRIVE_Y

@@ -1440,6 +1440,14 @@ third time, escalating per encounter) is retired.
      thirds of a v54 draft's 1% came just from drawing the text line).
      Josh to judge by ear; fallback: v53's blank bar.
      Barrier moved to bank 0 (fixed bank full again).
+   - **v58: the dissolving shield's sound; lives keep going** (`dist/citadel_room_test_v58.car`, 159 tests; Josh after
+     v57). "unshield" is now tonal - the forming shimmer's mirror: a pure
+     tone gliding down with the same warble, fading in and out like the
+     energy door's dissolving (30 frames) - not a dry crack. A hero who
+     dies away is no longer safe till switched to: back at his room's
+     entrance and exposed again, he loses another life every LOSS_S = 10
+     seconds (placeholder) till he's switched to, his name flashing fast.
+     (The grey-to-blue border of v57 went unnoticed - fine.)
    - **v57: shield polish** (`dist/citadel_room_test_v57.car`, 159 tests; Josh's
      questions after v56). (1) The shield is a thin outline round the
      hero - a rounded box 12 px wide, 23 lines tall, pixel-aligned to him

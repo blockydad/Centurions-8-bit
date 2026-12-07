@@ -360,6 +360,7 @@ def _set_room(room, s):
 SHIELDS, LIVES = 3, 5
 SHIELD_S, WARN_S, EXPOSE_S = 30, 10, 5
 FORM_FR, DISSOLVE_FR, FOE_GAP = 16, 30, 40
+LOSS_S = 10              # (v58) died away, unswitched to: a life every this
 
 # what a room someone waits in keeps (the cartridge's snap_a, in order)
 SNAP = ["ev_y", "ev_t", "ev_s", "e2_y", "e2_t", "e2_s",
@@ -445,11 +446,12 @@ def _away(s):
 
 def _down(s, k):
     """Down: hero k died away: a life fewer; back at his room's entrance,
-    the room as new."""
+    the room as new, and exposed again: another life in LOSS_S s (v58)."""
     if getattr(s, f"hlv{k}"):
         setattr(s, f"hlv{k}", getattr(s, f"hlv{k}") - 1)
     setattr(s, f"hhp{k}", HERO_HP)
-    setattr(s, f"hph{k}", 3)
+    setattr(s, f"hph{k}", 2)
+    setattr(s, f"hst{k}", LOSS_S)
     _set_hero(s, k, ARRIVE["left"][0], ARRIVE_Y, 0)
     setattr(s, f"rsnap{getattr(s, f'hroom{k}')}", 0)
 

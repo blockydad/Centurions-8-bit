@@ -865,14 +865,17 @@ class ModelMatchesCartridge(unittest.TestCase):
 
     def test_a_shield_runs_out_then_he_dies_away(self):
         """Away, Jake's shield holds SHIELD_S seconds, then a hit; EXPOSE_S
-        seconds later he dies: a life fewer, back at his room's entrance."""
+        seconds later he dies: a life fewer, back at his room's entrance -
+        and (v58, Josh) another life every LOSS_S seconds till switched to."""
         p = away_inputs(pm.SHIELD_S - 1)
         self.assertEqual((p.s.hph0, p.s.hst0, p.s.hhp0), (1, 1, pm.HERO_HP))
         p.press(0, 60)
         self.assertEqual((p.s.hph0, p.s.hst0, p.s.hhp0), (2, pm.EXPOSE_S, pm.HERO_HP - 1))
         p.press(0, pm.EXPOSE_S * 60)
-        self.assertEqual((p.s.hph0, p.s.hhp0, p.s.hlv0, p.s.hx0, p.s.rsnap2),
-                         (3, pm.HERO_HP, pm.LIVES - 1, 18, 0))
+        self.assertEqual((p.s.hph0, p.s.hst0, p.s.hhp0, p.s.hlv0, p.s.hx0, p.s.rsnap2),
+                         (2, pm.LOSS_S, pm.HERO_HP, pm.LIVES - 1, 18, 0))
+        p.press(0, pm.LOSS_S * 60)                       # still not switched to
+        self.assertEqual((p.s.hph0, p.s.hst0, p.s.hlv0), (2, pm.LOSS_S, pm.LIVES - 2))
         p.press(0, 2)
         p.press(K)                                       # Max next; then Jake, as new
         p.until(lambda s: not s.shf and not s.xfer, 0)
@@ -896,7 +899,8 @@ class ModelMatchesCartridge(unittest.TestCase):
         self.assertEqual((p.s.act, p.s.shf, p.s.hph0, p.s.hst0), (1, 0, 2, pm.EXPOSE_S * 2))
         p.until(lambda s: not s.xfer, 0)
         p.press(0, pm.EXPOSE_S * 2 * 60 + 60)
-        self.assertEqual((p.s.hph0, p.s.hlv0), (3, pm.LIVES - 1))
+        self.assertEqual((p.s.hph0, p.s.hlv0), (2, pm.LIVES - 1))   # (exposed again:
+        self.assertIn(p.s.hst0, (pm.LOSS_S, pm.LOSS_S - 1))         #  the next life)
         self.check(p.seq, "no shields left")
 
     def test_switched_back_his_shield_takes_no_hits_while_it_dissolves(self):

@@ -107,10 +107,14 @@ EFFECTS = {
     "door":   (4, fx(BUZZ, [28, 30] * 16, ramp(1, 11, 10) + ramp(11, 1, 22))),
     # the shield (Josh after v56): as it forms, a rising shimmer - a pure
     # tone sweeping up, warbling between two close notes, swelling (16
-    # frames, the forming); as it dissolves, a short crackle falling away
+    # frames, the forming); as it dissolves (v58, Josh: tonal, not a dry
+    # crack; fading in and out like the energy door's dissolving) - the
+    # shimmer's mirror: a pure tone gliding down from where the forming
+    # ended, the same warble, swelling in and dying away (30 frames)
     "shield": (1, fx(PURE, [f + (3 if i % 2 else 0) for i, f in enumerate(ramp(90, 14, 16))],
                      ramp(3, 10, 10) + [10, 9, 8, 6, 4, 2])),
-    "unshield": (1, fx([GRIT, NOISE] * 9, ramp(12, 60, 18), ramp(9, 1, 18))),
+    "unshield": (1, fx(PURE, [f + (3 if i % 2 else 0) for i, f in enumerate(ramp(16, 70, 30))],
+                       ramp(1, 8, 8) + ramp(8, 1, 22))),
 }
 
 # The lifts' hum (Josh, v25: subtle, not harsh, cold machinery): a low pure
