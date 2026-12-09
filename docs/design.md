@@ -1448,6 +1448,11 @@ third time, escalating per encounter) is retired.
      entrance and exposed again, he loses another life every LOSS_S = 10
      seconds (placeholder) till he's switched to, his name flashing fast.
      (The grey-to-blue border of v57 went unnoticed - fine.)
+     Josh, 2026-12-09: the dissolving sound is booked; the off-screen
+     death behaviour is liked. Known: a hero with 0 lives plays on (game
+     over comes with step 6); in a lift room the lifts' pipes turn yellow
+     while a shield shows (they're PF3) - to go with the lift rework
+     (lifts and pipes as character graphics, off PF3).
    - **v57: shield polish** (`dist/citadel_room_test_v57.car`, 159 tests; Josh's
      questions after v56). (1) The shield is a thin outline round the
      hero - a rounded box 12 px wide, 23 lines tall, pixel-aligned to him
