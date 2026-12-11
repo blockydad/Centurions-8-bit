@@ -1464,7 +1464,9 @@ third time, escalating per encounter) is retired.
      scenery - its route ends where its floor meets a wall or step (Josh
      prefers that to passing behind it); the left crawler's route crosses
      the step: to fix (it also shows the flicker more, over the step's
-     bright cells). Asked: bolts in yellow / orange / red?
+     bright cells). Decided (Josh, 2026-12-10): patrolling enemies stop at
+     steps; the guns' bolts in the laser yellow (PF3, as every shot - one
+     colour for all fire, kept simple and cheap). Both for v60.
    - **v58: the dissolving shield's sound; lives keep going** (`dist/citadel_room_test_v58.car`, 159 tests; Josh after
      v57). "unshield" is now tonal - the forming shimmer's mirror: a pure
      tone gliding down with the same warble, fading in and out like the
