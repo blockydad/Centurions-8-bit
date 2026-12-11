@@ -4,7 +4,8 @@ candidate is put in spare RAM and channel 3 of the sound player pointed at
 it, and the emulator's output recorded to a WAV. (v47: poking the sound
 chip directly from outside fought the player and chopped the sound.)
 
-Usage: python3 tools/citadel/audition.py OUTDIR   (candidates: drone_candidates.py)
+Usage: python3 tools/citadel/audition.py OUTDIR [MODULE]
+  (candidates: MODULE.CANDS - default drone_candidates; files PREFIX_name.wav)
 """
 import sys, wave, numpy as np
 sys.path[:0] = ["tests", "tools/harness", "tools/citadel"]
@@ -13,7 +14,9 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/snd"
 os.makedirs(OUT, exist_ok=True)
 import test_physics_model as M
 from a8 import Atari
-from drone_candidates import CANDS
+import importlib
+_mod = importlib.import_module(sys.argv[2] if len(sys.argv) > 2 else "drone_candidates")
+CANDS, PREFIX = _mod.CANDS, getattr(_mod, "PREFIX", "drone")
 p = M.Planner(); M.to_room_4(p)
 a = Atari(); a.run(30)
 for st in p.seq:
@@ -30,7 +33,7 @@ for name, frames in CANDS.items():
     a.rec(None)
     x = a.pcm(f"{OUT}/{name}.raw", fmt)
     x = x - np.median(x)
-    with wave.open(f"{OUT}/drone_{name}.wav", "wb") as w:
+    with wave.open(f"{OUT}/{PREFIX}_{name}.wav", "wb") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(fmt[0])
         w.writeframes((np.clip(x * 2.5, -1, 1) * 32000).astype(np.int16).tobytes())
     n = fmt[0] // 60
