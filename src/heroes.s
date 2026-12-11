@@ -245,6 +245,7 @@ GoRoom: pha
         ldx act
         sta hroom,x
 Enter:  jsr SetRoom                     ; (fresh, his position his respawn point)
+        jsr HallEnter                   ; (PF2, the display list's DLIs: testhall.s)
         ldx room
         lda rsnap,x
         beq @draw
@@ -432,6 +433,7 @@ Place:  ldx #7
 ; what the VBI draws (VShotsSh: a thin outline in the missiles, v57) and
 ; PF3 the laser yellow meanwhile (the borders don't use PF3 since v57).
 ShieldDraw:
+        jsr HallStep                    ; (the test hall's guns: testhall.s)
         lda xfer
         bne @off
         ldx shf
@@ -473,6 +475,7 @@ vis_d:  .byte 0, 0,0,1,0,0,1,0,1,0,1, 0,1,0,1,1,0,1,1,1,1, 1,1,1,1,1,1,1,1,1,1
 ; his own shot is out (M0 is his shot); M3 (the enemy's) untouched.
 VShotsSh:
         jsr VShots
+        jsr HallVbi                     ; (the test hall's enemies: testhall.s)
         lda shdrawn                     ; last frame's away
         beq @dr
         lda shoy
@@ -555,6 +558,7 @@ sh_ph23: .byte 0, SH_H, SH_H * 2, SH_H * 3
 ; shields; the hero in control's name in inverse; a hero away whose
 ; shield is running out: his name flashes (fast once exposed).
 Status:
+        jsr HallKey                     ; (T: the test hall: testhall.s)
         inc tfr
         lda tfr
         cmp #60

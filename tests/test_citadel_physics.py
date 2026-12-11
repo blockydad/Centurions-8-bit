@@ -1002,6 +1002,88 @@ class Shields(RoomBase):
         self.assertEqual(len(names), 2)                      # ...and back
 
 
+class TestHall(RoomBase):
+    """v59 (Josh, 2026-12-07): T puts the heroes in the test hall, a room to
+    judge the enemy tricks: player 3 reused in three bands of the screen
+    (a DLI above each new band), two enemies sharing it by turns in the
+    middle band, and light-grey wall guns firing bolts. All harmless for
+    now. T again: back to the game's start."""
+    HEROES_AT = None
+
+    def enter(self):
+        self.a.run(2, key="t")
+        self.a.run(20)
+        self.assertEqual((self.a.peek("room"), self.a.peek("act"), self.a.peek("px")), (6, 0, 18))
+
+    def test_t_puts_them_in_the_test_hall_and_back(self):
+        self.enter()
+        self.assertEqual(list(self.a.peek("hroom", 3)), [6, 6, 6])
+        self.a.run(2, key="t")
+        self.a.run(20)
+        self.assertEqual((self.a.peek("room"), list(self.a.peek("hroom", 3))), (2, [r for r, _, _ in START]))
+
+    def test_its_display_list_cuts_the_screen_into_bands(self):
+        dl = self.a.lbl["dlram"]
+        self.assertEqual(self.a.mem(0x0230)[0] | self.a.mem(0x0231)[0] << 8, dl)   # (in RAM)
+        self.assertEqual([r for r in range(1, 23) if self.a.mem(dl + 5 + r)[0] & 0x80], [])
+        self.enter()
+        self.assertEqual([r for r in range(1, 23) if self.a.mem(dl + 5 + r)[0] & 0x80], [10, 16])
+        self.a.run(2, key="t")
+        self.a.run(20)
+        self.assertEqual([r for r in range(1, 23) if self.a.mem(dl + 5 + r)[0] & 0x80], [])
+
+    def test_player_3_shows_an_enemy_in_each_band(self):
+        """Each band's enemy is drawn where its band puts player 3, each in
+        its band's colour (three different colours on screen at once)."""
+        self.enter()
+        self.a.run(31)
+        im = self.a.screen()
+        en_x, en_y = self.a.peek("en_x", 4), self.a.lbl["en_y"]
+        ys = self.a.mem(en_y, 4)
+        hp = [self.a.mem(0xD000 + 3)[0], *self.a.peek("dl_hp", 2)]   # (HPOSP3 can't be read back)
+        cols = []
+        for k, e in ((0, 0), (2, 3)):
+            x = en_x[e] + 3                                          # (its widest row: line 3)
+            cols.append(tuple(int(v) for v in im[24 + ys[e] + 3, 32 + 2 * x]))
+        mid = [e for e in (1, 2) if self.a.peek("dl_hp") - 48 == en_x[e]]
+        self.assertEqual(len(mid), 1)                                # the one shown this frame
+        x = en_x[mid[0]] + 3
+        cols.insert(1, tuple(int(v) for v in im[24 + ys[mid[0]] + 3, 32 + 2 * x]))
+        self.assertEqual(len(set(cols)), 3, cols)
+        for c in cols:
+            self.assertGreater(sum(c), 150, cols)                    # (not the dark background)
+
+    def test_the_middle_band_shares_player_3_by_turns(self):
+        self.enter()
+        self.a.run(30)
+        xs = []
+        for _ in range(4):
+            self.a.run(1)
+            xs.append(self.a.peek("dl_hp"))
+        self.assertNotEqual(xs[0], xs[1])                          # one, the other,
+        self.assertEqual(abs(xs[0] - xs[2]), 2)                    # each moving on
+
+    def test_the_wall_guns_fire_bolts(self):
+        self.enter()
+        bolt = self.a.lbl["GUN"] + 4
+        where = []
+        for _ in range(40):
+            self.a.run(1)
+            scr = self.a.mem(0x2000, 960)
+            where.append([i for i, c in enumerate(scr) if c == bolt])
+        self.assertTrue(any(where))                                # a bolt out...
+        moved = [w for w in where if w]
+        self.assertNotEqual(moved[0], moved[-1])                   # ...moving
+        self.assertEqual(self.a.mem(0x02C6)[0], 0x0C)              # PF2: their light grey
+
+    def test_its_enemies_are_harmless_and_the_game_keeps_pace(self):
+        self.enter()
+        f0 = self.a.peek("frames")
+        self.a.run(200, right=True)
+        self.assertEqual((self.a.peek("frames") - f0) & 0xFF, 200)  # a step every frame
+        self.assertEqual((self.a.peek("hp"), self.a.peek("dead")), (2, 0))
+
+
 class SecondLift(RoomBase):
     """Room 1's second lift (lift B, x 132..147): drawn with the missiles."""
 

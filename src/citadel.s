@@ -499,9 +499,9 @@ start:
         lda #BANK_PLAY                  ; rooms and the code in bank 0
         sta CARTBANK                    ; (CODE0): bank 0, for play
 
-        lda #<dlist
+        lda #<dlram                     ; (v59: the display list from RAM)
         sta SDLSTL
-        lda #>dlist
+        lda #>dlram
         sta SDLSTL+1
         lda #>CHARRAM
         sta CHBAS
@@ -600,9 +600,9 @@ start:
         dey
         bpl @ic
         jsr StatusInit                  ; the status line's text
-        lda #<Dli                       ; its display list interrupt
-        sta VDSLST
-        lda #>Dli
+        lda #<DliR                      ; its display list interrupt (v59:
+        sta VDSLST                      ; DliR, then Dli: testhall.s)
+        lda #>DliR
         sta VDSLST+1
         lda #7                          ; deferred vertical blank -> Vbi
         ldx #>Vbi
@@ -1862,7 +1862,8 @@ ShotHits:
         rts
 
 ; ---------------------------------------------------------------------------
-.segment "CODE0"            ; (bank 0: switched in all through play)
+.segment "RAMCODE"          ; (was CODE0 in bank 0 till v59: run from RAM now,
+                            ; to make room in bank 0 for rooms)
 
 ; Barrier (CODE0 since v54: the fixed bank is full): the dissolve once the room is done: every 8 frames a thinner
 ; stage (glyphs 29-31), then gone (graphics only).
@@ -5052,3 +5053,4 @@ init:   rts
         .word init                      ; init address
 
 .include "heroes.s"
+.include "testhall.s"

@@ -53,6 +53,9 @@ class Reachability(unittest.TestCase):
     def test_room_5_breach(self):
         self.check_room(5)
 
+    def test_room_6_test_hall(self):
+        self.check_room(6)
+
     def test_the_window_needs_maxs_crate(self):
         # Control (Josh, 2026-12-03): with the crate left where it starts,
         # the window - and the right door - are out of reach from the left.

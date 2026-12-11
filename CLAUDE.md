@@ -13,9 +13,10 @@ numbered, linear instructions whenever something is needed from him.
 - **Target:** stock 800XL; 128 KB XEGS cartridge (.car type 14, `src/cart128.cfg`;
   bank layout in docs/design.md: v23, moved to 128 KB in v38). Runs on Josh's
   real 800XL from his AVGCart; Josh tests in Altirra day to day.
-- **Code space:** bank 0 (CODE0) and the fixed bank (CODE) are full; new
-  code goes in `src/heroes.s`'s RAMCODE (bank 4, copied to RAM $0800 at
-  power-on; 6 KB).
+- **Code space:** the fixed bank (CODE) is full; new code goes in RAMCODE
+  (`src/heroes.s`, `src/testhall.s`; bank 4, copied to RAM $0800 at
+  power-on; 6 KB). Since v59 the old bank-0 code runs from RAM too and
+  bank 0 holds rooms; the display list runs from RAM (dlram).
 - **Build:** `tools/build.sh` → `build/citadel.car`. **Test:**
   `python3 -m unittest discover -s tests -v`. Tests drive the real cartridge
   on a headless 800XL through `tools/bin/a8run` (atari800 as a library,

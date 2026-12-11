@@ -238,6 +238,55 @@ ROOMS.append(
          # there, as it assumes a room's other challenges done)
          crate=dict(col=12, row=20, solved=24)))
 
+# The test hall (v59, Josh 2026-12-07: a room to judge the enemy tricks in
+# Altirra and on the 800XL before they become rules). Not on any path:
+# T on the keyboard puts all three heroes here (and T again back to the
+# game's start). Three floors - the ground, a middle walkway (top 128), a
+# top walkway (top 80) - joined by steps. On each floor, smooth enemies
+# reusing player 3 (a band of the screen each: the display list changes
+# its position and colour between the floors); on the middle floor two
+# that share player 3 by turns (flicker). And coarse enemies: wall guns
+# (character graphics, light grey - PF2 is that grey in this room) firing
+# along each floor. For now they're all for the look: harmless.
+ROOMS.append(
+    dict(name="test hall", background="panels", exits=dict(),
+         map=[
+             "########################################",  # 0
+             "#......................................#",  # 1
+             "#......................................#",  # 2
+             "#......................................#",  # 3
+             "#......................................#",  # 4   band 0 (lines 0-87): a skimmer
+             "#......................................#",  # 5   over the top walkway
+             "#......................................#",  # 6
+             "#......................................#",  # 7
+             "#......................................#",  # 8
+             "#......................................#",  # 9   gun (right wall) fires left
+             "#.........=============================#",  # 10  top walkway (top 80)
+             "#......................................#",  # 11  band 1 (lines 88-135): two
+             "#......................................#",  # 12  crawlers on the middle walkway,
+             "#=====.................................#",  # 13  by turns; step up (top 104)
+             "######.................................#",  # 14
+             "######.................................#",  # 15  gun (right wall) fires left
+             "#===========================...........#",  # 16  middle walkway (top 128)
+             "#......................................#",  # 17  band 2 (lines 136-191): a
+             "#......................................#",  # 18  skimmer over the ground
+             "#..............................====....#",  # 19  step up (top 152)
+             "#..............................####....#",  # 20
+             "#..............................####....#",  # 21  gun (left wall) fires right
+             "#======================================#",  # 22  floor (top 176)
+             "########################################",  # 23
+         ],
+         elevators=[],
+         spawn=(18, 156),
+         # the wall guns: (row, col, which way they fire: 1 right, -1 left)
+         guns=[(21, 0, 1), (15, 39, -1), (9, 39, -1)],
+         # the bands of player 3: (first line, colour, its enemies); each
+         # enemy: (shape, y, x from, x to); two in a band: by turns
+         bands=[(0, 0xC8, [("skimmer", 58, 40, 140)]),
+                (88, 0x36, [("crawler", 120, 12, 60), ("crawler", 120, 70, 104)]),
+                (136, 0x68, [("skimmer", 150, 20, 116)])]))
+TEST_HALL = len(ROOMS) - 1
+
 # Josh (after v34): arriving through a door, a hero gets room to get his
 # bearings - no enemy right on top of him, at least in the early rooms of
 # Dominion Descent (harsher drops may come later in that phase). Checked
@@ -301,7 +350,10 @@ def door_rows(room, side):
 
 def entries(i):
     """Where Jake stands on arriving in room i: (x, y) per door with a
-    neighbour behind it (feet on the floor below the door)."""
+    neighbour behind it (feet on the floor below the door); a room without
+    doors (the test hall): its spawn."""
+    if "spawn" in ROOMS[i] and not ROOMS[i]["exits"]:
+        return [ROOMS[i]["spawn"]]
     out = []
     for side in ("left", "right"):
         if side in ROOMS[i]["exits"]:

@@ -1440,6 +1440,24 @@ third time, escalating per encounter) is retired.
      thirds of a v54 draft's 1% came just from drawing the text line).
      Josh to judge by ear; fallback: v53's blank bar.
      Barrier moved to bank 0 (fixed bank full again).
+   - **v59: the test hall** (`dist/citadel_room_test_v59.car`, 166 tests; Josh
+     2026-12-07: a room to judge the enemy tricks before they become
+     rules). T on the keyboard puts the three heroes in it (room 6, no
+     doors); T again, back to the game's start. Three floors joined by
+     steps. **Player 3 reused in three bands** (top walkway, middle
+     walkway, ground): the display list now runs from RAM (dlram,
+     src/testhall.s) so a room can have DLIs of its own - one on the row
+     above each new band sets player 3's position and colour for it; a
+     skimmer above the top walkway (green), two crawlers on the middle
+     walkway sharing player 3 by turns, a frame each (**the flicker
+     sample**, orange), a skimmer over the ground (purple). **Coarse
+     enemies:** three wall guns set in the walls, light grey (PF2 is $0C
+     in this room - so the walkways' end lights are grey here too), each
+     firing a bolt along its floor every 2 s that moves a cell (4 px)
+     every 2 frames, its muzzle flashing. All harmless for now: for the
+     look. Lifts as character graphics: not yet (next). Code: the old
+     bank-0 code (CODE0) now runs from RAM too, making room in bank 0
+     for more rooms.
    - **v58: the dissolving shield's sound; lives keep going** (`dist/citadel_room_test_v58.car`, 159 tests; Josh after
      v57). "unshield" is now tonal - the forming shimmer's mirror: a pure
      tone gliding down with the same warble, fading in and out like the
