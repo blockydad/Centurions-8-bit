@@ -1440,6 +1440,16 @@ third time, escalating per encounter) is retired.
      thirds of a v54 draft's 1% came just from drawing the text line).
      Josh to judge by ear; fallback: v53's blank bar.
      Barrier moved to bank 0 (fixed bank full again).
+   - **After v66 (Josh, 2026-12-11): booked** - the jammer machine's look,
+     its shield, its charges and their sound. To do: in real rooms its
+     charges need more speed and angle variety. Bug: in the example room
+     Jake and Ace start in the pocket under the walkway, left of the step,
+     and can't get out (only Max, starting right of it, can play the room)
+     - not meant; and the reach checker didn't catch it (it proves a room
+     with every hero's moves together; per-hero proof is needed). Music:
+     Josh takes the suggestion - full 4-channel music on the title,
+     briefing and game-over screens; in boss battles 2-channel music with
+     the effects trimmed to the essentials (tried on the first boss).
    - **v66: the jammer as a mini-boss** (`dist/citadel_room_test_v66.car`;
      Josh after v65, Altirra and 800XL). The jammer room (room 7, J) is now
      its own room: the machine (v65's box and lamp colours, kept) hangs
