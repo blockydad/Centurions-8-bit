@@ -1157,6 +1157,48 @@ class LiftChars(RoomBase):
         self.assertEqual(int((abs(before[ev - 100 + 8:] - during[ev - 100 + 8:]).sum(2) > 30).sum()), 0)
 
 
+class InnerHallAfterV61(RoomBase):
+    """Josh, after v61 (Altirra): in the two-lift room nobody could shoot
+    (a rule from when the second lift was the missiles); and coming in,
+    the shafts were broken till each lift had been all the way up and down
+    (the room's drawing wiped them; only the rows by the lift got redrawn)."""
+    HEROES_AT = [(1, 60, 156), (1, 40, 156), (1, 20, 156)]
+
+    def test_he_can_shoot_in_the_two_lift_room(self):
+        self.assertEqual((self.a.peek("room"), self.a.peek("nlifts")), (1, 2))
+        self.a.run(1, fire=True)
+        self.a.run(1)
+        self.a.run(12)
+        self.assertEqual(self.a.peek("s_on"), 1)
+
+    def pipe_gaps(self):
+        """Lines missing from each lift's pipe, between its top and the floor."""
+        im = self.a.screen().astype(int)[24:216, 32:352]
+        gaps = 0
+        for x0 in (76, 132):
+            col = im[:, 2 * (x0 + 5)]                          # (through the pipe)
+            grey = np.abs(col - np.array([137, 137, 137])).sum(1) < 40   # (the machinery grey)
+            ys = np.nonzero(grey[:176])[0]
+            if len(ys):
+                gaps += sum(1 for y in range(ys.min(), 176) if not grey[y])
+        return gaps
+
+    def test_the_shafts_are_whole_coming_back_to_the_room(self):
+        """Coming back to a room someone waits in, its lifts are where they
+        were - mid-shaft - and their pipes whole at once."""
+        self.a.place([(1, 60, 156), (5, 18, 156), (2, 18, 156)])
+        self.a.run(100)                                            # (lifts on the way up)
+        for _ in range(3):                                         # Ace, Max, Jake again
+            self.a.run(1, key=" ")
+            self.a.run(25)
+        self.assertEqual((self.a.peek("room"), self.a.peek("act")), (1, 0))
+        top = self.a.peek("vy0", 2)
+        self.assertTrue(any(8 < y < 160 for y in top), top)       # (a lift mid-shaft)
+        for _ in range(20):
+            self.a.run(1)
+            self.assertEqual(self.pipe_gaps(), 0)
+
+
 class CaveWaves(RoomBase):
     """v60 (Josh, on the 800XL): in the outer cave the dive's waves showed on
     one side only and vanished early (never drawn over the cave's rock,

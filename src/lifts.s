@@ -10,7 +10,7 @@
 ; rest of the pipe VPipe's, as before. A line at a time, as the lift's
 ; position (vy0, vy1: the main loop's, a frame behind) moves.
 
-.export LIFTG, P3MEM, vy0, lift_code, l_x, lo_r
+.export LIFTG, P3MEM, vy0, lift_code, l_x, lo_r, pipe_code_l, pipe_code_r, s_on, vr0, vr1, vrow, vrend, lo_sp
 
 .segment "RAMCODE"
 
@@ -41,7 +41,12 @@ LiftsReset:
 ; reaches into it: lines 5-7). Elsewhere: the pipe's middle two cells by
 ; how far down the cell the pipe starts (from the lift's top + 4); the
 ; outer two the room's own where the lift was last frame.
-VLifts: ldx #0
+VLifts: lda xfer                        ; a room being drawn (or redrawn):
+        beq @k0                         ; all of each lift's rows again once
+        lda #$FF                        ; it's done (Transfer's copy of the
+        sta lo_r                        ; map wipes the shafts - v61 fix)
+        sta lo_r + 1
+@k0:    ldx #0
 @k:     cpx nlifts
         bcc @go
         rts

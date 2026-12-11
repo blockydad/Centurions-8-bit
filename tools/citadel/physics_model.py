@@ -966,7 +966,7 @@ def _fire(room, s):
     if s.slam or s.kick or s.charge:
         return
     if not s.aiming:
-        if not s.fedge or room.nlifts == 2:
+        if not s.fedge:                          # (v61: in a 2-lift room too)
             return
         s.aiming, s.aim_t, s.pend = 1, 0, 0
         s.mprev, s.mwin = s.dir, 0               # (a side already held doesn't count)

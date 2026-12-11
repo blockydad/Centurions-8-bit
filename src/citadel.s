@@ -1363,10 +1363,8 @@ FireStep:
         lda aiming
         bne @aim
         lda fedge                       ; ---- fire pressed: arm out ----
-        beq @r0
-        jsr TwoLifts
-        bne @go                         ; (a 2-lift room has no missiles free)
-@r0:    rts
+        bne @go                         ; (v61: in a 2-lift room too - the
+@r0:    rts                             ;  lifts no longer use the missiles)
 @go:    lda #1
         sta aiming
         lda #0

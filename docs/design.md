@@ -1440,6 +1440,19 @@ third time, escalating per encounter) is retired.
      thirds of a v54 draft's 1% came just from drawing the text line).
      Josh to judge by ear; fallback: v53's blank bar.
      Barrier moved to bank 0 (fixed bank full again).
+   - **v62: fixes after v61** (`dist/citadel_room_test_v62.car`; Josh in
+     Altirra). (1) Nobody could shoot in the two-lift room: a rule from
+     when the second lift was the missiles - gone (cartridge and model).
+     (2) Coming back to a room someone waits in, its lifts are mid-shaft
+     (kept), and their pipes were broken till each lift had been all the
+     way up and down: the room's drawing (Transfer) wiped them after the
+     lifts were drawn, and only the rows by each lift were redrawn - now
+     while a room is being drawn the lifts are redrawn whole once it's
+     done. (3) Josh: Jake can't reach the two-lift room - as designed now
+     (each Centurion his own path): it's past the live floor (Ace's hop)
+     and the breach (Max's charge). But the reach checker proves each room
+     with every hero's moves; with the per-Centurion paths (steps 4-6) it
+     must prove each room with its own Centurion's moves only.
    - **v61: the lifts as character graphics** (`dist/citadel_room_test_v61.car`, 171 tests).
      Each lift is a slab of characters (16 px, 4 lines, bottom corners
      off) drawn in fixed glyphs, one set per line its top can be at in its
