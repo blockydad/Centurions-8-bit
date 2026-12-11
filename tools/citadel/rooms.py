@@ -247,7 +247,8 @@ ROOMS.append(
 # its position and colour between the floors); on the middle floor two
 # that share player 3 by turns (flicker). And coarse enemies: wall guns
 # (character graphics, light grey - PF2 is that grey in this room) firing
-# along each floor. For now they're all for the look: harmless.
+# along each floor. For now they're all for the look: harmless. (v60, Josh:
+# a patrolling enemy stops at steps - its route stays off scenery.)
 ROOMS.append(
     dict(name="test hall", background="panels", exits=dict(),
          map=[
@@ -283,7 +284,7 @@ ROOMS.append(
          # the bands of player 3: (first line, colour, its enemies); each
          # enemy: (shape, y, x from, x to); two in a band: by turns
          bands=[(0, 0xC8, [("skimmer", 58, 40, 140)]),
-                (88, 0x36, [("crawler", 120, 12, 60), ("crawler", 120, 70, 104)]),
+                (88, 0x36, [("crawler", 120, 24, 60), ("crawler", 120, 70, 104)]),
                 (136, 0x68, [("skimmer", 150, 20, 116)])]))
 TEST_HALL = len(ROOMS) - 1
 

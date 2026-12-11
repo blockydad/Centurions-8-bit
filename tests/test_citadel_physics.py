@@ -1064,17 +1064,56 @@ class TestHall(RoomBase):
         self.assertEqual(abs(xs[0] - xs[2]), 2)                    # each moving on
 
     def test_the_wall_guns_fire_bolts(self):
+        """Each gun fires a bolt that glides 2 px every frame (v60, Josh on
+        the 800XL: 4 px every 2nd frame looked doubled), in the laser
+        yellow (inverse: PF3), and is gone when it meets something solid."""
         self.enter()
-        bolt = self.a.lbl["GUN"] + 4
-        where = []
-        for _ in range(40):
+        xs = []
+        for _ in range(140):
             self.a.run(1)
-            scr = self.a.mem(0x2000, 960)
-            where.append([i for i, c in enumerate(scr) if c == bolt])
-        self.assertTrue(any(where))                                # a bolt out...
-        moved = [w for w in where if w]
-        self.assertNotEqual(moved[0], moved[-1])                   # ...moving
-        self.assertEqual(self.a.mem(0x02C6)[0], 0x0C)              # PF2: their light grey
+            xs.append(self.a.peek("g_x"))                      # the ground gun's
+        out = [x for x in xs if x != 0xFF]
+        self.assertGreater(len(out), 20)
+        self.assertTrue(all(b - a == 2 for a, b in zip(out, out[1:]) if b != 0xFF and a != 0xFF and b > a))
+        run = [x for x in xs[xs.index(out[0]):] if x != 0xFF]
+        self.assertEqual(run[1] - run[0], 2)                       # every frame
+        self.assertEqual(self.a.mem(0x02C7)[0], 0x1E)              # PF3: the laser yellow
+        self.assertEqual(self.a.mem(0x02C6)[0], 0x0C)              # PF2: the guns' grey
+        self.assertLess(max(out), 31 * 4)                          # stopped by the step
+
+    def dive(self):
+        """Jump, fire, then down: a dive; till the hero lands (slam 1)."""
+        self.a.run(10)
+        self.a.run(6, up=True)
+        self.a.run(1, fire=True)
+        self.a.run(1, down=True, fire=True)
+        for _ in range(60):
+            self.a.run(1)
+            if self.a.peek("slam") == 1:
+                break
+
+    def test_waves_and_bolts_leave_nothing_behind(self):
+        """v60 (Josh, on the 800XL): the dive's waves run along the row the
+        guns fire along; nothing may stay stuck there once they're gone."""
+        self.enter()
+        row0 = self.a.mem(0x2000 + 21 * 40, 40)
+        for _ in range(5):                                         # dive after dive,
+            self.dive()                                            # bolts crossing
+            self.a.run(15)
+        for _ in range(400):                                       # all quiet again
+            self.a.run(1)
+            if self.a.peek("wv_t") == 0 and self.a.peek("g_x") == 0xFF:
+                break
+        self.assertEqual(bytes(self.a.mem(0x2000 + 21 * 40, 40)), bytes(row0))
+
+    def test_the_crawler_stays_off_the_step(self):
+        """(Josh, 2026-12-10) a patrolling enemy stops at steps."""
+        self.enter()
+        xs = []
+        for _ in range(120):
+            self.a.run(1)
+            xs.append(self.a.peek("en_x", 2)[1])
+        self.assertGreaterEqual(min(xs), 24)                       # the step ends at x 23
 
     def test_its_enemies_are_harmless_and_the_game_keeps_pace(self):
         self.enter()
@@ -1082,6 +1121,29 @@ class TestHall(RoomBase):
         self.a.run(200, right=True)
         self.assertEqual((self.a.peek("frames") - f0) & 0xFF, 200)  # a step every frame
         self.assertEqual((self.a.peek("hp"), self.a.peek("dead")), (2, 0))
+
+
+class CaveWaves(RoomBase):
+    """v60 (Josh, on the 800XL): in the outer cave the dive's waves showed on
+    one side only and vanished early (never drawn over the cave's rock,
+    codes 96 up, since v35); they run out both ways there too."""
+
+    def test_the_waves_run_both_ways_over_the_rock(self):
+        self.a.run(10)
+        self.a.run(6, up=True)
+        self.a.run(1, fire=True)
+        self.a.run(1, down=True, fire=True)
+        for _ in range(60):
+            self.a.run(1)
+            if self.a.peek("slam") == 1:
+                break
+        cols = set()
+        for _ in range(40):
+            self.a.run(1)
+            row = self.a.mem(0x2000 + 21 * 40, 40)
+            cols |= {c for c, v in enumerate(row) if 40 <= v <= 45}
+        x = self.a.peek("px") // 4
+        self.assertTrue(cols and min(cols) <= x - 8 and max(cols) >= x + 8, (x, sorted(cols)))
 
 
 class SecondLift(RoomBase):

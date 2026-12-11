@@ -16,7 +16,7 @@
 ; The display list runs from RAM since v59 (dlram), so a room can have
 ; DLIs of its own; DliR, the DLI, sends the status line's on to Dli.
 
-.export dlram, en_x, en_y, dl_hp, GUN, band_col, g_b
+.export dlram, en_x, en_y, dl_hp, GUN, band_col, g_x
 
 .segment "RAMCODE"
 
@@ -40,8 +40,7 @@ gi:     .res 1              ; (the gun being done)
 ty:     .res 1
 g_t:    .res NGUNS          ; frames till each gun fires
 g_f:    .res NGUNS          ; frames its muzzle still flashes
-g_b:    .res NGUNS          ; its bolt's column ($FF: none)
-g_s:    .res NGUNS          ; the screen code under its bolt
+g_x:    .res NGUNS          ; its bolt's x ($FF: none)
 en_x:   .res NEN            ; each enemy's x, and which way it goes
 en_d:   .res NEN
 dl_hp:  .res 2              ; player 3's position in bands 1 and 2
@@ -97,7 +96,7 @@ HallEnter:
         sta dlram + 5,x
         ldx #NGUNS - 1
 @g:     lda #$FF
-        sta g_b,x
+        sta g_x,x
         lda #0
         sta g_f,x
         txa                             ; (staggered: 30, 70, 110 frames)
@@ -122,8 +121,8 @@ HallEnter:
 @x:     rts
 
 ; HallStep (each frame, Main; graphics only): the wall guns - each fires a
-; bolt every 2 s (if its last one is gone), its muzzle flashing; bolts
-; move a cell every 2 frames till they meet something solid.
+; bolt every 2 s (if its last one is gone), its muzzle flashing; a bolt
+; glides 2 px a frame (v60) till it meets something solid.
 HallStep:
         lda room
         cmp #TEST_HALL
@@ -141,23 +140,31 @@ HallStep:
         jsr GunDir
         sta (sptr),y
         ldx gi
-@nf:    lda frames                      ; its bolt
-        and #1
-        bne @nb
-        lda g_b,x
-        bmi @nb
+@nf:    lda g_x,x                       ; its bolt
+        cmp #$FF
+        beq @nb
         jsr BoltMove
         ldx gi
 @nb:    dec g_t,x
         bne @n
         lda #120
         sta g_t,x
-        lda g_b,x
-        bpl @n                          ; (its last bolt still out)
-        lda #8                          ; fire: the flash, a bolt
+        lda g_x,x
+        cmp #$FF
+        bne @n                          ; (its last bolt still out)
+        lda #8                          ; fire: the flash, a bolt by the gun
         sta g_f,x
         lda gun_col,x
-        sta g_b,x
+        asl
+        asl
+        ldy gun_dir,x
+        bmi @fl
+        adc #4
+        bne @fs
+@fl:    sec
+        sbc #4
+@fs:    sta g_x,x
+        jsr BoltDraw
         jsr GunCell
         lda #GUN + 2
         jsr GunDir
@@ -189,41 +196,87 @@ GunDir: ldx gi
         adc #1
         rts
 
-; BoltMove: gun gi's bolt a cell on, or gone if the next cell is solid
+; BoltMove: gun gi's bolt 2 px on - or gone, if that runs it into
+; something solid (its front cell, in the room's map)
 BoltMove:
-        lda gun_row,x
-        jsr RowPtrs
+        jsr BoltErase
         ldx gi
-        ldy g_b,x
-        tya
-        cmp gun_col,x
-        beq @mv                         ; (still at the gun: nothing under it)
-        lda g_s,x
-        sta (sptr),y
-@mv:    tya
+        lda gun_dir,x
+        bmi @l
+        lda g_x,x
         clc
-        adc gun_dir,x
+        adc #2
+        sta g_x,x
+        adc #3                          ; (its front: its right end)
+        bne @f
+@l:     lda g_x,x
+        sec
+        sbc #2
+        sta g_x,x
+@f:     lsr
+        lsr
         tay
         cpy #40
         bcs @end
         lda (rptr),y
-        sty ty
         tax
         lda solid_tab,x
-        ldx gi
-        ldy ty
-        cmp #0
         bne @end
+        jmp BoltDraw
+@end:   ldx gi
+        lda #$FF
+        sta g_x,x
+        rts
+
+; BoltErase: gun gi's bolt's cells back to the room's own (where still the
+; bolt's) -> sptr / rptr its row
+BoltErase:
+        ldx gi
+        lda gun_row,x
+        jsr RowPtrs
+        ldx gi
+        lda g_x,x
+        lsr
+        lsr
+        tay
+        jsr @one
+        iny
+@one:   cpy #40
+        bcs @x
         lda (sptr),y
-        sta g_s,x
-        lda #GUN + 4
+        cmp #(GUN + 4) | $80
+        bcc @x
+        cmp #(GUN + 7) | $80
+        bcs @x
+        lda (rptr),y
         sta (sptr),y
-        tya
-        sta g_b,x
+@x:     rts
+
+; BoltDraw: gun gi's bolt at its x: whole in a cell, or 2 px in - split
+; over two (laser yellow: PF3, inverse)
+BoltDraw:
+        ldx gi
+        lda gun_row,x
+        jsr RowPtrs
+        ldx gi
+        lda g_x,x
+        lsr
+        lsr
+        tay
+        lda g_x,x
+        and #2
+        bne @h
+        lda #(GUN + 4) | $80
+        sta (sptr),y
         rts
-@end:   lda #$FF
-        sta g_b,x
-        rts
+@h:     lda #(GUN + 5) | $80
+        sta (sptr),y
+        iny
+        cpy #40
+        bcs @x
+        lda #(GUN + 6) | $80
+        sta (sptr),y
+@x:     rts
 
 ; HallVbi (VBI, after the shots; rooms with fewer than 2 lifts): the test
 ; hall's smooth enemies - each moves a pixel a frame back and forth along

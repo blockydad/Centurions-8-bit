@@ -185,7 +185,12 @@ GLYPHS[GUN + 0] = char(["1100", "1300", "1333", "1333", "1300", "1100", "1100", 
 GLYPHS[GUN + 1] = char(["0011", "0031", "3331", "3331", "0031", "0011", "0011", "0011"])
 GLYPHS[GUN + 2] = char(["1100", "1302", "1332", "1332", "1302", "1100", "1100", "1100"])
 GLYPHS[GUN + 3] = char(["0011", "2031", "2331", "2331", "2031", "0011", "0011", "0011"])
-GLYPHS[GUN + 4] = char(["0000", "0000", "0330", "3333", "3333", "0330", "0000", "0000"])
+# the bolt (v60: laser yellow, PF3 - screen codes inverse; it glides 2 px a
+# frame, Josh on the 800XL: 4 px every 2nd frame looked doubled): whole in a
+# cell, or 2 px in - split over two cells (first, second)
+GLYPHS[GUN + 4] = char(["0000", "0000", "0000", "3333", "3333", "0000", "0000", "0000"])
+GLYPHS[GUN + 5] = char(["0000", "0000", "0000", "0033", "0033", "0000", "0000", "0000"])
+GLYPHS[GUN + 6] = char(["0000", "0000", "0000", "3300", "3300", "0000", "0000", "0000"])
 SOLID = {1: 1, 2: 1, 3: 1, LIVE: 1, 20: 1, 21: 1, 24: 1, 25: 1, INVERSE | 26: 1, INVERSE | 27: 1,
          GUN: 1, GUN + 1: 1, GUN + 2: 1, GUN + 3: 1}
 # everything else (background, the pipe) is air
@@ -850,8 +855,8 @@ for k in range(2):
             lcols[key].append(v)
 cols["wp_x"], cols["wp_y"] = wp_x, wp_y
 cols["sn_px"], cols["sn_pw"] = sn_px, sn_pw
-cols["rm_pf3"] = [COL_LASER if room.get("drone") or room.get("sentry") else COLORS["PF3"]
-                  for room in ROOMS]
+cols["rm_pf3"] = [COL_LASER if room.get("drone") or room.get("sentry") or room.get("guns")
+                  else COLORS["PF3"] for room in ROOMS]
 # PF2: the hot accent; in the test hall the coarse enemies' light grey (v59)
 cols["rm_pf2"] = [COL_COARSE if room.get("guns") else COLORS["PF2"] for room in ROOMS]
 for k, vals in list(cols.items()) + list(lcols.items()):
@@ -938,6 +943,11 @@ _SHAPES = {
 }
 for _b, _e in _ens:
     assert _bands[_b][0] + 2 <= _e[1] and _e[1] + 8 <= (_bands[_b + 1][0] - 2 if _b < 2 else 192), _e
+    # (Josh, 2026-12-10) a patrolling enemy stops at steps and walls: its
+    # whole route clear of the room's solid cells
+    for _y in range(_e[1], _e[1] + 8):
+        for _x in range(_e[2], _e[3] + 8):
+            assert _TH["map"][_y // 8][_x // 4] == ".", (_e, _x, _y)
 lines.append(f"NEN = {len(_ens)}")
 lines.append("en_band: .byte " + ",".join(str(b) for b, _ in _ens))
 lines.append("en_two: .byte " + ",".join(str(int(len(_bands[b][2]) == 2)) for b, _ in _ens) + "   ; (its band has two: by turns)")

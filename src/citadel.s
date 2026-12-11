@@ -2764,13 +2764,9 @@ DrawWaves:
 @dn:    dex
         bpl @dr
 @x:     rts
-@put:   pha                             ; (never over a waiting hero's drawing)
-        lda (sptr),y
-        cmp #HGLYPH
-        pla
-        bcs @p
-        sta (sptr),y
-@p:     rts
+@put:   sta (sptr),y                    ; (v60: over any cell - till v59 not
+        rts                             ; over codes 96 up, which kept the
+                                        ; waves off the cave's rock)
 @back:  cpy #40
         bcs @b
         lda (sptr),y

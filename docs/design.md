@@ -1440,6 +1440,21 @@ third time, escalating per encounter) is retired.
      thirds of a v54 draft's 1% came just from drawing the text line).
      Josh to judge by ear; fallback: v53's blank bar.
      Barrier moved to bank 0 (fixed bank full again).
+   - **v60: fixes from the 800XL** (`dist/citadel_room_test_v60.car`, 169 tests).
+     The guns' bolts glide 2 px every frame (no more doubled look), in the
+     laser yellow (PF3 - the test hall's PF3 is the laser yellow now, as
+     in the combat rooms), whole in a cell or split over two like the
+     waves; a bolt puts back the room's own cells, where they're still
+     the bolt's - no more stuck pieces of wave. The waves draw over any
+     cell (the cave's rock too: both ways, all the way out). The left
+     crawler's route starts after the step; make_assets checks every
+     band enemy's route stays off scenery.
+     Josh asked (2026-12-10): could the ground floor's skimmer fly a more
+     irregular path, rising and dipping too - more erratic with the
+     difficulty (Lucy calm, Traumatizer, Uniborg wild)? Yes: within its
+     band's lines (a band enemy can't leave its band), driven by the
+     random numbers (rng) - speed changes, pauses, dips and climbs - with
+     a per-difficulty table of how often and how far. Not built yet.
    - **v59: the test hall** (`dist/citadel_room_test_v59.car`, 166 tests; Josh
      2026-12-07: a room to judge the enemy tricks before they become
      rules). T on the keyboard puts the three heroes in it (room 6, no
