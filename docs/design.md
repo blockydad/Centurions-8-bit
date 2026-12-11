@@ -1440,6 +1440,28 @@ third time, escalating per encounter) is retired.
      thirds of a v54 draft's 1% came just from drawing the text line).
      Josh to judge by ear; fallback: v53's blank bar.
      Barrier moved to bank 0 (fixed bank full again).
+   - **v61: the lifts as character graphics** (`dist/citadel_room_test_v61.car`, 171 tests).
+     Each lift is a slab of characters (16 px, 4 lines, bottom corners
+     off) drawn in fixed glyphs, one set per line its top can be at in its
+     cell (44 glyphs from LIFTG, some in the waiting heroes' old slots) -
+     the VBI only writes screen codes (src/lifts.s); its pipe as before.
+     Player 3 and the missiles are no longer the lifts': in lift rooms
+     player 3 is free and the hero's shots and the shield outline work in
+     the two-lift room too. **Colours:** PF3 is the laser yellow in every
+     room (shots, the shield); the pipes, the lifts and the cave's rock
+     are PF2 - the room's machinery grey ($0A) in rooms with lifts or rock
+     (their walkways' end lights grey there too, as in the test hall) -
+     so the shield's yellow no longer lights the shafts. At the bottom
+     (top level with the floor) the slab is drawn over the floor's top 4
+     lines (4 more glyphs); for the 3 frames it reaches 1-3 lines into
+     the floor row as it starts up, only its part above shows. The VBI
+     draws the lifts first, each cell once a frame with its final code,
+     and only the rows that can have changed (where it is and was, 2 below).
+     Lessons (each caught by the tests): filling 8 glyphs per lift each
+     frame made the VBI too long - the game missed a step at a door; old
+     cells put back, then pipe, then lift, left a row empty when the beam
+     showed it between; redrawing all 21 rows each frame still missed a
+     step switching out of a lift room.
    - **v60: fixes from the 800XL** (`dist/citadel_room_test_v60.car`, 169 tests).
      The guns' bolts glide 2 px every frame (no more doubled look), in the
      laser yellow (PF3 - the test hall's PF3 is the laser yellow now, as

@@ -248,8 +248,54 @@ for k in range(1, 8):
 assert not set(PIPE_GLYPHS) & set(GLYPHS)
 GLYPHS.update(PIPE_GLYPHS)
 # screen codes for the pipe cell at fill k (0 = empty .. 8 = full), L and R
-PIPE_CODE_L = [0] + [INVERSE | (6 + 2 * (k - 1)) for k in range(1, 8)] + [INVERSE | 4]
-PIPE_CODE_R = [0] + [INVERSE | (7 + 2 * (k - 1)) for k in range(1, 8)] + [INVERSE | 5]
+# (v61: not inverse - their grey is PF2, the room's machinery grey; PF3 is
+# the laser yellow in every room, for shots and the shield)
+PIPE_CODE_L = [0] + [(6 + 2 * (k - 1)) for k in range(1, 8)] + [4]
+PIPE_CODE_R = [0] + [(7 + 2 * (k - 1)) for k in range(1, 8)] + [5]
+
+# The lifts (v61, Josh: lifts as character graphics, off the sprites and
+# off PF3): a slab 16 px wide (4 cells), 4 lines tall, its bottom corners
+# off, in the machinery grey (PF2). Fixed glyphs for each line its top can
+# be at in its cell (0-7): the 4 cells of that row - and for lines 5-7,
+# where it reaches into the row below, that row's 4 too; its pipe (the
+# middle two cells) below it in the same glyphs. Both lifts share them.
+# (Fixed in the character set, so the VBI only writes screen codes - a
+# first try filled 8 glyphs per lift each frame: the VBI grew too long.)
+# Codes from LIFTG on, 44 of them: past the guns' and bolts' (65-71), through the
+# waiting heroes' old slots (96-119, unused since v37).
+LIFTG = 72
+_SLAB = [["3333", "3333", "3333", "3333"]] * 3 + [["0333", "3333", "3333", "3330"]]
+LIFT_CODE = []
+_n = LIFTG
+for _off in range(8):
+    LIFT_CODE.append(_n)
+    for _rr in range(2 if _off >= 5 else 1):
+        for _c in range(4):
+            rows = []
+            for _ln in range(8):
+                L = _rr * 8 + _ln - _off
+                if 0 <= L <= 3:
+                    rows.append(_SLAB[L][_c])
+                elif L >= 4 and _c == 1:
+                    rows.append(PIPE_L)
+                elif L >= 4 and _c == 2:
+                    rows.append(PIPE_R[_ln])
+                else:
+                    rows.append("0000")
+            assert _n not in GLYPHS, _n
+            GLYPHS[_n] = char(rows)
+            _n += 1
+assert _n <= 116 and _n - LIFTG == 44 and GUN + 6 < LIFTG
+# ...and at the bottom, its top level with the floor's (176): the slab over
+# the floor's top 4 lines, the grating's lower lines below (4 glyphs,
+# LIFT_FLOOR). (Reaching 1-3 lines into the floor row as it starts up, it's
+# drawn in the row above only, for those 3 frames.)
+LIFT_FLOOR = _n
+for _c in range(4):
+    assert _n not in GLYPHS, _n
+    GLYPHS[_n] = char([_SLAB[k][_c] for k in range(4)] + GRATE[4:])
+    _n += 1
+assert _n <= 120
 
 # Palette (NTSC GTIA values): Dominion steel blue, ice, hot accent; grey
 # for rock and the lift pipe. Kept darker than the lift ($0C) so it stays
@@ -797,6 +843,11 @@ lines.append("COL_BOOM = $2C       ; orange-yellow")
 lines.append(f"START_ROOM = {START_ROOM}")
 lines.append(f"SPAWN_X = {START_SPAWN[0]}")
 lines.append(f"SPAWN_Y = {START_SPAWN[1]}")
+lines.append(f"LIFTG = {LIFTG}   ; the lifts' glyphs")
+lines.append(f"LIFT_FLOOR = {LIFT_FLOOR}   ; ...a lift at the bottom, level with the floor")
+lines.append('.segment "RAMCODE"')
+lines.append("lift_code: .byte " + ",".join(str(c) for c in LIFT_CODE) + "   ; by its top's line in its cell")
+lines.append('.segment "RODATA"')
 lines.append("pipe_code_l:")
 lines.append("  .byte " + ",".join(f"${c:02X}" for c in PIPE_CODE_L))
 lines.append("pipe_code_r:")
@@ -855,10 +906,15 @@ for k in range(2):
             lcols[key].append(v)
 cols["wp_x"], cols["wp_y"] = wp_x, wp_y
 cols["sn_px"], cols["sn_pw"] = sn_px, sn_pw
-cols["rm_pf3"] = [COL_LASER if room.get("drone") or room.get("sentry") or room.get("guns")
-                  else COLORS["PF3"] for room in ROOMS]
-# PF2: the hot accent; in the test hall the coarse enemies' light grey (v59)
-cols["rm_pf2"] = [COL_COARSE if room.get("guns") else COLORS["PF2"] for room in ROOMS]
+# PF3: the laser yellow in every room (v61: the pipes, lifts and rock are
+# off PF3 - shots and the shield are its only users)
+cols["rm_pf3"] = [COL_LASER for room in ROOMS]
+# PF2: the hot accent (the walkways' end lights, the barrier, the crate's
+# brace); in a room with lifts or rock, the machinery grey (v61) - its end
+# lights grey too; in the test hall the coarse enemies' light grey (v59)
+cols["rm_pf2"] = [COL_COARSE if room.get("guns") else
+                  COLORS["PF3"] if room["elevators"] or room["background"] == "rock" else COLORS["PF2"]
+                  for room in ROOMS]
 for k, vals in list(cols.items()) + list(lcols.items()):
     lines.append(f"{k}: .byte " + ",".join(str(v) for v in vals))
 lines.append("room_lo: .byte " + ",".join(f"<room_map{i}" for i in range(len(ROOMS))))

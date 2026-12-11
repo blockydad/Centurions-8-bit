@@ -6,8 +6,8 @@ fixed seed (the same room always looks the same).
 
 Each style gives glyphs (index -> 8 rows of 4 pixels, digits as in
 make_assets.char) and code(r, c) -> screen code for an open-air cell.
-Pixel digits: 0 black, 1 PF0 steel blue, 2 PF1 ice, 3 PF2 red - or grey
-(PF3) in glyphs used with the inverse bit ($80).
+Pixel digits: 0 black, 1 PF0 steel blue, 2 PF1 ice, 3 PF2 - red, or the
+room's machinery grey where it has rock, lifts or wall guns (v61).
 Glyph indices: panels 32..39, rock 48..64 (fixed sets shared by all
 rooms; only the layout differs room to room, by seed).
 """
@@ -101,8 +101,8 @@ def rock(room, seed=11, base=48):
 
     def code(r, c):
         g = level[r, c]
-        return base if g is None else INVERSE | g
-    return glyphs, code
+        return base if g is None else g       # (v61: not inverse - its grey is
+    return glyphs, code                       #  PF2, the room's machinery grey)
 
 
 # (Conduits were tried and dropped: long horizontal pipes read as platforms.)

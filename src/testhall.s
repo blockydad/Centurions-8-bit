@@ -77,6 +77,7 @@ DliR:   pha
 ; list's DLIs for the room (the test hall's bands; none elsewhere); the
 ; test hall's guns and enemies from the start.
 HallEnter:
+        jsr LiftsReset                  ; (lifts.s)
         ldx room
         lda rm_pf2,x
         sta COLOR2

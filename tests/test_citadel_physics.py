@@ -576,10 +576,11 @@ class DuckAndLift(RoomBase):
             col = [self.a.mem(0x2000 + r * 40 + pipe_col, 2) for r in range(1, 22)]
             for r, (lc, rc) in zip(range(1, 22), col):   # either way; v37 shifted the
                 fills = [max(0, min(8, r * 8 + 8 - (e + 4))) for e in (ev0, ev)]   # timing)
-                if not any(fills):
-                    self.assertEqual((lc, rc), (0, 0), f"row {r}, lift {ev}")
-                elif all(fills):
-                    self.assertTrue(lc & 0x80 and rc & 0x80, f"row {r}, lift {ev}")
+                lift_rows = {e // 8 for e in (ev0, ev)} | {(e + 3) // 8 for e in (ev0, ev)}
+                if not any(fills) and r not in lift_rows:      # (v61: the lift's own
+                    self.assertEqual((lc, rc), (0, 0), f"row {r}, lift {ev}")   # cells: glyphs)
+                elif all(fills):                         # (a pipe cell, or the lift's
+                    self.assertTrue(lc and rc, f"row {r}, lift {ev}")   #  own: v61)
 
     def test_pipe_is_grey_with_a_checkered_shadow_edge(self):
         self.a.run(80)
@@ -1123,6 +1124,39 @@ class TestHall(RoomBase):
         self.assertEqual((self.a.peek("hp"), self.a.peek("dead")), (2, 0))
 
 
+class LiftChars(RoomBase):
+    """v61 (Josh): the lifts are character graphics - off the sprites (player
+    3 and the missiles are free) and off PF3: the shield's yellow leaves the
+    lift, its pipe and the cave's rock be."""
+    HEROES_AT = CAVE_START
+
+    def test_the_lift_is_drawn_in_its_own_glyphs_not_a_sprite(self):
+        self.a.run(80)
+        y = self.a.peek("vy0")                                   # (drawn a frame behind)
+        codes = set(self.a.mem(self.a.lbl["lift_code"], 8))      # (by its line in its cell)
+        rows = []
+        for r in {(y - 1) // 8, y // 8, (y + 1) // 8}:
+            row = list(self.a.mem(0x2000 + r * 40 + 1, 4))
+            if row[0] in codes and row == [row[0] + k for k in range(4)]:
+                rows.append(r)
+        self.assertEqual(len(rows), 1, (y, rows))
+        self.assertEqual(sum(self.a.mem(self.a.lbl["P3MEM"] + 32, 192)), 0)    # player 3 unused
+
+    def test_the_shield_leaves_the_lift_and_pipe_grey(self):
+        self.a.run(30)
+        def shaft():
+            im = self.a.screen().astype(int)[24:216, 32:352]
+            return im[100:176, 2 * 4:2 * 20]                   # the lift's shaft
+        before = shaft()
+        self.assertEqual(self.a.mem(0x02C7)[0], 0x1E)          # PF3: the laser yellow
+        self.a.run(1, key=" ")
+        self.a.run(10)                                         # the shield forming
+        self.assertEqual(self.a.peek("shf") > 0, True)
+        during = shaft()
+        ev = self.a.peek("ev_y")
+        self.assertEqual(int((abs(before[ev - 100 + 8:] - during[ev - 100 + 8:]).sum(2) > 30).sum()), 0)
+
+
 class CaveWaves(RoomBase):
     """v60 (Josh, on the 800XL): in the outer cave the dive's waves showed on
     one side only and vanished early (never drawn over the cave's rock,
@@ -1160,9 +1194,15 @@ class SecondLift(RoomBase):
             rows = wide.nonzero()[0] + y - 3
             self.assertIn(rows.min(), (y - 1, y, y + 1))         # (drawn a frame behind)
             self.assertEqual(rows.max() - rows.min(), 3)          # 4 lines tall
-            xs = grey[rows.min()].nonzero()[0]
-            xs = xs[(xs >= 2 * 128) & (xs < 2 * 152)]
-            self.assertEqual((xs.min(), xs.max()), (2 * 132, 2 * 148 - 1))   # x 132..147
+            line = grey[rows.min() + 1]                          # (its second line: the
+            lo = hi = 2 * 136                                    #  run of its colour
+            while line[lo - 1]:                                  #  through its middle;
+                lo -= 1                                          #  v61: a walkway's end
+            while line[hi + 1]:                                  #  light can be grey
+                hi += 1                                          #  beside it)
+            self.assertLessEqual(lo, 2 * 132)
+            self.assertEqual(hi, 2 * 148 - 1)                    # ...to x 147
+            self.assertGreaterEqual(lo, 2 * 132 - 4)             # from x 132 (or a light)
             if y < 160:                           # its pipe below it, half as wide
                 pipe = grey[y + 8:176, 2 * 136:2 * 144]
                 self.assertGreater(pipe[:, :8].mean(), 0.9)

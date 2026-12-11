@@ -4529,6 +4529,8 @@ Bloody:
 ; completed step. Runs before the beam reaches the playfield, so nothing
 ; tears.
 Vbi:
+        jsr VLifts                      ; the lifts first (v61: characters -
+                                        ; done before the beam reaches them)
         lda px
         clc
         adc #48
@@ -4589,99 +4591,14 @@ Vbi:
         sta old_py
 
         lda nlifts
-        bne @lift0
+        bne @lifts_done                 ; (lifts: characters since v61)
         lda sentryrm
         beq @vd
         jsr VSentry                     ; no lifts: player 3 is the sentry...
         jmp @lifts_done
 @vd:    jsr VDrone                      ; ...or the drone
-        jmp @lifts_done
-@lift0: lda #1                          ; lifts: player 3 double width
-        sta SIZEP3
-        sta sv_sz3
-        lda l_x                         ; first lift: player 3, 4 lines tall,
-        clc                             ; top at vy0 (lift tops come from the
-        adc #48                         ; main loop: never mid-swap)
-        sta HPOSP3
-        sta sv_hp3
-        lda old_ev_y
-        clc
-        adc #VOFF
-        tax
-        lda #0
-        sta P3MEM,x
-        sta P3MEM+1,x
-        sta P3MEM+2,x
-        sta P3MEM+3,x
-        lda vy0
-        sta old_ev_y
-        clc
-        adc #VOFF
-        tax
-        lda #$FF
-        sta P3MEM,x
-        sta P3MEM+1,x
-        sta P3MEM+2,x
-        lda #$7E
-        sta P3MEM+3,x
-
 @lifts_done:
-        ; second lift: the four missiles side by side (double width, 4 px
-        ; each), shown as the "fifth player" in the pipes' grey; in rooms
-        ; with fewer lifts the missiles are the hero's shot and the bomb
-        lda nlifts
-        cmp #2
-        beq @l2
-        jsr VShotsSh                    ; (and the shield: heroes.s)
-        jmp @nol2
-@l2:    lda #$55
-        sta SIZEM
-        lda old_e2_y
-        clc
-        adc #VOFF
-        tax
-        lda #0
-        sta MMEM,x
-        sta MMEM+1,x
-        sta MMEM+2,x
-        sta MMEM+3,x
-        lda nlifts
-        cmp #2
-        bne @nol2
-        lda l_x+1
-        clc
-        adc #48
-        sta HPOSM3                      ; M3 leftmost ... M0 rightmost
-        adc #4
-        sta HPOSM2
-        adc #4
-        sta HPOSM1
-        adc #4
-        sta HPOSM0
-        lda vy1
-        sta old_e2_y
-        clc
-        adc #VOFF
-        tax
-        lda #$FF
-        sta MMEM,x
-        sta MMEM+1,x
-        sta MMEM+2,x
-        lda #$7E                        ; corners off, like the first lift
-        sta MMEM+3,x
-@nol2:
-        ; pipes: from just under each lift (top+4) down to the floor
-        lda nlifts
-        beq @np2
-        lda vy0
-        ldx l_pipe
-        jsr VPipe
-        lda nlifts
-        cmp #2
-        bne @np2
-        lda vy1
-        ldx l_pipe+1
-        jsr VPipe
+        jsr VShotsSh                    ; the shots, the shield (heroes.s)
 @np2:
         jsr VSound
         lda #1
@@ -5050,3 +4967,4 @@ init:   rts
 
 .include "heroes.s"
 .include "testhall.s"
+.include "lifts.s"
