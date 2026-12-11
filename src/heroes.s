@@ -596,32 +596,7 @@ Status:
 @fl:    sta P3MEM + ST_ROW,x
         dex
         bpl @fl
-@nf:    lda st_hpos + 3                 ; (v65) player 3: the clock's...
-        sta st_p3h
-        lda #3
-        sta st_p3s
-        ldx room                        ; ...a jammer room: the jam icon by
-        ldy rm_jam,x                    ; the clock, blinking - red unless
-        beq @nj                         ; the clock flashes (player 3 at
-        lda frames                      ; normal width under its lit colour
-        and #16                         ; clocks, as the hearts)
-        beq @nj
-        lda P3MEM + ST_ROW
-        bne @jc                         ; (the clock flashing: plain)
-        lda #48 + 4 * ST_JAM
-        sta st_p3h
-        lda #0
-        sta st_p3s
-        ldx #7
-@jb:    lda st_jamb,x
-        sta P3MEM + ST_ROW,x
-        dex
-        bpl @jb
-@jc:    lda #$43
-        bne @js
-@nj:    lda #0
-@js:    sta STATUS + ST_JAM
-        lda tmin
+@nf:    lda tmin
         jsr @dig
         stx STATUS+ST_MIN
         sta STATUS+ST_MIN+1

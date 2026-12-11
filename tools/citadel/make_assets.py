@@ -15,7 +15,7 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from rooms import (ROOMS, START_ROOM, START_SPAWN, EV_W, SOLID_CELLS,  # noqa: E402
+from rooms import (ROOMS, START_ROOM, START_SPAWN, EV_W, SOLID_CELLS, JM_HP, CHG_V, CHG_CD,  # noqa: E402
                    FLOOR_ROW, HEROES, ARRIVE, ARRIVE_Y, START)
 import backgrounds  # noqa: E402
 from sfx import EFFECTS, LIFT_HUM, DRONE_HUM, SENTRY_WHINE  # noqa: E402
@@ -148,6 +148,79 @@ JAM_CELLS = [[JAM_V, JAM_V, JAM_V],
              [JAM_Y | 0x80, JAM_W, JAM_Y | 0x80],
              [JAM_V, JAM_V, JAM_V]]
 
+# The jammer room's own characters (v66): the room shows its own copy of
+# the character set (CHARRAM2, src/jam.s), with these in place of the
+# lifts' (codes 72 on; a jammer room has no lifts). The machine's shield
+# (Josh: thin, animated, like the energy door; dissolving as it does): a
+# yellow line one pixel wide round the machine (inverse cells: PF3), 8
+# shapes - sides, top, bottom, corners - in 4 stages (whole, then thinner
+# as it dissolves); the pole it hangs from (ice and steel), and the pole
+# where the shield's top crosses it.
+JSH = 72
+SH_SHAPES = {
+    "L":  ["0030", "0030", "0003", "0030", "0030", "0300", "0030", "0030"],
+    "R":  ["0300", "0300", "3000", "0300", "0300", "0030", "0300", "0300"],
+    "T":  ["0000", "0000", "0000", "0000", "0000", "0030", "3303", "0000"],
+    "B":  ["0000", "3303", "0030", "0000", "0000", "0000", "0000", "0000"],
+    "TL": ["0000", "0000", "0000", "0000", "0000", "0000", "0033", "0030"],
+    "TR": ["0000", "0000", "0000", "0000", "0000", "0000", "3300", "0300"],
+    "BL": ["0030", "0033", "0000", "0000", "0000", "0000", "0000", "0000"],
+    "BR": ["0300", "3300", "0000", "0000", "0000", "0000", "0000", "0000"],
+}
+SH_ORDER = ["L", "R", "T", "B", "TL", "TR", "BL", "BR"]
+POLE_ROWS = ["0220", "0110", "0220", "0220", "0110", "0220", "0220", "0110"]
+MOUNT_ROWS = ["2222", "1111", "0220", "0110", "0220", "0220", "0110", "0220"]
+CROSS_ROWS = [p if k != 6 else "3223" for k, p in enumerate(POLE_ROWS)]   # the shield's top through it
+CROSS_ROWS[5] = "0220"
+
+
+def _thin(rows, k):
+    """Stage k of the shield's dissolve (0: whole): fewer pixels each stage."""
+    return ["".join(ch if ch != "3" or (r * 3 + c * 5 + r * c) % 4 >= k else "0"
+                    for c, ch in enumerate(row)) for r, row in enumerate(rows)]
+
+
+JAM_OVL = {}
+for _s in range(4):
+    for _k, _nm in enumerate(SH_ORDER):
+        JAM_OVL[JSH + 8 * _s + _k] = char(_thin(SH_SHAPES[_nm], _s))
+JPX = JSH + 32                      # the pole through the shield, stages 0-3
+for _s in range(4):
+    JAM_OVL[JPX + _s] = char(_thin(CROSS_ROWS, _s))
+JPOLE, JMOUNT = JPX + 4, JPX + 5
+JAM_OVL[JPOLE] = char(POLE_ROWS)
+JAM_OVL[JMOUNT] = char(MOUNT_ROWS)
+assert sorted(JAM_OVL) == list(range(JSH, JMOUNT + 1)) and JMOUNT < 116   # (lifts' codes: 72-115)
+
+
+def jam_layout(room):
+    """The jammer room's special cells: (row, col) -> (code in the map, what
+    it is: 'm' machine, 'p' pole, 'x' pole through the shield, or a shield
+    shape index 0-7)."""
+    jm = room.get("jammer")
+    if not jm:
+        return {}
+    R, C = jm["row"], jm["col"]
+    out = {}
+    for dr in range(3):
+        for dc in range(3):
+            out[(R + dr, C + dc)] = (JAM_CELLS[dr][dc], "m")
+    for r in range(1, R - 1):
+        out[(r, C + 1)] = (JMOUNT if r == 1 else JPOLE, "p")
+    out[(R - 1, C + 1)] = (JPX | 0x80, "x")
+    sh = {(R - 1, C - 1): "TL", (R - 1, C): "T", (R - 1, C + 2): "T", (R - 1, C + 3): "TR",
+          (R + 3, C - 1): "BL", (R + 3, C + 3): "BR"}
+    for dr in range(3):
+        sh[(R + dr, C - 1)], sh[(R + dr, C + 3)] = "L", "R"
+    for dc in range(3):
+        sh[(R + 3, C + dc)] = "B"
+    for rc, nm in sh.items():
+        out[rc] = ((JSH + SH_ORDER.index(nm)) | 0x80, SH_ORDER.index(nm))
+    m = room["map"]
+    for (r, c), (_, what) in out.items():     # the map agrees: machine and pole
+        assert m[r][c] == ("B" if isinstance(what, int) else "x"), (r, c, what)   # solid, shield 'B'
+    return out
+
 # the cracked plates breaking (v64, Josh: a break-apart for Max's charge
 # - Jake's dive too): three stages, the pieces thinning and dropping, then
 # gone. On the screen only: they're open the moment they break.
@@ -221,6 +294,10 @@ GLYPHS[GUN + 5] = char(["0000", "0000", "0000", "0033", "0033", "0000", "0000", 
 GLYPHS[GUN + 6] = char(["0000", "0000", "0000", "3300", "3300", "0000", "0000", "0000"])
 SOLID = {1: 1, 2: 1, 3: 1, LIVE: 1, 20: 1, 21: 1, 24: 1, 25: 1, INVERSE | 26: 1, INVERSE | 27: 1,
          GUN: 1, GUN + 1: 1, GUN + 2: 1, GUN + 3: 1}
+# (v66) the jammer room's machine and pole: always solid; its shield's
+# cells (JSH..JSH+7, inverse) are 'B' - air here, solid while the room is
+# locked (Probe)
+SOLID.update({JAM_V: 1, JAM_W: 1, JAM_Y | 0x80: 1, JPOLE: 1, JMOUNT: 1, JPX | 0x80: 1})
 # everything else (background, the pipe) is air
 
 
@@ -233,10 +310,9 @@ def cell_code(i, r, c):
         if (gr, gc) == (r, c):
             assert sym == "#"
             return GUN if gd > 0 else GUN + 1
-    jm = ROOMS[i].get("jammer")
-    if jm and 0 <= r - jm["row"] < 3 and 0 <= c - jm["col"] < 3:
-        assert sym == "."                           # (scenery: air)
-        return JAM_CELLS[r - jm["row"]][c - jm["col"]]
+    jl = jam_layout(ROOMS[i])
+    if (r, c) in jl:                                # (the jammer room's machine)
+        return jl[(r, c)][0]
     if sym == ".":
         if any(ev["x"] // 4 <= c <= (ev["x"] + EV_W - 1) // 4 for ev in ROOMS[i]["elevators"]):
             return 0                                # a lift shaft: black
@@ -973,7 +1049,7 @@ cols["rm_pf3"] = [COL_LASER for room in ROOMS]
 # PF2: the hot accent (the walkways' end lights, the barrier, the crate's
 # brace); in a room with lifts or rock, the machinery grey (v61) - its end
 # lights grey too; in the test hall the coarse enemies' light grey (v59)
-cols["rm_pf2"] = [COL_COARSE if room.get("guns") else
+cols["rm_pf2"] = [COL_COARSE if room.get("guns") or room.get("jammer") else
                   COLORS["PF3"] if room["elevators"] or room["background"] == "rock" else COLORS["PF2"]
                   for room in ROOMS]
 # (v65) the halls - the test hall's guns and player-3 bands; the jammer
@@ -1036,6 +1112,12 @@ for mirror in (False, True):
             planes = tuple(plane(FRAMES[k], ch, mirror) for ch in "ogs")
         for p in planes:
             lines.append("  .byte " + ",".join(f"${b:02X}" for b in p))
+lines.append("; (v66) the jammer room's own characters, codes JSH on (power-on: into its")
+lines.append("; copy of the character set, CHARRAM2)")
+lines.append("jam_chars:")
+for _c in sorted(JAM_OVL):
+    lines.append("  .byte " + ",".join(f"${b:02X}" for b in JAM_OVL[_c]))
+lines.append(f"JAM_CHARS_N = {len(JAM_OVL)}")
 lines.append('.segment "RODATA"')
 lines.append("; sound effects (tools/citadel/sfx.py): per frame AUDC, AUDF; AUDC 0 ends")
 for i, (name, (ch, frames)) in enumerate(EFFECTS.items()):
@@ -1043,13 +1125,8 @@ for i, (name, (ch, frames)) in enumerate(EFFECTS.items()):
     lines.append(f"SFXCH_{name.upper()} = {ch - 1}")
 _th = [i for i, r in enumerate(ROOMS) if r.get("bands")]
 _jh = [i for i, r in enumerate(ROOMS) if r.get("jammer")]
-assert len(_jh) == 1 and ROOMS[_jh[0]]["map"] == ROOMS[_th[0]]["map"] \
-    and ROOMS[_jh[0]]["guns"] == ROOMS[_th[0]]["guns"]      # (the hall's guns and bands)
+assert len(_jh) == 1 and not ROOMS[_jh[0]]["elevators"]   # (its characters are the lifts')
 _JH = ROOMS[_jh[0]]
-for _x0, _y0, _x1, _y1 in _JH["sparks"]:                    # (their boxes: open air)
-    for _y in range(_y0, _y1 + 4):
-        for _x in range(_x0, _x1 + 4):
-            assert _JH["map"][_y // 8][_x // 4] == ".", (_x, _y)
 assert len(_th) == 1
 _TH = ROOMS[_th[0]]
 lines.append('.segment "RAMCODE"    ; (v59) the test hall: its wall guns, its bands of player 3')
@@ -1092,17 +1169,32 @@ lines.append("en_img: .byte " + ",".join(str(v) for nm in _SHAPES for fr in _SHA
 _sp = _TH["spawn"]
 _tl = [(_th[0], _sp[0], _sp[1]), (_th[0], _sp[0] + 24, _sp[1]), (_th[0], _sp[0] + 48, _sp[1])]
 lines.append("th_lay: .byte " + ",".join(str(v) for v in [r for r, _, _ in _tl] + [x for _, x, _ in _tl] + [y for _, _, y in _tl]))
-_jl = [(_jh[0], x, y) for _, x, y in _tl]
+_jl = [(_jh[0], _JH["spawn"][0] + 24 * k, _JH["spawn"][1]) for k in range(3)]
 lines.append("jh_lay: .byte " + ",".join(str(v) for v in [r for r, _, _ in _jl] + [x for _, x, _ in _jl] + [y for _, _, y in _jl]))
 lines.append(f"JAM_HALL = {_jh[0]}")
 lines.append(f"JAM_Y = {JAM_Y}   ; the jammer's light glyphs: yellow, white-grey")
 lines.append(f"JAM_W = {JAM_W}")
 lines.append("jam_on: .byte " + ",".join(f"${b:02X}" for b in char(JAM_LIT)) + "   ; a light lit...")
 lines.append("jam_off: .byte " + ",".join(f"${b:02X}" for b in char(JAM_OFF)) + "   ; ...and dark")
-lines.append("sp_x0: .byte " + ",".join(str(s[0]) for s in _JH["sparks"]) + "   ; the sparks' boxes")
-lines.append("sp_y0: .byte " + ",".join(str(s[1]) for s in _JH["sparks"]))
-lines.append("sp_x1: .byte " + ",".join(str(s[2]) for s in _JH["sparks"]))
-lines.append("sp_y1: .byte " + ",".join(str(s[3]) for s in _JH["sparks"]))
+# the machine (v66): its box, where its charges start, its shield's cells
+_jm = _JH["jammer"]
+lines.append(f"JM_X0 = {_jm['col'] * 4}   ; the machine's box (shots hit it)")
+lines.append(f"JM_X1 = {_jm['col'] * 4 + 11}")
+lines.append(f"JM_Y0 = {_jm['row'] * 8}")
+lines.append(f"JM_Y1 = {_jm['row'] * 8 + 23}")
+lines.append(f"JM_FX = {_jm['col'] * 4 + 5}   ; a charge starts here (under the shield's bottom)")
+lines.append(f"JM_FY = {(_jm['row'] + 4) * 8}")
+lines.append(f"JM_HP = {JM_HP}")
+lines.append(f"CHG_V = {CHG_V}")
+lines.append(f"CHG_CD = {CHG_CD}")
+lines.append(f"JSH = {JSH}   ; the shield's characters: JSH + 8 * stage + shape (inverse)")
+lines.append(f"JPX = {JPX}   ; the pole through it: JPX + stage")
+lines.append(f"JPOLE = {JPOLE}")
+_cells = sorted((rc, w) for rc, (_, w) in jam_layout(_JH).items() if w not in ("m", "p"))
+lines.append(f"JSH_N = {len(_cells)}")
+lines.append("jsh_r: .byte " + ",".join(str(r) for (r, _), _ in _cells) + "   ; the shield's cells: row...")
+lines.append("jsh_c: .byte " + ",".join(str(c) for (_, c), _ in _cells) + "   ; ...column...")
+lines.append("jsh_k: .byte " + ",".join(str(8 if w == "x" else w) for _, w in _cells) + "   ; ...shape (8: the pole)")
 lines.append('.segment "RAMCODE"    ; (v57) the shield outline: missile bits per march phase and line')
 lines.append(f"SH_H = {SH_H}   ; the outline's lines")
 lines.append("sh_mtab: .byte " + ",".join(f"${b:02X}" for b in SH_MTAB))
@@ -1163,15 +1255,9 @@ _SHIELD = [0x7E, 0x66, 0x42, 0x66, 0x66, 0x24, 0x18, 0x00]   # a cross on it (v5
 # every clock the sprite covers is lit and the rest stays the bar's blue.
 _HEART = [0x00, 0x33, 0x3F, 0x3F, 0x3F, 0x0C, 0x00, 0x00]
 assert all(((r >> s) & 3) in (0, 3) for r in _HEART for s in (0, 2, 4, 6))
-# the jam icon (v65): a little gun, blinking, in red - the clock's sprite
-# (player 3) has a bit under it (so: whole colour clocks, as the heart)
-_JAM = [0x00, 0xFF, 0xFF, 0xF0, 0xF0, 0xC0, 0x00, 0x00]     # a gun (blinking)
-assert all(((r >> s) & 3) in (0, 3) for r in _JAM for s in (0, 2, 4, 6))
-lines.append("icon_glyphs: .byte " + ",".join(f"${b:02X}" for b in _HEART + _HOURGLASS + _SHIELD + _JAM)
-             + "   ; heart, hourglass, shield, jam -> FONTRAM codes $40-$43")
-lines.append("ST_JAM = 6             ; the jam icon's column (a blank one by the clock)")
-lines.append("st_jamb: .byte " + ",".join(f"${sum(1 << (7 - c) for c in range(4) if (r >> (6 - 2 * c)) & 3):02X}" for r in _JAM)
-             + "   ; its sprite: under its lit colour clocks (player 3, normal width)")
+lines.append("icon_glyphs: .byte " + ",".join(f"${b:02X}" for b in _HEART + _HOURGLASS + _SHIELD)
+             + "   ; heart, hourglass, shield -> FONTRAM codes $40, $41, $42 (v66: the jam")
+lines.append("                      ; icon gone - Josh: it told the player too much)")
 def _clocks(row):                                 # hi-res byte -> 4 colour clocks
     return [bool(row >> (6 - 2 * c) & 3) for c in range(4)]
 # hearts: players 0-2, normal width: the heart's colour clocks in bits 7-4

@@ -15,9 +15,8 @@
 ; ShotFree: Z set (A = 0) if a shot can go, and sk = its slot - the first
 ; if it's free, else the second unless a shield dissolves round him
 ShotFree:
-        ldx room                        ; (v65: a jammer room - none)
-        lda rm_jam,x
-        bne @n
+        jsr Jammed                      ; (v65: a jammer room - none; v66:
+        bne @n                          ;  till its shield goes, jam.s)
         ldx #0
         lda s_on
         beq @y
@@ -93,6 +92,10 @@ Shot1:  ldx sk
         lsr
         lsr
         sta col
+        jsr MachHit                     ; (v66: the jammer - jam.s)
+        beq @mh
+        jmp @soff
+@mh:    ldx sk
         lda s_y,x
         jsr Probe
         beq @pc
@@ -357,7 +360,11 @@ VShot2:
         ldy #$01
 @n0:    tya
         ora vsz
-        sta SIZEM
+        ldx room                        ; (v66: a jammer's charge, missile 3:
+        ldy rm_jam,x                    ;  double width)
+        beq @nz
+        ora #$40
+@nz:    sta SIZEM
         rts
 
 dg_m1:  .byte $04, $04, $08, $08, $08, $08, $04, $04   ; (dg_m0, for M1)

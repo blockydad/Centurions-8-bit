@@ -24,6 +24,7 @@
 .endmacro
 
 SCREEN  = $2000             ; 40 x 24 room characters (960 bytes)
+CHARRAM2 = $5000            ; (v66) the jammer room's own copy (jam.s)
 CHARRAM = $2800             ; the character set, copied to RAM (waiting heroes
                             ; are drawn into glyphs 96-119)
 HGLYPH  = 96
@@ -182,6 +183,7 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .export s_on, s_x, s_y, s_dir, fprev, fedge, hp, inv, hhp0, hhp1, hhp2, rsolved, dtype, dpy, bar_t
 .export slam, slam_t, wv_l, wv_r, wl_on, wr_on, wv_y, wv_t, sn_on, sn_x, sn_dir, sn_boom, sn_leg, sn_wait, kick, kdir, charge, cdir, mback, mwin, mprev, bcol, bpush, rbroke, rcoff, hroom, rsnap, warp
 .export s2_on, s2_x, s2_y, s2_dir, sk, o2_on, cr_t, pushv, CRUMBLE, jam_on, jam_off, JAM_Y, JAM_W, j_fl
+.export jm_hp, rjd, CHARRAM2, JSH, JPX, JPOLE
 .export hsh, hlv, hph, hst, afr, shf, shd, rng, SNAP, snap_a, sh_on, shv, shdrawn, Status, MMEM
 .export aiming, aim_t, pend, upedge, oof, bar_d, doff, jake_frames, FRAMERAM, zap_seq, tmin, tsec, tfr, STATUS
 .export sfx_req, sfx_pl, sfx_ph, oof_sample, BARGLYPH, LIVEGLYPH, LIVE, CRATE
@@ -283,15 +285,16 @@ s2_on:      .res 1          ; the hero's second shot (v63; missile 1): as
 s2_x:       .res 1          ;  s_on, s_x, s_y, s_dir - the same distance on
 s2_y:       .res 1          ;  (SK2), so either is s_on,x etc. with X = 0 / SK2
 s2_dir:     .res 1
+jm_hp:      .res 1          ; (v66) the jammer: shots left in it (0: none / destroyed)
+rjd:        .res 8          ; per room: its jammer destroyed
 CS_LEN = * - cs
+j_fl:       .res 1          ; (v66, jam.s) the machine's lamps flashing fast: frames
 SK2 = s2_on - s_on
 .assert s2_x - s_x = SK2 && s2_y - s_y = SK2 && s2_dir - s_dir = SK2, error, "shot slots"
 sk:         .res 1          ; which shot (0 / SK2): ShotStep, ShotFree -> Shoot*
 o2_on:      .res 1          ; VBI: where the second shot was drawn
 o2_y:       .res 1
 vsz:        .res 1          ; (VBI: SIZEM being built)
-st_p3h:     .res 1          ; the status line's player 3: position, size
-st_p3s:     .res 1          ;  (Status: the clock's flash, or the jam icon)
 cr_t:       .res 1          ; cracked plates breaking: frames left (CrackAnim)
 crg:        .res 1          ; OpenCracks / CrackRow: the code to draw (0 open)
 crk_k:      .res 1          ; (CrackAnim: which row of the cracks)
@@ -490,6 +493,26 @@ start:
         inc dst+1
         dex
         bne @ch
+        ldy #0                          ; (v66) the jammer room's own copy:
+@c2:    lda CHARRAM,y                   ; the same, with its characters in
+        sta CHARRAM2,y                  ; place of the lifts' (bank 1 still in)
+        lda CHARRAM + $100,y
+        sta CHARRAM2 + $100,y
+        lda CHARRAM + $200,y
+        sta CHARRAM2 + $200,y
+        lda CHARRAM + $300,y
+        sta CHARRAM2 + $300,y
+        iny
+        bne @c2
+@c3:    lda jam_chars,y                 ; (304 bytes: 256 + 48)
+        sta CHARRAM2 + JSH * 8,y
+        iny
+        bne @c3
+        ldy #JAM_CHARS_N * 8 - 256 - 1
+@c4:    lda jam_chars + 256,y
+        sta CHARRAM2 + JSH * 8 + 256,y
+        dey
+        bpl @c4
         lda #3                          ; sound effects -> RAM (from bank 3, v50)
         sta CARTBANK
         lda #<__SFXDATA_LOAD__
@@ -612,7 +635,7 @@ start:
         sta FONTRAM+$300,y
         iny
         bne @fn
-        ldy #31                         ; (v63: the heart too; v65 the jam)
+        ldy #23                         ; (v63: the heart too)
 @ic:    lda icon_glyphs,y
         sta FONTRAM + $40 * 8,y
         dey
@@ -964,7 +987,9 @@ Transfer:
         beq @nb
         jsr OpenCracks
         ldx room
-@nb:    lda rm_drone,x
+@nb:    jsr JamOpen                     ; (v66: a jammer's shield gone already?)
+        ldx room
+        lda rm_drone,x
         beq @x2
         lda locked
         bne @x2
@@ -1032,6 +1057,7 @@ PUSH_FR     = 8             ; frames per cell pushed
 Combat:
         jsr DoorStep
         jsr DroneStep
+        jsr MachStep                    ; (v66: the jammer, jam.s)
         jsr SentryStep
         jsr EnemyStep
         jsr ShotStep
@@ -1224,6 +1250,9 @@ BAR_TOP    = 19 * 8
 BAR_BOT    = 22 * 8 - 1
 DoorTouch:
         lda locked
+        beq @x
+        ldx room                        ; (v66: a barred door's room - a
+        lda rm_drone,x                  ;  jammer's room is locked too)
         beq @x
         lda dead
         bne @x
@@ -1660,6 +1689,7 @@ EnemyHits:
 ; Barrier (CODE0 since v54: the fixed bank is full): the dissolve once the room is done: every 8 frames a thinner
 ; stage (glyphs 29-31), then gone (graphics only).
 Barrier:
+        jsr Jam                         ; (v66: a jammer room's lamps, shield)
         lda frames                      ; live floor: its arcs crawl the same
         and #3                          ; way, always (Josh, 2026-12-03)
         bne @lv
@@ -1707,7 +1737,11 @@ Barrier:
 OpenBarrier:
         lda #0
 SetBarrier:
-        ldx #19
+        ldx room                        ; (v66: in a jammer room, its shield)
+        ldy rm_jam,x
+        beq @d
+        jmp JamShield
+@d:     ldx #19
 @r:     pha
         lda rowlo,x
         sta ptr
@@ -1796,6 +1830,7 @@ SentryStep:
         ldy room
         lda #1
         sta rsolved,y
+        jsr JamUnlock                   ; (v66: a jammer's shield goes)
         SFX "BOOM"
         rts
 @hit:   lda inv                         ; otherwise touching it hurts
@@ -1841,15 +1876,15 @@ Dli:    pha
         sta SIZEP0
         sta SIZEP1
         sta SIZEP2
-        lda st_p3s                      ; (the clock's: quad width - or, v65,
-        sta SIZEP3                      ;  the jam icon's: normal, Status)
+        lda #3                          ; (the clock's: quad width)
+        sta SIZEP3
         lda st_hpos
         sta HPOSP0
         lda st_hpos+1
         sta HPOSP1
         lda st_hpos+2
         sta HPOSP2
-        lda st_p3h
+        lda st_hpos+3
         sta HPOSP3
         pla
         rti
@@ -2346,6 +2381,7 @@ SlamStep:
         ldy room
         lda #1
         sta rsolved,y
+        jsr JamUnlock                   ; (v66: a jammer's shield goes)
         SFX "BOOM"
         jmp @nx
 @kill:  ldx wvk
@@ -2354,8 +2390,9 @@ SlamStep:
 @nx:    ldx wvk
         inx
         cpx #2
-        bne @fr
-        rts
+        beq @fx
+        jmp @fr
+@fx:    rts
 
 wv_dv:  .byte $100 - WAVE_V, WAVE_V
 
@@ -3997,6 +4034,11 @@ Probe:
         beq @bar
         cmp #CRACKED                    ; cracked plates: solid till broken
         beq @cr
+        cmp #(JSH | $80)                ; (v66) a jammer's shield: likewise
+        bcc @ns
+        cmp #(JSH + 8) | $80
+        bcc @bar
+@ns:
         tay
         lda solid_tab,y
         rts
@@ -4098,9 +4140,9 @@ Animate:
         beq @na
         cmp #1
         bne @a2
-        jsr ShotFree                    ; (v63: only if a shot can go - both
-        beq @arm                        ;  flying, no arm: nothing fires)
-        jmp @na
+        jsr ArmOK                       ; (v63: only if a shot can go - both
+        beq @arm                        ;  flying, no arm: nothing fires;
+        jmp @na                         ;  v66: jammed, the arm still out)
 @a2:
         cmp #3
         beq @up                         ; ...raised (after shooting up)
@@ -4692,7 +4734,11 @@ VShots:
         inx
         dey
         bne @ds
-@d1:    lda e_on                        ; the enemy's shot / bomb
+@d1:    ldx room                        ; (v66: a jammer's charge - jam.s)
+        lda rm_jam,x
+        beq @d1n
+        jmp VCharge
+@d1n:   lda e_on                        ; the enemy's shot / bomb
         sta ob_on
         beq @d2
         lda e_x

@@ -1311,106 +1311,118 @@ class AfterV62(RoomBase):
                 self.assertGreater(c.sum(), 250, (col, c, bg))   # lit: no dark pixels
 
 
-class JammerHall(RoomBase):
-    """v65 (Josh, 2026-12-11): the first jammer room. A machine in the
-    room - background characters, grey, with yellow and white-grey lamps
-    blinking by turns - jams the heroes' guns: fire gives a dud and sets
-    the lamps flashing; no arm, no shot. The melee still works. A red jam
-    icon blinks by the clock. The shots' missiles are two sparks here.
-    J puts the heroes here, J again takes them back."""
+class JammerRoom(RoomBase):
+    """v66 (Josh, 2026-12-11): the jammer as a mini-boss. The machine hangs
+    from the ceiling at the top centre (background characters, its own
+    character set), a thin yellow shield round it; while it's up the guns
+    are jammed - fire: a dud, the arm still out, the lamps flashing fast.
+    The sentry knocked over, the shield dissolves (the door's sound), the
+    guns work, the machine drops electric charges; 5 shots destroy it."""
     HEROES_AT = JAM_START
 
     def cell(self, r, c):
         return self.a.mem(0x2000 + r * 40 + c, 1)[0]
 
     def lamp(self, code):
-        return bytes(self.a.mem(0x2800 + code * 8, 8))
+        return bytes(self.a.mem(self.a.lbl["CHARRAM2"] + code * 8, 8))
 
-    def test_the_machine_and_its_lamps_blink_by_turns(self):
-        jy, jw = self.a.lbl["JAM_Y"], self.a.lbl["JAM_W"]
+    def heard(self, names):
+        out = set()
+        rng = {n: self.a.lbl["sfx_" + n] for n in names}
+        pl, ph = self.a.peek("sfx_pl", 4), self.a.peek("sfx_ph", 4)
+        for c in range(4):
+            ad = ph[c] << 8 | pl[c]
+            out |= {n for n, lo in rng.items() if ph[c] and lo <= ad < lo + 64}
+        return out
+
+    def test_the_machine_hangs_at_the_top_centre_in_its_shield(self):
         jm = ROOMS[JAM_HALL]["jammer"]
-        self.assertEqual([self.cell(jm["row"] + 1, jm["col"] + k) for k in range(3)],
-                         [jy | 0x80, jw, jy | 0x80])           # yellow, white-grey, yellow
+        R, C = jm["row"], jm["col"]
+        self.assertEqual(self.a.mem(0x02F4, 1)[0], self.a.lbl["CHARRAM2"] >> 8)   # its own characters
+        jy, jw = self.a.lbl["JAM_Y"], self.a.lbl["JAM_W"]
+        self.assertEqual([self.cell(R + 1, C + k) for k in range(3)], [jy | 0x80, jw, jy | 0x80])
+        self.assertEqual(self.cell(R - 1, C + 1), self.a.lbl["JPX"] | 0x80)   # the pole, through
+        jsh = self.a.lbl["JSH"]                                             # the shield's top
+        ring = [self.cell(R + k, C - 1) for k in range(3)] + [self.cell(R + 3, C + k) for k in range(3)]
+        self.assertTrue(all(jsh | 0x80 <= v < (jsh + 8) | 0x80 for v in ring), ring)
+        self.assertEqual((self.a.peek("locked"), self.a.peek("jm_hp")), (1, 5))
+        im = self.a.screen().astype(int)[24:216, 32:352]               # yellow round it
+        band = im[8 * (R + 3):8 * (R + 3) + 3, 2 * 4 * (C - 1):2 * 4 * (C + 4)].reshape(-1, 3)
+        self.assertTrue(any(p[0] > 150 and p[1] > 150 and p[2] < 120 for p in band))
+
+    def test_lamps_blink_by_turns(self):
+        jy, jw = self.a.lbl["JAM_Y"], self.a.lbl["JAM_W"]
         on = bytes(self.a.mem(self.a.lbl["jam_on"], 8))
         off = bytes(self.a.mem(self.a.lbl["jam_off"], 8))
         seen = set()
         for _ in range(40):
             self.a.run(1)
-            y, w = self.lamp(jy), self.lamp(jw)
-            self.assertIn((y, w), ((on, off), (off, on)))      # one lit, the other dark
-            seen.add(y == on)
-        self.assertEqual(seen, {True, False})                  # by turns
-        im = self.a.screen().astype(int)[24:216, 32:352]       # grey, unlike the walls
-        box = im[8 * jm["row"]:8 * jm["row"] + 4, 2 * 4 * jm["col"]:2 * 4 * (jm["col"] + 3)]
-        greys = [c for c in box.reshape(-1, 3) if c.min() > 120 and c.max() - c.min() < 30]
-        self.assertGreater(len(greys), 20)
+            self.assertIn((self.lamp(jy), self.lamp(jw)), ((on, off), (off, on)))
+            seen.add(self.lamp(jy) == on)
+        self.assertEqual(seen, {True, False})
 
-    def test_fire_is_a_dud_and_the_lamps_flash(self):
+    def test_jammed_a_dud_the_arm_out_the_lamps_flashing(self):
         jy = self.a.lbl["JAM_Y"]
-        lo = self.a.lbl["sfx_dud"]
-        heard = False
-        for i in range(8):
+        heard = set()
+        for _ in range(8):
             self.a.run(1, fire=True)
-            pl, ph = self.a.peek("sfx_pl", 4), self.a.peek("sfx_ph", 4)
-            heard |= any(ph[c] and lo <= (ph[c] << 8 | pl[c]) < lo + 8 for c in range(4))
-            if i >= 2:
-                self.assertNotIn(self.a.peek("anim_f") % NFRAMES, (23, 24))   # no arm
-        self.assertTrue(heard)
+            heard |= self.heard(["dud"])
+        self.assertEqual(self.a.peek("anim_f") % NFRAMES, 23)          # the arm out (Josh)
+        self.assertIn("dud", heard)
         flips, last = 0, self.lamp(jy)
-        for _ in range(12):                                    # flashing fast
+        for _ in range(12):
             self.a.run(1)
             flips += self.lamp(jy) != last
             last = self.lamp(jy)
         self.assertGreaterEqual(flips, 4)
-        for _ in range(30):
-            self.a.run(1)
-            self.assertEqual((self.a.peek("s_on"), self.a.peek("s2_on")), (0, 0))   # nothing fired
-        self.a.run(3, fire=True)                               # nor upwards
-        self.a.run(20, fire=True, up=True)
-        self.a.run(10)
-        self.assertEqual((self.a.peek("s_on"), self.a.peek("s2_on")), (0, 0))
+        self.a.run(30)
+        self.assertEqual((self.a.peek("s_on"), self.a.peek("s2_on")), (0, 0))   # nothing fired
 
-    def test_the_melee_still_works(self):
-        self.a.run(8, up=True)                                 # Jake: a jump, fire + down
-        self.a.run(1, fire=True)
-        self.a.run(2, fire=True, down=True)
-        self.assertEqual(self.a.peek("slam"), 2)               # the dive
-
-    def test_the_jam_icon_blinks_red_by_the_clock(self):
-        shown = set()
+    def test_no_jam_icon(self):
         for _ in range(40):
             self.a.run(1)
-            c = self.a.peek("STATUS", 7)[6]
-            shown.add(c)
-            if c == 0x43:
-                im = self.a.screen().astype(int)
-                cell = im[220:228, 32 + 8 * 6:32 + 8 * 7].reshape(-1, 3)
-                bar = im[220:228, 32 + 8 * 35:32 + 8 * 36].reshape(-1, 3)[0]   # (a blank)
-                reds = [p for p in cell if p[0] > 150 and p[0] > p[2] + 40]
-                self.assertGreater(len(reds), 8)               # red...
-                for p in cell:                                 # ...on the bar's blue
-                    self.assertTrue((p == bar).all() or p.sum() > 250, (p, bar))
-        self.assertEqual(shown, {0, 0x43})                     # blinking
+            self.assertEqual(self.a.peek("STATUS", 7)[6], 0)             # (Josh: too much)
 
-    def test_two_sparks_fly_in_the_missiles(self):
-        def laser(im):
-            return {(y, x // 2) for y, x in zip(*np.nonzero((im[..., 0] > 150) & (im[..., 1] > 150)
-                                                            & (im[..., 2] < 120)))}
-        a = laser(self.a.screen().astype(int)[24:216, 32:352])
+    def test_the_fight(self):
+        import test_physics_model as M
+        p = M.Planner(JAM_START)
+        p.press(0, 10)
+        M.jammer_fight(p)
+        jm = ROOMS[JAM_HALL]["jammer"]
+        R, C = jm["row"], jm["col"]
+        heard, charge_seen, dissolving = set(), False, set()
         self.a.run(10)
-        b = laser(self.a.screen().astype(int)[24:216, 32:352])
-        self.assertTrue(a and b and a != b)                    # yellow, moving
-        m = self.a.mem(self.a.lbl["MMEM"] + 32, 192)
-        self.assertTrue(any(v & 0x03 for v in m) and any(v & 0x0C for v in m))   # M0 and M1
+        for st in p.seq[10:]:
+            self.replay([st])
+            heard |= self.heard(["door", "spark", "whaa", "boom"])
+            bt = self.a.peek("bar_t")
+            if bt:
+                dissolving.add(self.cell(R + 3, C) & 0x7F)
+            if self.a.peek("e_on") and not charge_seen and self.a.peek("e_y") > 80:
+                y, x = self.a.peek("e_y"), self.a.peek("e_x")
+                im = self.a.screen().astype(int)[24:216, 32:352]
+                box = im[y - 2:y + 6, 2 * (x - 3):2 * (x + 6)].reshape(-1, 3)
+                charge_seen = any(c[0] > 150 and c[1] > 150 and c[2] < 120 for c in box)
+        self.assertTrue({"door", "spark", "whaa", "boom"} <= heard, heard)
+        self.assertTrue(charge_seen)                                    # yellow, drawn
+        jsh = self.a.lbl["JSH"]
+        self.assertTrue({jsh + 3 + 8, jsh + 3 + 16, jsh + 3 + 24} & dissolving, dissolving)   # thinning
+        ring = [self.cell(R + k, C - 1) for k in range(3)] + [self.cell(R + 3, C + k) for k in range(3)]
+        self.assertEqual(ring, [0] * 6)                                 # gone
+        self.assertEqual(self.cell(R - 1, C + 1), self.a.lbl["JPOLE"])  # the pole alone
+        self.assertEqual((self.a.peek("jm_hp"), self.a.peek("rjd", 8)[JAM_HALL]), (0, 1))
+        off = bytes(self.a.mem(self.a.lbl["jam_off"], 8))
+        self.assertEqual((self.lamp(self.a.lbl["JAM_Y"]), self.lamp(self.a.lbl["JAM_W"])), (off, off))
+        self.a.run(6, fire=True)                                        # the guns work
+        self.a.run(2)
+        self.assertEqual(self.a.peek("s_on"), 1)
 
-    def test_j_again_back_and_all_cleared(self):
+    def test_j_again_back(self):
         self.a.run(1, key="j")
         self.a.run(40)
         self.assertEqual(self.a.peek("room"), START[0][0])
-        self.assertEqual(self.a.peek("STATUS", 7)[6], 0)       # no icon
-        m = self.a.mem(self.a.lbl["MMEM"] + 32, 192)
-        self.assertFalse(any(v & 0x0F for v in m))              # no sparks left behind
-        self.a.run(6, fire=True)                               # guns work again
+        self.assertEqual(self.a.mem(0x02F4, 1)[0], 0x28)              # the usual characters
+        self.a.run(6, fire=True)
         self.a.run(2)
         self.assertEqual(self.a.peek("s_on"), 1)
 

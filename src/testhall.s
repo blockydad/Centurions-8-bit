@@ -87,8 +87,8 @@ HallEnter:
         sta dlram + 6,x
         dex
         bpl @c
-        jsr SparksEnter                 ; (jam.s: the sparks off, or set going)
-        ldx room                        ; (v65: the test hall, the jammer hall)
+        jsr JamEnter                    ; (v66, jam.s: a jammer room's set-up)
+        ldx room                        ; (v65: the halls)
         lda rm_hall,x
         beq @x
         lda #$84
@@ -131,7 +131,6 @@ HallStep:
         beq @x
         lda xfer
         bne @x
-        jsr Jam                         ; (jam.s: the jammer's lights)
         ldx #NGUNS - 1
 @g:     stx gi
         lda g_f,x                       ; the flash going
@@ -365,7 +364,6 @@ HallVbi:
         lda band_col
         sta COLPM3
         sta PCOLR3
-        jmp VSparks                     ; (jam.s: the jammer hall's sparks)
 @x:     rts
 
 ; HallKey (each frame, Status): T puts all three heroes in the test hall -

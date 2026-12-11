@@ -93,6 +93,10 @@ EFFECTS = {
     # a jammed gun (v65, the jammer rooms): fire pressed - a dull, choked
     # buzz instead of the pew
     "dud":    (2, fx(BUZZ, [90, 120, 150], [7, 4, 2])),
+    # the jammer's electric charge dropping (v66): a short crackle - gritty
+    # snaps and hiss by turns, high, dying away
+    "spark":  (3, [(GRIT | 11, 3), (NOISE | 9, 0), (GRIT | 10, 5), (NOISE | 7, 1), (GRIT | 8, 4),
+                   (NOISE | 5, 0), (GRIT | 5, 6), (NOISE | 3, 1), (GRIT | 2, 4)]),
     # 6. the drone hit: an obnoxious buzzing "whaaa"; destroyed: an explosion
     "whaa":   (3, fx(BUZZ, ramp(36, 72, 22), [13] * 14 + ramp(12, 2, 8))),
     "boom":   (3, fx(NOISE, ramp(30, 255, 45), [15, 15, 14, 14, 13] + ramp(13, 1, 40))),

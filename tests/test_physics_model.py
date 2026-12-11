@@ -40,7 +40,8 @@ CFIELDS = ["locked", "d_hp", "d_x", "d_y", "d_wp", "d_flash", "d_boom",
            "charge", "cdir", "mback", "mwin", "mprev", "bcol", "bpush"] + [f"rbroke{i}" for i in range(8)] + [
            f"rcoff{i}" for i in range(8)] + [f"hroom{i}" for i in range(3)] + [f"rsnap{i}" for i in range(8)] \
     + [f"{f}{i}" for f in ("hsh", "hlv", "hph", "hst") for i in range(3)] + ["afr", "shf", "shd", "rng",
-                                                                     "s2_on", "s2_x", "s2_y", "s2_dir"]
+                                                                     "s2_on", "s2_x", "s2_y", "s2_dir",
+                                                                     "jm_hp"] + [f"rjd{i}" for i in range(8)]
 LEDGE_D_TOP = 72
 
 
@@ -472,6 +473,36 @@ def take_over(p, k):
         p.until(lambda s: not s.xfer and not s.shf and s.grounded, 0)
 
 
+def jammer_fight(p):
+    """(v66) The jammer room, J's layout: Max takes over, charges the sentry
+    over (again till it's down), the machine's shield goes DOOR_DELAY later,
+    then he stands under the machine shooting up till it's destroyed.
+    Returns the frames at which the sentry fell and the shield went."""
+    take_over(p, 2)
+    for _ in range(6):
+        if not p.s.sn_on:
+            break
+        p.until(lambda s: not s.sn_on or ((s.sn_x - s.px) & 0xFF) < 36, R, 300)
+        if p.s.sn_on:
+            charge(p, R)
+    assert not p.s.sn_on, "the sentry still stands"
+    fell = len(p.seq)
+    p.until(lambda s: not s.locked, 0, 200)
+    opened = len(p.seq)
+    for _ in range(40):                          # under it, shooting up
+        if not p.s.jm_hp:
+            break
+        p.until(lambda s: s.px <= 62 and not s.dead and s.grounded, L, 200)
+        p.until(lambda s: s.px >= 68 or s.dead, R, 20)       # (facing right: the shot
+                                                             #  from px + 6, under it)
+        p.press(0, 2)
+        p.press(F, 3)
+        p.press(F | U, 4)
+        p.press(F, 20)
+        p.press(0, 4)
+    return fell, opened
+
+
 def charge(p, d):
     """Max's shoulder charge (Josh, 2026-12-03): fire held, the stick back
     then forward (the way d); ride it out."""
@@ -758,7 +789,7 @@ class ModelMatchesCartridge(unittest.TestCase):
             for i, f in enumerate(FIELDS):
                 self.assertEqual(a.lbl[f], a.lbl["px_f"] + i, f"zero-page order changed: {f}")
             for i, f in enumerate(CFIELDS):
-                if not f.startswith(("rsolved", "rbroke", "rcoff", "hroom", "rsnap", "hsh", "hlv", "hph", "hst")):
+                if not f.startswith(("rsolved", "rbroke", "rcoff", "hroom", "rsnap", "hsh", "hlv", "hph", "hst", "rjd")):
                     self.assertEqual(a.lbl[f], a.lbl["cs"] + i, f"combat block order changed: {f}")
             room = pm.World.from_rooms(ROOMS)
             a.run(30)
@@ -1351,6 +1382,19 @@ class ModelMatchesCartridge(unittest.TestCase):
         self.assertEqual(p.s.slam, 2)
         p.press(0, 60)
         self.check(p.seq + random_inputs(23, 400), "jammer hall + seed 23", layout=JAM_START)
+
+    def test_jammer_mini_boss(self):
+        """v66 (Josh): the sentry knocked over, the machine's shield goes
+        (DOOR_DELAY frames later), the guns work again; the machine drops
+        electric charges; JM_HP shots destroy it - model and cartridge as
+        one, frame by frame."""
+        p = Planner(JAM_START)
+        p.press(0, 10)
+        self.assertEqual((p.s.locked, p.s.jm_hp), (1, pm.JM_HP))
+        fell, opened = jammer_fight(p)
+        self.assertTrue(0 < opened - fell <= pm.DOOR_DELAY)    # (fell: after the charge's end)
+        self.assertEqual((p.s.jm_hp, p.s.rjd7), (0, 1))
+        self.check(p.seq + random_inputs(29, 300), "jammer fight + seed 29", layout=JAM_START)
 
     def test_planned_lift_then_random(self):
         self.check(lift_ride_inputs()[:400] + random_inputs(5, 1200), "lift + seed 5")

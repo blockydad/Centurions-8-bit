@@ -1440,6 +1440,36 @@ third time, escalating per encounter) is retired.
      thirds of a v54 draft's 1% came just from drawing the text line).
      Josh to judge by ear; fallback: v53's blank bar.
      Barrier moved to bank 0 (fixed bank full again).
+   - **v66: the jammer as a mini-boss** (`dist/citadel_room_test_v66.car`;
+     Josh after v65, Altirra and 800XL). The jammer room (room 7, J) is now
+     its own room: the machine (v65's box and lamp colours, kept) hangs
+     from the ceiling at the top centre on a pole - commanding the room -
+     and is solid. Round it a thin yellow shield (Josh picked characters
+     over missiles: door-like, the same dissolve and sound, no clash with
+     the heroes' switching shield): 'B' cells, solid while the room is
+     locked, its energy crawling. While it's up the guns are jammed: fire
+     gives the dud and the lamps flash fast, and the arm still comes out
+     (Josh: it makes the jam plainer). The room's other challenge - here
+     its sentry, knocked over with a melee move - done, the shield
+     dissolves DOOR_DELAY later with the door's sound (Josh's option A:
+     the jam goes with it), and the machine starts dropping electric
+     charges (Josh: an incentive to shoot it; dodged): the enemy shot slot
+     (missile 3), falling 2 px a frame and drifting 1 px a frame the
+     hero's way, zig-zagging and crackling ("spark"), one at a time, 40
+     frames apart. 5 shots destroy it (a drone takes 3): its lamps go
+     dark. Gone (Josh): the status line's jam icon (it told the player too
+     much) and the two sparks (random, confusing - freed-up enemies need a
+     reason to be there; the charges are the machine's own). The room has
+     its own copy of the character set (CHARRAM2, $5000, made at power-on)
+     with the shield and pole in place of the lifts' characters - so a
+     jammer room has no lifts. Rules mirrored in the model (jam, shield,
+     unlock, charges, hits); the fight is checked frame by frame.
+     Space: RAM code ~450 bytes free, the fixed bank ~170, bank 0 (rooms)
+     ~400 - the next room needs a second room bank.
+     Music (Josh's question): ROM is plentiful (11 of 16 banks unused);
+     the limits are POKEY's 4 channels (all used by effects now) and VBI
+     time. Josh: music at least on title, briefing, game-over screens and
+     in every boss battle; in-game music on 2 channels to be weighed.
    - **v65: the wall guns' sound; the first jammer room** (`dist/citadel_room_test_v65.car`).
      (1) The wall guns' shot: Josh picked "E dunk-ting" (a low punch, then
      a high ring wavering as it dies; tools/citadel/gun_candidates.py) -

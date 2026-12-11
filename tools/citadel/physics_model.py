@@ -8,6 +8,10 @@ real cartridge side by side and fails on any difference - if you change
 src/citadel.s, change this file to match.
 """
 from dataclasses import dataclass, field, replace
+import os as _os
+import sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from rooms import JM_HP, CHG_V, CHG_CD  # noqa: E402  (v66: the jammer's numbers)
 
 # tuning: must equal src/citadel.s
 WALK_MAX = 0x0140
@@ -217,6 +221,15 @@ class S:
     s2_x: int = 0
     s2_y: int = 0
     s2_dir: int = 0
+    jm_hp: int = 0       # (v66) the jammer: shots left in it (0: none / destroyed)
+    rjd0: int = 0        # per room: its jammer destroyed
+    rjd1: int = 0
+    rjd2: int = 0
+    rjd3: int = 0
+    rjd4: int = 0
+    rjd5: int = 0
+    rjd6: int = 0
+    rjd7: int = 0
     # working values (not part of the compared state): this frame's lift
     # movements, overlap before the x move, which lift ev_* is now
     ev_dy: int = field(default=0, compare=False)
@@ -332,7 +345,7 @@ class World:
                       drone=d.get("drone"), sentry=d.get("sentry"), crate=d.get("crate"))
                  for d in defs]
         for r, d in zip(rooms, defs):
-            r.jam = bool(d.get("jammer"))        # (v65: a jammer room - no shots)
+            r.jam = d.get("jammer")              # (v65: a jammer room; v66 its machine)
         return cls(rooms)
 
 
@@ -358,6 +371,12 @@ def _set_room(room, s):
     s.sn_x, s.sn_dir = (room.sentry["x1"] if room.sentry else 0), 1
     if room.sentry and not getattr(s, f"rsolved{room.index}"):
         s.sn_on = 1
+    s.jm_hp = 0                                  # (v66) JamEnter: the jammer, unless
+    if getattr(room, "jam", None):               # destroyed; its shield, unless the
+        if not getattr(s, f"rjd{room.index}"):   # room's challenge is done
+            s.jm_hp = JM_HP
+        if not getattr(s, f"rsolved{room.index}"):
+            s.locked = 1
     room.locked = s.locked
     room.broke = getattr(s, f"rbroke{room.index}")
     s.ent_x, s.ent_y = s.px, s.py
@@ -742,6 +761,7 @@ def _combat(room, s):
                 else:
                     s.e_x, s.e_vx = (s.d_x - 2) & 0xFF, (-ESHOT_V) & 0xFF
                 s.e_cd, s.e_on = ESHOT_CD, 1
+    _machine(room, s)
     _sentry(room, s)
     # ---- the enemy's shot / bomb ----
     if s.e_on:
@@ -800,6 +820,7 @@ def _sentry(room, s):
         if s.slam == 2 or s.kick == 2 or s.charge:   # dive, Ace's hop, Max's charge: knocked over
             s.sn_on, s.sn_boom = 0, BOOM_FR
             setattr(s, f"rsolved{s.room}", 1)
+            _jam_unlock(room, s)
         elif not s.inv:                          # otherwise touching it hurts
             _hero_hit(s)
 
@@ -837,6 +858,7 @@ def _slam(room, s):
             elif s.sn_on and s.wv_y == room.sentry["y"] and s.sn_x <= x <= ((s.sn_x + 7) & 0xFF):
                 s.sn_on, s.sn_boom = 0, BOOM_FR  # knocked over
                 setattr(s, f"rsolved{s.room}", 1)
+                _jam_unlock(room, s)
 
 
 def _kick(room, s):
@@ -931,7 +953,7 @@ BAR_PX, BAR_TOP, BAR_BOT = 39 * 4 - 7, 19 * 8, 22 * 8 - 1
 def _door_touch(room, s):
     """DoorTouch: the shut energy barrier (column 39, rows 19-21) kills on
     touch, like a second shot (Josh, v26)."""
-    if (s.locked and not s.dead and BAR_PX <= s.px < 160 and ((s.py + 19) & 0xFF) >= BAR_TOP
+    if (s.locked and room.drone and not s.dead and BAR_PX <= s.px < 160 and ((s.py + 19) & 0xFF) >= BAR_TOP
             and _box_top(s) <= BAR_BOT):
         s.dead, s.dead_t, s.hp = 1, 0, 0
 
@@ -1039,6 +1061,53 @@ def _enemy_hits(s):
             and _box_top(s) <= bottom and ((s.py + 19) & 0xFF) >= s.e_y)
 
 
+def _jammed(room, s):
+    """Jammed: a jammer room whose shield is still up (v66)."""
+    return bool(getattr(room, "jam", None)) and bool(s.locked)
+
+
+def _jam_unlock(room, s):
+    """JamUnlock: a jammer room's challenge done - its shield goes
+    DOOR_DELAY frames on, as a barred door's barrier."""
+    if getattr(room, "jam", None):
+        s.bar_d = DOOR_DELAY
+
+
+def _machine(room, s):
+    """MachStep: the jammer, its shield gone and not destroyed, drops an
+    electric charge (the enemy shot slot: falling CHG_V px a frame, 1 px a
+    frame the hero's way) once the last is gone and CHG_CD frames on."""
+    jm = getattr(room, "jam", None)
+    if not jm or s.locked or not s.jm_hp or s.dead:
+        return
+    if s.e_cd:
+        s.e_cd -= 1
+        return
+    if s.e_on:
+        return
+    fx = jm["col"] * 4 + 5
+    mid = (s.px + 3) & 0xFF
+    s.e_on, s.e_x, s.e_y, s.e_vy = 1, fx, (jm["row"] + 4) * 8, CHG_V
+    s.e_vx = 0 if mid == fx else 1 if mid > fx else 0xFF
+    s.e_cd = CHG_CD
+
+
+def _mach_hit(room, s, h):
+    """MachHit: shot h hit the jammer (its shield gone, not destroyed) - one
+    shot fewer in it; the last destroys it."""
+    jm = getattr(room, "jam", None)
+    if not jm or s.locked or not s.jm_hp:
+        return False
+    x0, y0 = jm["col"] * 4, jm["row"] * 8
+    bottom = (h.y + (1 if h.dir in (1, 0xFF) else 3)) & 0xFF
+    if not (((h.x + 1) & 0xFF) >= x0 and x0 + 11 >= h.x and bottom >= y0 and y0 + 23 >= h.y):
+        return False
+    s.jm_hp -= 1
+    if not s.jm_hp:
+        setattr(s, f"rjd{s.room}", 1)
+    return True
+
+
 SLOTS = ("s_", "s2_")
 
 
@@ -1061,7 +1130,7 @@ def _shot_free(room, s):
     """ShotFree: the slot a new shot goes in - the first if free, else the
     second unless a shield dissolves round him (it has missile 1) - or None;
     none in a jammer room (v65)."""
-    if getattr(room, "jam", False):
+    if _jammed(room, s):
         return None
     if not s.s_on:
         return Shot(s, "s_")
@@ -1086,7 +1155,11 @@ def _shot(room, s, h):
     else:
         h.x = (h.x + SHOT_V if h.dir == 1 else h.x - SHOT_V) & 0xFF
         off = h.x >= 159
-    if off or room.probe(h.y, h.x >> 2):
+    if off:
+        h.on = 0
+    elif _mach_hit(room, s, h):                  # (v66: the jammer, before the room)
+        h.on = 0
+    elif room.probe(h.y, h.x >> 2):
         h.on = 0
     elif s.sn_on and _hits_sentry(room, s, h.x, h.x + 1, h.y,
                                   h.y + (1 if h.dir in (1, 0xFF) else 3)):

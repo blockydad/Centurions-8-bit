@@ -288,24 +288,64 @@ ROOMS.append(
                 (136, 0x68, [("skimmer", 150, 20, 116)])]))
 TEST_HALL = len(ROOMS) - 1
 
-# The jammer hall (v65, Josh 2026-12-11): the first jammer room, an
-# example. Josh: in rooms busy with sprite enemies the challenge is timing
-# and pattern - and a machine in the room jams the Centurions' guns. The
-# machine is background characters (no sprites), a box with blinking
-# lights (two colours), plain to see; its lights flash fast when a hero
-# tries to fire, and the status line shows a jam icon. The heroes' melee
-# (Jake's dive, Ace's hop, Max's charge) still works. Their shots' missiles
-# are free here: two energy sparks use them. The test hall's floors, guns
-# and player-3 enemies, all still for the look. J on the keyboard puts the
-# heroes here (J again: back to the game's start). Not on any path.
+# The jammer room (v65 the jammer hall; v66, Josh 2026-12-11: the
+# machine commands the room - hung at the top centre from the ceiling,
+# solid, a mini-boss). In it the heroes' guns are jammed (fire: a dud, the
+# arm still out, the machine's lamps flashing fast). A thin energy shield
+# round the machine ('B' cells: solid while the room is locked, like a
+# barred door's barrier); the room's other challenge - here its sentry,
+# knocked over with a melee move (Jake's dive, Ace's hop, Max's charge) -
+# done, the shield dissolves as the door's barrier does (its sound too),
+# the jamming stops, and the machine starts dropping electric charges
+# (zig-zagging, drifting the hero's way) till it's shot JM_HP times. No
+# lifts here: their characters are this room's own (the machine's pole and
+# shield). J on the keyboard puts the heroes here (J again: back to the
+# game's start). Not on any path.
 ROOMS.append(
-    dict(ROOMS[TEST_HALL], name="jammer hall", bands=None,
-         # the machine: 3 x 3 cells, top-left (row, col), on the ground
-         jammer=dict(row=19, col=18),
-         # the sparks (missiles 0, 1): each bounces round its box
-         # (x0, y0, x1, y1: its top-left's range), 2 px across a frame
-         sparks=[(8, 138, 112, 168), (28, 90, 148, 120)]))
+    dict(name="jammer room", background="panels", exits=dict(),
+         map=[
+             "########################################",  # 0
+             "#..................x...................#",  # 1   the pole (from the ceiling)
+             "#................BBxBB.................#",  # 2   the shield's top
+             "#................BxxxB.................#",  # 3   the machine (3 x 3), the
+             "#................BxxxB.................#",  # 4   shield's sides
+             "#................BxxxB.................#",  # 5
+             "#................BBBBB.................#",  # 6   the shield's bottom
+             "#......................................#",  # 7
+             "#......................................#",  # 8
+             "#......................................#",  # 9
+             "#......................................#",  # 10
+             "#......................................#",  # 11
+             "#......................................#",  # 12
+             "#......................................#",  # 13
+             "#......................................#",  # 14
+             "#......................................#",  # 15
+             "#==========............................#",  # 16  a walkway (top 128)
+             "#......................................#",  # 17
+             "#......................................#",  # 18
+             "#..........===.........................#",  # 19  a step up to it (top 152)
+             "#..........###.........................#",  # 20
+             "#..........###.........................#",  # 21
+             "#======================================#",  # 22  floor (top 176)
+             "########################################",  # 23
+         ],
+         elevators=[],
+         spawn=(8, 156),
+         # the machine: its top-left cell (row, col); the pole above it at
+         # col + 1 from row 1; the shield round it, one cell out
+         jammer=dict(row=3, col=18),
+         # the sentry: on the floor, right of the machine (CUSHION from the
+         # heroes' spawn), an uneven patrol
+         sentry=dict(x1=96, x2=140, y=176,
+                     path=[(140, 24), (118, 40), (128, 10), (96, 30),
+                           (110, 0), (104, 18), (140, 0), (96, 36)])))
 JAM_HALL = len(ROOMS) - 1
+# the machine (Josh, v66): shots to destroy it (a drone takes 3); its
+# charges: fall this many px a frame (drifting 1 px a frame the hero's way),
+# one at a time, this many frames apart
+JM_HP = 5
+CHG_V = 2
+CHG_CD = 40
 
 # Josh (after v34): arriving through a door, a hero gets room to get his
 # bearings - no enemy right on top of him, at least in the early rooms of
@@ -333,7 +373,7 @@ START = [(2, 18, 156), (4, 40, 156), (5, 18, 156)]
 # where the game starts them.
 CAVE_START = [(START_ROOM, _x, _y) for _, (_x, _y) in HEROES]
 TEST_START = [(START_ROOM,) + START_SPAWN] + START[1:]
-# the jammer hall, as J puts the heroes there (make_assets.py jh_lay)
+# the jammer room, as J puts the heroes there (make_assets.py jh_lay)
 JAM_START = [(JAM_HALL, ROOMS[JAM_HALL]["spawn"][0] + 24 * k, ROOMS[JAM_HALL]["spawn"][1]) for k in range(3)]
 
 # Arriving through a door, the hero stands at the first px of these, on the
@@ -396,7 +436,8 @@ for _i, _room in enumerate(ROOMS):
     # combat budget (design.md): a room with a drone has no lifts (the
     # drone takes player 3, its bombs and the hero's shots the missiles)
     assert not (_room["drone"] and _room["elevators"]), _room["name"]
-    assert ("B" in "".join(_room["map"])) == bool(_room["drone"]), _room["name"]
+    # barriers: a barred door (a drone's room), or a jammer's shield (v66)
+    assert ("B" in "".join(_room["map"])) == bool(_room["drone"] or _room.get("jammer")), _room["name"]
     # the cushion on arrival (Josh, after v34)
     for _side in _room["exits"]:
         _ax = ARRIVE[_side]
@@ -412,9 +453,11 @@ for _i, _room in enumerate(ROOMS):
             assert (_dx >= _x1 + CUSHION or _dx + 7 <= _x0 - CUSHION
                     or _dy + 7 <= ARRIVE_Y - CUSHION), (_room["name"], _side)
     # the barrier is where the code draws it and kills on touch (SetBarrier,
-    # DoorTouch: column 39, rows 19-21)
-    assert [(r, c) for r, row in enumerate(_room["map"]) for c, ch in enumerate(row) if ch == "B"] in (
-        [], [(19, 39), (20, 39), (21, 39)]), _room["name"]
+    # DoorTouch: column 39, rows 19-21) - in a jammer room, round the machine
+    # (make_assets.py jam_layout checks those cells)
+    if not _room.get("jammer"):
+        assert [(r, c) for r, row in enumerate(_room["map"]) for c, ch in enumerate(row) if ch == "B"] in (
+            [], [(19, 39), (20, 39), (21, 39)]), _room["name"]
     assert len(_m) == 24 and all(len(r) == 40 for r in _m), _room["name"]
     assert _m[FLOOR_ROW].strip("#=Z") == "", _room["name"]   # (live floor counts as floor)
     for _side, _c in (("left", 0), ("right", 39)):
