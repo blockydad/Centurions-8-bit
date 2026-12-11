@@ -1458,6 +1458,13 @@ third time, escalating per encounter) is retired.
      look. Lifts as character graphics: not yet (next). Code: the old
      bank-0 code (CODE0) now runs from RAM too, making room in bank 0
      for more rooms.
+     Josh (Altirra, 2026-12-10; the 800XL test pending): no glitches where
+     the bands meet; the flicker is inoffensive and tolerable; speed fine;
+     the guns' size is right - keep it. Rule: a walking enemy stays off
+     scenery - its route ends where its floor meets a wall or step (Josh
+     prefers that to passing behind it); the left crawler's route crosses
+     the step: to fix (it also shows the flicker more, over the step's
+     bright cells). Asked: bolts in yellow / orange / red?
    - **v58: the dissolving shield's sound; lives keep going** (`dist/citadel_room_test_v58.car`, 159 tests; Josh after
      v57). "unshield" is now tonal - the forming shimmer's mirror: a pure
      tone gliding down with the same warble, fading in and out like the
