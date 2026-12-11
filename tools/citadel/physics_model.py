@@ -213,6 +213,10 @@ class S:
     shf: int = 0         # a shield forming (frames, play paused), then the switch
     shd: int = 0         # his shield dissolving, switched back to him: no hits
     rng: int = 1         # random numbers: one step a frame
+    s2_on: int = 0       # the hero's second shot (v63: two at once; missile 1)
+    s2_x: int = 0
+    s2_y: int = 0
+    s2_dir: int = 0
     # working values (not part of the compared state): this frame's lift
     # movements, overlap before the x move, which lift ev_* is now
     ev_dy: int = field(default=0, compare=False)
@@ -339,7 +343,7 @@ def _set_room(room, s):
     s.lcur = 0
     room.ev = room.lifts[0]
     # combat: no shots flying; the room's drone unless already destroyed
-    s.s_on = s.e_on = s.e_cd = s.d_hp = s.d_boom = s.d_flash = s.d_wp = s.locked = 0
+    s.s_on = s.s2_on = s.e_on = s.e_cd = s.d_hp = s.d_boom = s.d_flash = s.d_wp = s.locked = 0
     s.aiming = s.pend = s.bar_d = 0
     s.slam = s.wv_t = s.wl_on = s.wr_on = s.sn_on = s.sn_boom = s.sn_leg = s.sn_wait = 0
     s.kick = s.charge = s.mwin = s.bpush = 0
@@ -748,34 +752,9 @@ def _combat(room, s):
         elif not s.dead and not s.inv and _enemy_hits(s):
             _hero_hit(s)
             s.e_on = 0
-    # ---- the hero's shot ----
-    if s.s_on:
-        if s.s_dir in (3, 4):
-            s.s_y = (s.s_y - DIAG_V) & 0xFF
-            off = s.s_y >= 192
-            if not off:
-                s.s_x = (s.s_x + DIAG_V if s.s_dir == 3 else s.s_x - DIAG_V) & 0xFF
-                off = s.s_x >= 159
-        elif s.s_dir == 2:
-            s.s_y = (s.s_y - SHOT_V) & 0xFF
-            off = s.s_y >= 192
-        else:
-            s.s_x = (s.s_x + SHOT_V if s.s_dir == 1 else s.s_x - SHOT_V) & 0xFF
-            off = s.s_x >= 159
-        if off or room.probe(s.s_y, s.s_x >> 2):
-            s.s_on = 0
-        elif s.sn_on and _hits_sentry(room, s, s.s_x, s.s_x + 1, s.s_y,
-                                      s.s_y + (1 if s.s_dir in (1, 0xFF) else 3)):
-            s.s_on = 0                           # armoured: the shot bounces off
-        elif _shot_hits(s):
-            s.d_hp -= 1
-            s.d_flash = FLASH_FR
-            if s.d_hp == 0:
-                s.d_boom = BOOM_FR
-                s.e_on = 0
-                s.bar_d = DOOR_DELAY
-                setattr(s, f"rsolved{s.room}", 1)
-            s.s_on = 0
+    # ---- the hero's shots (v63: two - the first, then the second) ----
+    for k in SLOTS:
+        _shot(room, s, Shot(s, k))
     _slam(room, s)
     _kick(room, s)
     _charge(room, s)
@@ -1003,17 +982,18 @@ def _fire(room, s):
         if s.aiming == 2:
             if s.pend < UP_GRACE:
                 s.pend += 1
-            if s.pend >= UP_GRACE and s.held and not s.s_on:
-                s.pend, s.s_on = 0, 1            # (the arm stays raised)
+            h = _shot_free(s) if s.pend >= UP_GRACE and s.held else None
+            if h:
+                s.pend, h.on = 0, 1              # (the arm stays raised)
                 if not rawdir:                   # straight up
-                    s.aiming, s.s_dir, s.s_y = 3, 2, (s.py - 4) & 0xFF
-                    s.s_x = s.px if s.facing else (s.px + 6) & 0xFF
+                    s.aiming, h.dir, h.y = 3, 2, (s.py - 4) & 0xFF
+                    h.x = s.px if s.facing else (s.px + 6) & 0xFF
                 else:                            # diagonally, the way the stick leans
-                    s.aiming, s.s_y = 4, s.py
+                    s.aiming, h.y = 4, s.py
                     if rawdir == 1:
-                        s.facing, s.s_dir, s.s_x = 0, 3, (s.px + 10) & 0xFF
+                        s.facing, h.dir, h.x = 0, 3, (s.px + 10) & 0xFF
                     else:
-                        s.facing, s.s_dir, s.s_x = 1, 4, (s.px - 4) & 0xFF
+                        s.facing, h.dir, h.x = 1, 4, (s.px - 4) & 0xFF
         return
     if s.aiming == 1:                            # let go: out of the fist
         s.pend = 1
@@ -1021,14 +1001,15 @@ def _fire(room, s):
             return
     shoot = s.aiming == 1
     s.aiming = s.pend = 0                        # (after shooting up: arm down)
-    if not shoot or s.s_on:
+    h = _shot_free(s) if shoot else None        # (v63: two at a time)
+    if not h:
         return
-    s.s_on = 1
+    h.on = 1
     if s.facing == 0:
-        s.s_dir, s.s_x = 1, (s.px + 10) & 0xFF
+        h.dir, h.x = 1, (s.px + 10) & 0xFF
     else:
-        s.s_dir, s.s_x = 0xFF, (s.px - 4) & 0xFF
-    s.s_y = (s.py + (14 if s.ducking else 7)) & 0xFF
+        h.dir, h.x = 0xFF, (s.px - 4) & 0xFF
+    h.y = (s.py + (14 if s.ducking else 7)) & 0xFF
 
 
 def _hero_hit(s):
@@ -1055,10 +1036,70 @@ def _enemy_hits(s):
             and _box_top(s) <= bottom and ((s.py + 19) & 0xFF) >= s.e_y)
 
 
-def _shot_hits(s):
-    bottom = (s.s_y + (1 if s.s_dir in (1, 0xFF) else 3)) & 0xFF
-    return (s.d_hp and ((s.s_x + 1) & 0xFF) >= s.d_x and ((s.d_x + 7) & 0xFF) >= s.s_x
-            and bottom >= s.d_y and ((s.d_y + 7) & 0xFF) >= s.s_y)
+SLOTS = ("s_", "s2_")
+
+
+class Shot:
+    """One of the hero's two shots (ShotStep's slot sk): its on / x / y /
+    dir, read and written in the state as s_* or s2_*."""
+
+    def __init__(self, s, k):
+        object.__setattr__(self, "_s", s)
+        object.__setattr__(self, "_k", k)
+
+    def __getattr__(self, n):
+        return getattr(self._s, self._k + n)
+
+    def __setattr__(self, n, v):
+        setattr(self._s, self._k + n, v)
+
+
+def _shot_free(s):
+    """ShotFree: the slot a new shot goes in - the first if free, else the
+    second unless a shield dissolves round him (it has missile 1) - or None."""
+    if not s.s_on:
+        return Shot(s, "s_")
+    if not s.s2_on and not s.shd:
+        return Shot(s, "s2_")
+    return None
+
+
+def _shot(room, s, h):
+    """Shot1: shot h flies; it can hit the drone (or bounce off the sentry)."""
+    if not h.on:
+        return
+    if h.dir in (3, 4):
+        h.y = (h.y - DIAG_V) & 0xFF
+        off = h.y >= 192
+        if not off:
+            h.x = (h.x + DIAG_V if h.dir == 3 else h.x - DIAG_V) & 0xFF
+            off = h.x >= 159
+    elif h.dir == 2:
+        h.y = (h.y - SHOT_V) & 0xFF
+        off = h.y >= 192
+    else:
+        h.x = (h.x + SHOT_V if h.dir == 1 else h.x - SHOT_V) & 0xFF
+        off = h.x >= 159
+    if off or room.probe(h.y, h.x >> 2):
+        h.on = 0
+    elif s.sn_on and _hits_sentry(room, s, h.x, h.x + 1, h.y,
+                                  h.y + (1 if h.dir in (1, 0xFF) else 3)):
+        h.on = 0                                 # armoured: the shot bounces off
+    elif _shot_hits(s, h):
+        s.d_hp -= 1
+        s.d_flash = FLASH_FR
+        if s.d_hp == 0:
+            s.d_boom = BOOM_FR
+            s.e_on = 0
+            s.bar_d = DOOR_DELAY
+            setattr(s, f"rsolved{s.room}", 1)
+        h.on = 0
+
+
+def _shot_hits(s, h):
+    bottom = (h.y + (1 if h.dir in (1, 0xFF) else 3)) & 0xFF
+    return (s.d_hp and ((h.x + 1) & 0xFF) >= s.d_x and ((s.d_x + 7) & 0xFF) >= h.x
+            and bottom >= s.d_y and ((s.d_y + 7) & 0xFF) >= h.y)
 
 
 def _switch(room, s):

@@ -333,34 +333,51 @@ FRAMES = {
                     "..oo.oo.",
                     "..oo.oo.",
                     "..gg.ggg"],         # boot soles
-    "walk1": HEAD + ["oooooooo",
-                     "o.oggo.o",
-                     "o.oooo.o",
-                     ".goggo.g",
+    # the walk (v63, Josh: the old two poses - legs apart / legs together,
+    # front-on - read as a crab walk). Now side-on like the aiming pose,
+    # four poses of 4 frames: stride (near arm forward), passing (the back
+    # leg swinging through, knee up), stride (near arm back), passing. The
+    # strides are drawn a row lower: the body dips as the heel lands.
+    "walk1": ["........"] + HEAD + ["..oooo..",
+                                    "..ogoo..",
+                                    "..ooooo.",
+                                    "..oggog.",     # glove swung forward
+                                    "..oooo..",
+                                    "..oggo..",
+                                    "..ooooo.",
+                                    ".ooo.oo.",
+                                    ".oo..go.",     # front knee
+                                    "oo....oo",
+                                    "oo.....o",
+                                    "go.....o",
+                                    "g.....gg"],    # back toe, front heel
+    "walk2": HEAD + ["..oooo..",
+                     "..ogoo..",
                      "..oooo..",
                      "..oggo..",
-                     ".ooo.oo.",
-                     ".oo...oo",
-                     "go....og",
-                     "oo....oo",
-                     "oo.....o",
-                     "oo.....o",
-                     "o......o",
-                     "ggg....g"],
-    "walk2": HEAD + ["oooooooo",
-                     "o.oggo.o",
-                     "o.oooo.o",
-                     "g.oggo.g",
-                     "..oooo..",
-                     "..oggo..",
-                     "..oooo..",
-                     "...ooo..",
-                     "...go...",
-                     "...oo...",
-                     "...oo...",
-                     "...oo...",
-                     "...oo...",
-                     "...ggg.."],
+                     "..oogo..",                    # glove at the hip
+                     "..ooooo.",
+                     "..oo.oo.",
+                     "..oo..oo",
+                     "..go..go",                    # the swinging knee, up
+                     "..oo.oo.",
+                     "..oo.g..",
+                     "..oo.g..",
+                     "..oo....",
+                     "..ggg..."],                   # the standing foot
+    "walk3": ["........"] + HEAD + ["..oooo..",
+                                    "..ogoo..",
+                                    ".ooooo..",
+                                    ".goggo..",     # glove swung back
+                                    "..oooo..",
+                                    "..oggo..",
+                                    "..ooooo.",
+                                    ".ooo.oo.",
+                                    ".oo..go.",
+                                    "oo....oo",
+                                    "oo.....o",
+                                    "go.....o",
+                                    "g.....gg"],
     "jump": ["...ggg..",
              "..ggggg.",
              "g.gssss.",
@@ -657,7 +674,7 @@ DEATH = {
                      blood=[E] * 19 + ["..r.rr.."]),
 }
 ORDER = (["idle", "walk1", "walk2", "jump", "duck", "crawl", "squash1", "squash2"]
-         + list(DEATH) + ["shoot", "shootup", "duckshoot", "zap1", "zap2", "zap3", "zap4", "blank", "aim", "duckaim", "shootdiag", "slam2", "dive", "kick", "charge"])
+         + list(DEATH) + ["shoot", "shootup", "duckshoot", "zap1", "zap2", "zap3", "zap4", "blank", "aim", "duckaim", "shootdiag", "slam2", "dive", "kick", "charge", "walk3"])
 for k in ORDER:
     rows = DEATH[k]["body"] if k in DEATH else FRAMES[k]
     assert len(rows) == 20 and all(len(r) == 8 for r in rows), k
@@ -950,8 +967,10 @@ lines.append("  .byte " + ",".join(str(ORDER.index(k)) for k in ZAP_SEQ))
 lines.append("COL_FRY0 = $08      ; fried: the zap's cloud in medium grey (P0, P2)...")
 lines.append("COL_FRY1 = $0E      ; ...and white (P1)")
 for k in ("shoot", "shootup", "duckshoot", "blank", "aim", "duckaim", "shootdiag",
-          "slam2", "dive", "kick", "charge"):
+          "slam2", "dive", "kick", "charge", "walk1", "walk2", "walk3"):
     lines.append(f"FR_{k.upper()} = {ORDER.index(k)}")
+# the walk's four poses (v63), 4 frames each: stride, pass, stride, pass
+lines.append("walk_seq: .byte " + ",".join(str(ORDER.index(k)) for k in ("walk1", "walk2", "walk3", "walk2")))
 lines.append("COL_ZAP0 = $1E      ; zap cloud: yellow")
 lines.append("COL_ZAP1 = $2C      ; orange")
 lines.append("; Jake frames: " + ", ".join(ORDER) + "; right-facing then left-facing,")
@@ -1039,8 +1058,8 @@ lines.append("sfx_lo: .byte " + ",".join(f"<sfx_{n}" for n in EFFECTS))
 lines.append("sfx_hi: .byte " + ",".join(f">sfx_{n}" for n in EFFECTS))
 # the status line (v50; Josh: at the bottom; v51 layout, Josh after v50):
 # mode 2 text in the OS's own font, copied to RAM (FONTRAM) so two icons
-# can be added - an hourglass and a shield; the heart is the font's own
-# (ATASCII 0). 40 characters, ANTIC codes (ATASCII 32-95 -> 0-63; the
+# can be added - an hourglass and a shield; the heart in place of the
+# font's own (ATASCII 0; v63). 40 characters, ANTIC codes (ATASCII 32-95 -> 0-63; the
 # graphics characters ATASCII 0-31 -> 64-95). The icons take their colour
 # from a sprite under each (a hi-res pixel takes the hue of what's beneath
 # it): hearts red (players 0-2), the clock flashing red in its last
@@ -1070,9 +1089,15 @@ lines.append("st_sh: .byte " + ",".join(str(k + 1) for k in _shields) + "   ; ..
 # the icons: 8 x 8 hi-res (2 per colour clock)
 _HOURGLASS = [0x7E, 0x3C, 0x3C, 0x18, 0x18, 0x24, 0x5A, 0x7E]
 _SHIELD = [0x7E, 0x66, 0x42, 0x66, 0x66, 0x24, 0x18, 0x00]   # a cross on it (v52)
-_HEART = [0x00, 0x36, 0x7F, 0x7F, 0x3E, 0x1C, 0x08, 0x00]   # (the OS font's)
-lines.append("icon_glyphs: .byte " + ",".join(f"${b:02X}" for b in _HOURGLASS + _SHIELD)
-             + "   ; hourglass, shield -> FONTRAM codes $41, $42")
+# the heart (v63, Josh on the 800XL: a black box behind the hearts). The
+# OS font's heart has half-lit colour clocks (0x36, 0x7F...); under its
+# red sprite the unlit half takes the sprite's own colour ($40, near
+# black). Drawn now in whole colour clocks (pairs of hi-res pixels), so
+# every clock the sprite covers is lit and the rest stays the bar's blue.
+_HEART = [0x00, 0x33, 0x3F, 0x3F, 0x3F, 0x0C, 0x00, 0x00]
+assert all(((r >> s) & 3) in (0, 3) for r in _HEART for s in (0, 2, 4, 6))
+lines.append("icon_glyphs: .byte " + ",".join(f"${b:02X}" for b in _HEART + _HOURGLASS + _SHIELD)
+             + "   ; heart, hourglass, shield -> FONTRAM codes $40, $41, $42")
 def _clocks(row):                                 # hi-res byte -> 4 colour clocks
     return [bool(row >> (6 - 2 * c) & 3) for c in range(4)]
 # hearts: players 0-2, normal width: the heart's colour clocks in bits 7-4

@@ -181,6 +181,7 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .export cs, locked, d_hp, d_x, d_y, d_wp, d_flash, d_boom, e_on, e_x, e_y, e_vx, e_vy, e_cd
 .export s_on, s_x, s_y, s_dir, fprev, fedge, hp, inv, hhp0, hhp1, hhp2, rsolved, dtype, dpy, bar_t
 .export slam, slam_t, wv_l, wv_r, wl_on, wr_on, wv_y, wv_t, sn_on, sn_x, sn_dir, sn_boom, sn_leg, sn_wait, kick, kdir, charge, cdir, mback, mwin, mprev, bcol, bpush, rbroke, rcoff, hroom, rsnap, warp
+.export s2_on, s2_x, s2_y, s2_dir, sk, o2_on
 .export hsh, hlv, hph, hst, afr, shf, shd, rng, SNAP, snap_a, sh_on, shv, shdrawn, Status, MMEM
 .export aiming, aim_t, pend, upedge, oof, bar_d, doff, jake_frames, FRAMERAM, zap_seq, tmin, tsec, tfr, STATUS
 .export sfx_req, sfx_pl, sfx_ph, oof_sample, BARGLYPH, LIVEGLYPH, LIVE, CRATE
@@ -278,7 +279,17 @@ shf:        .res 1          ; a shield forming (frames; play paused), then the s
 shd:        .res 1          ; switched back to a shielded hero: frames of his
                             ; shield dissolving (no hits meanwhile)
 rng:        .res 1          ; random numbers: one step a frame (never 0)
+s2_on:      .res 1          ; the hero's second shot (v63; missile 1): as
+s2_x:       .res 1          ;  s_on, s_x, s_y, s_dir - the same distance on
+s2_y:       .res 1          ;  (SK2), so either is s_on,x etc. with X = 0 / SK2
+s2_dir:     .res 1
 CS_LEN = * - cs
+SK2 = s2_on - s_on
+.assert s2_x - s_x = SK2 && s2_y - s_y = SK2 && s2_dir - s_dir = SK2, error, "shot slots"
+sk:         .res 1          ; which shot (0 / SK2): ShotStep, ShotFree -> Shoot*
+o2_on:      .res 1          ; VBI: where the second shot was drawn
+o2_y:       .res 1
+vsz:        .res 1          ; (VBI: SIZEM being built)
 warp:       .res 1          ; (tests) set: place the heroes anew (Place)
 ; --- the current room's drone (SetRoom) ---
 dr_wp0:     .res 1          ; its path: first point in wp_x / wp_y
@@ -594,9 +605,9 @@ start:
         sta FONTRAM+$300,y
         iny
         bne @fn
-        ldy #15
+        ldy #23                         ; (v63: the heart too)
 @ic:    lda icon_glyphs,y
-        sta FONTRAM + $41 * 8,y
+        sta FONTRAM + $40 * 8,y
         dey
         bpl @ic
         jsr StatusInit                  ; the status line's text
@@ -734,6 +745,7 @@ SetRoom:
         jsr LoadLift
         lda #0                          ; combat: no shots flying
         sta s_on
+        sta s2_on
         sta e_on
         sta e_cd
         sta d_hp
@@ -1180,110 +1192,6 @@ EnemyStep:
 
 @done:  rts
 
-; ShotStep: the hero's shot flies; it can hit the drone
-ShotStep:
-        lda s_on                        ; ---- the hero's shot ----
-        bne @on
-        rts
-@on:    lda s_dir                       ; (3, 4: diagonal; $FF is left)
-        cmp #3
-        beq @dg
-        cmp #4
-        bne @nd
-@dg:    lda s_y                         ; diagonal: up 2...
-        sec
-        sbc #DIAG_V
-        sta s_y
-        cmp #192
-        bcc @dx
-        jmp @soff                       ; off the top
-@dx:    lda s_dir                       ; ...and 2 across
-        cmp #3
-        bne @dl
-        lda s_x
-        clc
-        adc #DIAG_V
-        jmp @sm
-@dl:    lda s_x
-        sec
-        sbc #DIAG_V
-        jmp @sm
-@nd:    cmp #2
-        bne @sh
-        lda s_y                         ; up
-        sec
-        sbc #SHOT_V
-        sta s_y
-        cmp #192
-        bcc @sp
-        jmp @soff                       ; off the top
-@sh:    lda s_dir
-        bmi @sl
-        lda s_x
-        clc
-        adc #SHOT_V
-        jmp @sm
-@sl:    lda s_x
-        sec
-        sbc #SHOT_V
-@sm:    sta s_x
-        cmp #159
-        bcs @soff                       ; off the screen (either side)
-@sp:    lda s_x
-        lsr
-        lsr
-        sta col
-        lda s_y
-        jsr Probe
-        bne @soff                       ; hit something solid
-        lda sn_on                       ; the sentry: armoured, it bounces off
-        beq @nsn
-        lda s_x
-        sta h_x0
-        clc
-        adc #1
-        sta h_x1
-        lda s_y
-        sta h_y0
-        ldx #1
-        lda s_dir
-        cmp #1
-        beq @hb
-        cmp #$FF
-        beq @hb
-        ldx #3
-@hb:    txa
-        clc
-        adc s_y
-        sta h_y1
-        jsr SnHit
-        beq @nsn
-        SFX "CLANK"
-        jmp @soff
-@nsn:   jsr ShotHits
-        beq @done
-        dec d_hp                        ; hit the drone
-        lda #FLASH_FR
-        sta d_flash
-        lda d_hp
-        beq @kill
-        SFX "WHAA"
-        jmp @soff
-@kill:  SFX "BOOM"
-        lda #BOOM_FR                    ; destroyed: the room is done; the
-        sta d_boom                      ; door's barrier goes DOOR_DELAY later
-        lda #0                          ; (Josh, v25: so the explosion doesn't
-        sta e_on                        ; drown its sound, and there's time
-        ldx room                        ; to look over and see it go)
-        lda #1
-        sta rsolved,x
-        lda #DOOR_DELAY
-        sta bar_d
-@soff:  lda #0
-        sta s_on
-
-@done:  rts
-
 ; DoorStep: after the drone is destroyed, the barrier stays DOOR_DELAY
 ; frames, then opens (dissolving, with its sound)
 DoorStep:
@@ -1452,8 +1360,8 @@ FireStep:
         bcc @x
 @g:     lda held
         beq @x
-        lda s_on
-        bne @x                          ; one shot at a time
+        jsr ShotFree                    ; (v63: two shots at a time)
+        bne @x
         jmp ShootUp
 @rel:   lda aiming                      ; let go after shooting up: arm down
         cmp #1
@@ -1469,98 +1377,10 @@ FireStep:
         sta aiming
         dex
         bne @x
-        lda s_on
-        bne @x                          ; one shot at a time
+        jsr ShotFree                    ; (v63: two shots at a time)
+        bne @x
         jmp ShootOut
 @x:     rts
-
-; ShootUp: a shot straight up from the raised hand - or, with the stick
-; pushed up-left / up-right, diagonally from the fist up by his face
-; (Josh, after v29). The arm stays raised while fire is held.
-ShootUp:
-        SFX "PEW"
-        lda #0
-        sta pend
-        lda #1
-        sta s_on
-        lda #SHOOT_POSE
-        sta shoot_t
-        lda rawdir
-        bne @dg
-        lda #3                          ; ---- straight up ----
-        sta aiming
-        lda #2
-        sta s_dir
-        lda #1
-        sta shoot_up
-        lda py
-        sec
-        sbc #4
-        sta s_y
-        lda px
-        ldy facing
-        bne @fu
-        clc
-        adc #6
-@fu:    sta s_x
-        rts
-@dg:    lda #4                          ; ---- diagonally ----
-        sta aiming
-        lda #2
-        sta shoot_up
-        lda py
-        sta s_y
-        lda rawdir
-        bmi @dl
-        lda #0
-        sta facing
-        lda #3
-        sta s_dir
-        lda px
-        clc
-        adc #10
-        sta s_x
-        rts
-@dl:    lda #1
-        sta facing
-        lda #4
-        sta s_dir
-        lda px
-        sec
-        sbc #4
-        sta s_x
-        rts
-
-; ShootOut: a shot out of the fist of the outstretched arm, the way he faces
-ShootOut:
-        SFX "PEW"
-        lda #1
-        sta s_on
-        lda #SHOOT_POSE
-        sta shoot_t
-        lda #0
-        sta shoot_up
-        ldx #1
-        lda px
-        clc
-        adc #10
-        ldy facing
-        beq @fr
-        ldx #$FF
-        lda px
-        sec
-        sbc #4
-@fr:    sta s_x
-        stx s_dir
-        lda ducking                     ; fist height: lower when squatting
-        beq @fs
-        lda #14
-        bne @fy
-@fs:    lda #7
-@fy:    clc
-        adc py
-        sta s_y
-        rts
 
 ; PlayOof: Josh's recorded "oof" (assets/audio/oof.nib, bank 2) through
 ; POKEY channel 1 in volume-only mode: 4-bit samples, one every 2 scanlines
@@ -1816,43 +1636,6 @@ EnemyHits:
         clc
         adc #19
         cmp e_y                         ; box bottom >= its top?
-        bcc @no
-        lda #1
-        rts
-@no:    lda #0
-        rts
-
-; ShotHits: A = 1 if the hero's shot (s_x..+1, s_y..+1, or +3 going up)
-; overlaps the living drone (d_x..+7, d_y..+7)
-ShotHits:
-        lda d_hp
-        beq @no
-        lda s_x
-        clc
-        adc #1
-        cmp d_x
-        bcc @no
-        lda d_x
-        clc
-        adc #7
-        cmp s_x
-        bcc @no
-        lda s_dir                       ; shot's bottom (4 lines up or diagonal;
-        cmp #1                          ; sideways 1 / $FF: 2 lines)
-        beq @s1
-        cmp #$FF
-        beq @s1
-        lda #3
-        bne @s2
-@s1:    lda #1
-@s2:    clc
-        adc s_y
-        cmp d_y
-        bcc @no
-        lda d_y
-        clc
-        adc #7
-        cmp s_y
         bcc @no
         lda #1
         rts
@@ -4235,7 +4018,7 @@ CellIs:
         rts
 
 ; ---------------------------------------------------------------------------
-; Frames per facing: 0 idle, 1 walk1, 2 walk2, 3 jump, 4 duck, 5 crawl,
+; Frames per facing: 0 idle, 1 walk1, 2 walk2 (30 walk3), 3 jump, 4 duck, 5 crawl,
 ; 6 squash1, 7 squash2, 8 squash3 (pancake), 9 gone
 Animate:
         jsr Colors
@@ -4296,7 +4079,11 @@ Animate:
 @nsl:   lda aiming                      ; fire held: arm out...
         beq @na
         cmp #1
-        beq @arm
+        bne @a2
+        jsr ShotFree                    ; (v63: only if a shot can go - both
+        beq @arm                        ;  flying, no arm: nothing fires)
+        jmp @na
+@a2:
         cmp #3
         beq @up                         ; ...raised (after shooting up)
         cmp #4
@@ -4366,14 +4153,13 @@ Animate:
         bne @walk
         sta anim_t                      ; standing still: idle
         beq @set
-@walk:  inc anim_t
-        lda anim_t
+@walk:  inc anim_t                      ; the walk (v63): stride, pass,
+        lda anim_t                      ; stride, pass - 4 frames each
         lsr
         lsr
-        lsr
-        and #1
-        clc
-        adc #1                          ; walk1 / walk2, 8 frames each
+        and #3
+        tax
+        lda walk_seq,x
 @set:   ldy #0                          ; (drawn where he is)
 @set2:  ldx facing
         beq @r
@@ -4391,9 +4177,9 @@ Animate:
         cmp #NFRAMES
         bcc @fr0
         sbc #NFRAMES
-@fr0:   cmp #1                          ; walk1
-        beq @step
-        cmp #2                          ; walk2
+@fr0:   cmp #FR_WALK1                   ; a foot comes down: the strides
+        beq @step                       ; (v63: every 8 frames, as before)
+        cmp #FR_WALK3
         beq @step
         cmp #5                          ; crawl
         bne @nf
@@ -4910,7 +4696,7 @@ VShots:
         inx
         dey
         bne @db
-@d2:    rts
+@d2:    jmp VShot2                      ; the second shot, M1 (v63: shots.s)
 
 ; VPipe: draw a lift's pipe: A = lift top, X = left pipe column. From just
 ; under the lift (top+4) down to the floor, cell columns X and X+1, rows
@@ -4966,3 +4752,4 @@ init:   rts
 .include "heroes.s"
 .include "testhall.s"
 .include "lifts.s"
+.include "shots.s"

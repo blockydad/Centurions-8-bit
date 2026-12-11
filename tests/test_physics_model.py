@@ -39,7 +39,8 @@ CFIELDS = ["locked", "d_hp", "d_x", "d_y", "d_wp", "d_flash", "d_boom",
            "sn_on", "sn_x", "sn_dir", "sn_boom", "sn_leg", "sn_wait", "kick", "kdir",
            "charge", "cdir", "mback", "mwin", "mprev", "bcol", "bpush"] + [f"rbroke{i}" for i in range(8)] + [
            f"rcoff{i}" for i in range(8)] + [f"hroom{i}" for i in range(3)] + [f"rsnap{i}" for i in range(8)] \
-    + [f"{f}{i}" for f in ("hsh", "hlv", "hph", "hst") for i in range(3)] + ["afr", "shf", "shd", "rng"]
+    + [f"{f}{i}" for f in ("hsh", "hlv", "hph", "hst") for i in range(3)] + ["afr", "shf", "shd", "rng",
+                                                                     "s2_on", "s2_x", "s2_y", "s2_dir"]
 LEDGE_D_TOP = 72
 
 
@@ -839,7 +840,11 @@ class ModelMatchesCartridge(unittest.TestCase):
     def test_the_game_starts_each_hero_in_his_own_room(self):
         a = _Atari()                                     # just as the game starts
         try:
-            a.run(30)
+            for _ in range(100):                         # (power-on: till the game
+                if a.peek("frames"):                     #  runs - v63's bigger copy
+                    break                                #  at power-on: a frame more)
+                a.run(1)
+            a.run(1)
             self.assertEqual((a.peek("room"), a.peek("act"), a.peek("px"), a.peek("py")), (2, 0, 18, 156))
             self.assertEqual(list(a.peek("hroom", 3)), [r for r, _, _ in START])
             self.assertEqual(list(a.peek("hx0", 6)), [x for _, x, _ in START] + [y for _, _, y in START])
@@ -982,15 +987,19 @@ class ModelMatchesCartridge(unittest.TestCase):
         p.press(0, 60)
         p.press(F, 4)                            # a shot sideways...
         p.press(0)
-        self.assertEqual(p.s.s_dir, 0xFF)
+        self.assertEqual((p.s.s_on, p.s.s_dir), (1, 0xFF))
         p.press(F)
-        p.press(F | U)                           # ...and up while it still flies:
-        self.assertEqual((p.s.aiming, p.s.s_dir), (2, 0xFF))
-        for _ in range(80):                      # goes once the first is gone
+        p.press(F | U, 3)                        # ...and up while it still flies: a
+        self.assertEqual((p.s.s_on, p.s.s2_on, p.s.s2_dir, p.s.aiming),   # second at
+                         (1, 1, 2, 3))                                     # once (v63)
+        p.press(F, 2)
+        p.press(F | U)                           # a third: both fly - it waits...
+        self.assertEqual(p.s.aiming, 2)
+        for _ in range(80):                      # ...and goes once one is gone
             p.press(F | U)
-            if p.s.s_dir == 2:
+            if p.s.aiming == 3:
                 break
-        self.assertEqual((p.s.s_on, p.s.s_dir, p.s.aiming), (1, 2, 3))
+        self.assertEqual((p.s.s_on, p.s.s2_on, p.s.aiming), (1, 1, 3))
         p.press(0, 60)
         p.press(U, 3)                            # fire free again: up jumps
         self.assertLess(p.s.py, y0)

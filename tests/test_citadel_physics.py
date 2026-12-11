@@ -35,7 +35,7 @@ def Atari(*args, heroes=TEST_START, **kw):
 
 FLOOR_Y = 156
 STEP_Y = 132
-NFRAMES = 30        # Jake frames per facing (tools/citadel/make_assets.py ORDER)
+NFRAMES = 31        # Jake frames per facing (tools/citadel/make_assets.py ORDER)
 WALK_MAX = 1.25
 
 
@@ -1199,6 +1199,118 @@ class InnerHallAfterV61(RoomBase):
             self.assertEqual(self.pipe_gaps(), 0)
 
 
+class AfterV62(RoomBase):
+    """Josh, after v62: two of his shots on screen at once (the second in
+    missile 1), the arm out only when a shot can go; a walk that isn't a
+    crab walk (side-on, four poses); and on the 800XL a black box behind
+    each life counter's heart."""
+    HEROES_AT = [(1, 20, 156), (1, 40, 156), (1, 60, 156)]
+
+    def laser_xs(self, y):
+        """Columns (mode-4 pixels) of laser yellow on line y."""
+        im = self.a.screen().astype(int)[24:216, 32:352]
+        row = im[y]
+        return sorted({x // 2 for x in range(320)
+                       if row[x][0] > 150 and row[x][1] > 150 and row[x][2] < 120})
+
+    def tap_fire(self):
+        self.a.run(5, fire=True)
+        self.a.run(2)
+
+    def test_two_shots_fly_at_once_in_two_missiles(self):
+        self.tap_fire()
+        self.assertEqual((self.a.peek("s_on"), self.a.peek("s2_on")), (1, 0))
+        self.a.run(4)
+        self.tap_fire()
+        self.assertEqual((self.a.peek("s_on"), self.a.peek("s2_on")), (1, 1))
+        x0, x1 = self.a.peek("s_x"), self.a.peek("s2_x")
+        self.assertGreater(x0, x1 + 8)                       # the first ahead
+        self.assertEqual(self.a.peek("s2_y"), FLOOR_Y + 7)
+        self.a.run(1)
+        xs = self.laser_xs(FLOOR_Y + 7)
+        self.assertTrue(any(abs(x - x0) <= 6 for x in xs), (xs, x0))   # both drawn
+        self.assertTrue(any(abs(x - x1) <= 6 for x in xs), (xs, x1))
+        for _ in range(60):                                  # both fly off
+            self.a.run(1)
+        self.assertEqual((self.a.peek("s_on"), self.a.peek("s2_on")), (0, 0))
+        self.a.run(1)
+        self.assertEqual(self.laser_xs(FLOOR_Y + 7), [])     # and are gone
+
+    def test_both_flying_no_arm_and_no_third_shot(self):
+        self.tap_fire()
+        self.a.run(2)
+        self.tap_fire()
+        launched = 0
+        prev = (1, 1)
+        for i in range(8):                                   # a third press: no arm
+            self.a.run(1, fire=True)
+            if i >= 2:
+                self.assertNotIn(self.a.peek("anim_f") % NFRAMES, (23, 24))
+        self.a.run(1)
+        on = (self.a.peek("s_on"), self.a.peek("s2_on"))
+        self.assertEqual(on, (1, 1))                         # nothing new went
+        for _ in range(60):
+            self.a.run(1)
+        self.a.run(5, fire=True)                             # free again: the arm
+        self.assertEqual(self.a.peek("anim_f") % NFRAMES, 23)
+
+    def test_the_walk_strides_and_passes(self):
+        """Side-on, four poses of 4 frames: stride, pass, stride, pass;
+        the strides drawn a row lower (the body dips); a footstep as each
+        stride lands - every 8 frames, as before."""
+        self.a.run(12, right=True)                           # (up to speed)
+        poses = []
+        for _ in range(32):
+            self.a.run(1, right=True)
+            poses.append(self.a.peek("anim_f"))
+        k = poses.index(1)
+        cyc = poses[k:k + 16]
+        self.assertEqual(cyc, [1] * 4 + [2] * 4 + [30] * 4 + [2] * 4)
+        fr = self.a.lbl["FRAMERAM"]
+        def top_row(f):                                      # P0-P2, his first line
+            return [self.a.mem(fr + f * 60 + 20 * p, 1)[0] for p in range(3)]
+        self.assertEqual(top_row(1), [0, 0, 0])              # strides: a row lower
+        self.assertEqual(top_row(30), [0, 0, 0])
+        self.assertNotEqual(top_row(2), [0, 0, 0])           # passing: up
+        self.a.run(20)
+        for _ in range(16):                                  # facing left: mirrored
+            self.a.run(1, left=True)
+        self.a.run(12, left=True)
+        f = self.a.peek("anim_f")
+        self.assertIn(f, [NFRAMES + g for g in (1, 2, 30)])
+
+    def test_footsteps_every_eight_frames(self):
+        lo = self.a.lbl["sfx_step"]
+        self.a.run(12, right=True)
+        starts = []
+        for i in range(48):
+            self.a.run(1, right=True)
+            pl, ph = self.a.peek("sfx_pl", 4), self.a.peek("sfx_ph", 4)
+            if any(ph[c] and (ph[c] << 8 | pl[c]) == lo + 2 for c in range(4)):
+                starts.append(i)
+        gaps = {b - a for a, b in zip(starts, starts[1:])}
+        self.assertGreaterEqual(len(starts), 5, starts)
+        self.assertEqual(gaps, {8}, starts)
+
+    def test_the_hearts_have_no_dark_box(self):
+        """The heart is drawn in whole colour clocks: under its red sprite,
+        every pixel is the red heart or the bar's own blue - none near
+        black (on the 800XL those read as a box)."""
+        self.assertEqual(self.a.mem(0x2400 + 0x40 * 8, 8),
+                         bytes([0x00, 0x33, 0x3F, 0x3F, 0x3F, 0x0C, 0x00, 0x00]))
+        im = self.a.screen().astype(int)
+        bar = im[220:228, 32:352]                            # (the status line's 8 lines)
+        cols, counts = np.unique(bar.reshape(-1, 3), axis=0, return_counts=True)
+        bg = cols[counts.argmax()]                           # the bar's blue
+        self.assertGreater(bg[2], 2 * bg[0])
+        for col in [i for i, ch in enumerate("H15:00  JAKE L5 S3  ACE L5 S3  MAX L5 S3") if ch == "L"]:
+            cell = bar[:, 8 * col:8 * col + 8].reshape(-1, 3)
+            for c in cell:
+                if (c == bg).all():
+                    continue
+                self.assertGreater(c.sum(), 250, (col, c, bg))   # lit: no dark pixels
+
+
 class CaveWaves(RoomBase):
     """v60 (Josh, on the 800XL): in the outer cave the dive's waves showed on
     one side only and vanished early (never drawn over the cave's rock,
@@ -2221,7 +2333,7 @@ class StatusLine(RoomBase):
 
     def test_icons_in_the_font(self):
         font = self.a.lbl["FONTRAM"] if "FONTRAM" in self.a.lbl else 0x2400
-        self.assertEqual(self.a.mem(font + 0x40 * 8, 8), bytes([0x00, 0x36, 0x7F, 0x7F, 0x3E, 0x1C, 0x08, 0x00]))
+        self.assertEqual(self.a.mem(font + 0x40 * 8, 8), bytes([0x00, 0x33, 0x3F, 0x3F, 0x3F, 0x0C, 0x00, 0x00]))  # (v63: whole colour clocks)
         self.assertEqual(self.a.mem(font + 0x21 * 8, 8), self.a.mem(0xE000 + 0x21 * 8, 8))  # 'A': the OS's
         self.assertNotEqual(self.a.mem(font + 0x41 * 8, 8), bytes(8))                       # hourglass
         self.assertNotEqual(self.a.mem(font + 0x42 * 8, 8), bytes(8))                       # shield

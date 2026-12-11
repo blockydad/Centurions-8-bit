@@ -1440,6 +1440,22 @@ third time, escalating per encounter) is retired.
      thirds of a v54 draft's 1% came just from drawing the text line).
      Josh to judge by ear; fallback: v53's blank bar.
      Barrier moved to bank 0 (fixed bank full again).
+   - **v63: two shots, a new walk, the hearts** (`dist/citadel_room_test_v63.car`).
+     (1) Two of his shots on screen at once: the second in missile 1
+     (`src/shots.s`; two slots s_* / s2_*, the model mirrors them). It
+     isn't offered while a shield dissolves round him (the shield's
+     outline uses missile 1) and isn't drawn while the shield shows. Fire
+     pressed with both flying: no arm out (the arm moves only when a shot
+     can go), nothing fires. (2) The walk (Josh: a crab walk): side-on like
+     the aiming pose, four poses of 4 frames - stride (near arm forward),
+     passing (back leg swinging through, knee up), stride (arm back),
+     passing; the strides a row lower, so he dips as each heel lands;
+     footsteps on the strides, every 8 frames as before. (3) Josh on the
+     800XL: a black box behind each heart in the status line. The heart is
+     a font character over a red sprite; the OS heart has half-lit colour
+     clocks, and under the sprite their unlit half takes the sprite's own
+     colour ($40, near black). Redrawn in whole colour clocks (smaller,
+     3 clocks wide) - only red heart or the bar's blue now.
    - **v62: fixes after v61** (`dist/citadel_room_test_v62.car`; Josh in
      Altirra). (1) Nobody could shoot in the two-lift room: a rule from
      when the second lift was the missiles - gone (cartridge and model).
