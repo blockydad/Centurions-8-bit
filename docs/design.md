@@ -1449,12 +1449,20 @@ third time, escalating per encounter) is retired.
      cell (the cave's rock too: both ways, all the way out). The left
      crawler's route starts after the step; make_assets checks every
      band enemy's route stays off scenery.
-     Josh asked (2026-12-10): could the ground floor's skimmer fly a more
-     irregular path, rising and dipping too - more erratic with the
+     Josh asked (2026-12-10): could the top floor's (green) skimmer - more
+     room overhead there - fly a more irregular path, rising and dipping too - more erratic with the
      difficulty (Lucy calm, Traumatizer, Uniborg wild)? Yes: within its
      band's lines (a band enemy can't leave its band), driven by the
      random numbers (rng) - speed changes, pauses, dips and climbs - with
      a per-difficulty table of how often and how far. Not built yet.
+     Josh (Altirra, 2026-12-10): yellow bolts good; waves fine in the cave
+     now; the crawler stops at the step; a band enemy staying in its band
+     is fine. Found: rapid fire from a step, facing the far wall - every
+     other press gives the arm's shot pose but no shot. Cause: one hero
+     shot at a time (missile 0), 3 px a frame: across the test hall's long
+     open floors a shot is still flying when fire is pressed again, and
+     the press is lost while the arm still moves. Not a band glitch (the
+     same anywhere with a long clear line). Options put to Josh.
    - **v59: the test hall** (`dist/citadel_room_test_v59.car`, 166 tests; Josh
      2026-12-07: a room to judge the enemy tricks before they become
      rules). T on the keyboard puts the three heroes in it (room 6, no
