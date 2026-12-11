@@ -1467,6 +1467,22 @@ third time, escalating per encounter) is retired.
      bright cells). Decided (Josh, 2026-12-10): patrolling enemies stop at
      steps; the guns' bolts in the laser yellow (PF3, as every shot - one
      colour for all fire, kept simple and cheap). Both for v60.
+     Josh on the real 800XL (2026-12-10): no glitches where the bands
+     meet; speed and flicker as in Altirra. Found: (a) the guns' bolts
+     look doubled, flickering, as they cross the screen (moving 4 px every
+     2nd frame: on a CRT the eye sees each position twice - to move them
+     every frame, 2 px at a time, as the dive's waves do); (b) the dive's
+     waves leave stuck pieces, on all three floors - the guns fire along
+     the very rows the waves run on (the row above each floor), and a
+     bolt put back the screen code it had covered, a piece of wave among
+     them (to put back the room's own cell instead, as the waves do);
+     (c) in the outer cave the waves show on one side only and vanish
+     early - a bug since the waves came in (v35): they're never drawn over
+     a cell with a code from 96 up (meant to spare a waiting hero's
+     drawing, v34), and the cave's rock background is all such codes
+     (inverse): to drop that check (waiting heroes aren't drawn since v37).
+     A hero playing on with 0 lives: step 6 (game over, the Continue
+     screen).
    - **v58: the dissolving shield's sound; lives keep going** (`dist/citadel_room_test_v58.car`, 159 tests; Josh after
      v57). "unshield" is now tonal - the forming shimmer's mirror: a pure
      tone gliding down with the same warble, fading in and out like the
