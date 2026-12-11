@@ -181,7 +181,7 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .export cs, locked, d_hp, d_x, d_y, d_wp, d_flash, d_boom, e_on, e_x, e_y, e_vx, e_vy, e_cd
 .export s_on, s_x, s_y, s_dir, fprev, fedge, hp, inv, hhp0, hhp1, hhp2, rsolved, dtype, dpy, bar_t
 .export slam, slam_t, wv_l, wv_r, wl_on, wr_on, wv_y, wv_t, sn_on, sn_x, sn_dir, sn_boom, sn_leg, sn_wait, kick, kdir, charge, cdir, mback, mwin, mprev, bcol, bpush, rbroke, rcoff, hroom, rsnap, warp
-.export s2_on, s2_x, s2_y, s2_dir, sk, o2_on
+.export s2_on, s2_x, s2_y, s2_dir, sk, o2_on, cr_t, pushv, CRUMBLE
 .export hsh, hlv, hph, hst, afr, shf, shd, rng, SNAP, snap_a, sh_on, shv, shdrawn, Status, MMEM
 .export aiming, aim_t, pend, upedge, oof, bar_d, doff, jake_frames, FRAMERAM, zap_seq, tmin, tsec, tfr, STATUS
 .export sfx_req, sfx_pl, sfx_ph, oof_sample, BARGLYPH, LIVEGLYPH, LIVE, CRATE
@@ -290,6 +290,11 @@ sk:         .res 1          ; which shot (0 / SK2): ShotStep, ShotFree -> Shoot*
 o2_on:      .res 1          ; VBI: where the second shot was drawn
 o2_y:       .res 1
 vsz:        .res 1          ; (VBI: SIZEM being built)
+cr_t:       .res 1          ; cracked plates breaking: frames left (CrackAnim)
+crg:        .res 1          ; OpenCracks / CrackRow: the code to draw (0 open)
+crk_k:      .res 1          ; (CrackAnim: which row of the cracks)
+crk_n:      .res 1
+crk_r:      .res 1
 warp:       .res 1          ; (tests) set: place the heroes anew (Place)
 ; --- the current room's drone (SetRoom) ---
 dr_wp0:     .res 1          ; its path: first point in wp_x / wp_y
@@ -673,6 +678,7 @@ Main:
         jsr Physics
         jsr Squash
 @anim:  jsr Barrier
+        jsr CrackAnim                   ; (v64: cracked plates breaking)
         jsr ShieldDraw
         jsr DrawCrate
         jsr Status
@@ -746,6 +752,8 @@ SetRoom:
         lda #0                          ; combat: no shots flying
         sta s_on
         sta s2_on
+        sta cr_t                        ; (no plates breaking)
+        sta crg
         sta e_on
         sta e_cd
         sta d_hp
@@ -1994,7 +2002,7 @@ ChargeStep:
 @brk:   ldx room                        ; a cracked wall: it gives way
         lda #1
         sta rbroke,x
-        jsr OpenCracks
+        jsr CrackBreak                  ; (v64: breaking apart)
         SFX "CRUMBLE"
 @pl:    lda #0
         sta dir
@@ -2387,7 +2395,7 @@ Strike:
         sta rbroke,x
         lda #0
         sta wv_t
-        jsr OpenCracks
+        jsr CrackBreak                  ; (v64: breaking apart)
         SFX "CRUMBLE"
         rts
 @nc:    lda px
@@ -2412,12 +2420,14 @@ OpenCracks:
         lda rm_cracks,x
         sta jj
 @row:   ldx jj
-        jsr @one
+        jsr CrackRow
         inc jj
         dec kk
         bne @row
 @done:  rts
-@one:   lda rowlo,x
+; CrackRow: row X's cracked plates (by the room's map) drawn as crg
+CrackRow:
+        lda rowlo,x
         sta sptr
         clc
         adc rmoff
@@ -2430,7 +2440,7 @@ OpenCracks:
 @c:     lda (rptr),y
         cmp #CRACKED
         bne @n
-        lda #0
+        lda crg                         ; (0: open; v64: or breaking)
         sta (sptr),y
 @n:     dey
         bpl @c
@@ -4066,7 +4076,12 @@ Animate:
         lda pushv
         beq @cf
         dec pushv
-@cf:    lda #FR_CHARGE
+@cf:    lda frames                      ; (v64: his legs drive - the two
+        and #4                          ;  charge poses, 4 frames each)
+        beq @cf1
+        lda #FR_CHARGE2
+        jmp @set
+@cf1:   lda #FR_CHARGE
         jmp @set
 @nch:   lda slam                        ; the melee: diving, or the strike
         beq @nsl
@@ -4753,3 +4768,4 @@ init:   rts
 .include "testhall.s"
 .include "lifts.s"
 .include "shots.s"
+.include "crumble.s"

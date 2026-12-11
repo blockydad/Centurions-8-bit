@@ -127,6 +127,13 @@ SH_MTAB = _shield_mtab()
 # a red glint in one (the warning colour: "this gives").
 CRACKED = 22
 GLYPHS[CRACKED] = char(["2202", "2101", "2011", "0130", "2101", "1011", "2110", "0000"])
+# the cracked plates breaking (v64, Josh: a break-apart for Max's charge
+# - Jake's dive too): three stages, the pieces thinning and dropping, then
+# gone. On the screen only: they're open the moment they break.
+CRUMBLE = 124
+GLYPHS[CRUMBLE] = char(["2002", "0101", "2010", "0100", "2001", "1010", "0110", "1000"])
+GLYPHS[CRUMBLE + 1] = char(["0000", "2000", "0001", "0100", "0000", "2010", "0001", "1100"])
+GLYPHS[CRUMBLE + 2] = char(["0000", "0000", "0000", "0000", "0100", "0000", "1000", "0101"])
 # live floor ('Z', Josh 2026-12-03: the gap only Ace's jet hop crosses):
 # electrified - ice-blue arcs zigzagging over black, dark-blue sparks; its rows
 # turn like the barrier's (Barrier), so the arcs crawl. Solid; standing on
@@ -604,6 +611,17 @@ FRAMES["charge"] = [
     "g......o",
     "gg.....g",
 ]
+# ...and his legs driving (v64, Josh: they froze while he pushed): the
+# charge pose alternates with this one - the front knee driving up, the
+# back leg shoving off its toe.
+FRAMES["charge2"] = FRAMES["charge"][:12] + ["..oooo..",
+                                             "..oooooo",
+                                             "..oo..go",
+                                             ".oo...oo",
+                                             ".oo..oo.",
+                                             "oo...oo.",
+                                             "go...gg.",
+                                             "gg......"]
 FRAMES["duckaim"] = ["........"] * 8 + _H2[:5] + ["oooo....",
                                                  "ooooooog",   # arm (row 14)
                                                  "oggo...g",
@@ -674,7 +692,7 @@ DEATH = {
                      blood=[E] * 19 + ["..r.rr.."]),
 }
 ORDER = (["idle", "walk1", "walk2", "jump", "duck", "crawl", "squash1", "squash2"]
-         + list(DEATH) + ["shoot", "shootup", "duckshoot", "zap1", "zap2", "zap3", "zap4", "blank", "aim", "duckaim", "shootdiag", "slam2", "dive", "kick", "charge", "walk3"])
+         + list(DEATH) + ["shoot", "shootup", "duckshoot", "zap1", "zap2", "zap3", "zap4", "blank", "aim", "duckaim", "shootdiag", "slam2", "dive", "kick", "charge", "walk3", "charge2"])
 for k in ORDER:
     rows = DEATH[k]["body"] if k in DEATH else FRAMES[k]
     assert len(rows) == 20 and all(len(r) == 8 for r in rows), k
@@ -763,6 +781,7 @@ lines.append(f"NROOMS = {len(ROOMS)}")
 assert len(ROOMS) <= 8                      # rsolved has 8 slots
 lines.append(f"BARRIER = {BARRIER}")
 lines.append(f"CRACKED = {CRACKED}")
+lines.append(f"CRUMBLE = {CRUMBLE}   ; its three breaking stages: CRUMBLE..CRUMBLE+2")
 lines.append(f"LIVE = {LIVE}")
 lines.append(f"CRATE = {CRATE}   ; Max's crate: glyphs CRATE..CRATE+3 (TL, TR, BL, BR)")
 lines.append(f"WAVE_GLYPH = {WAVE_GLYPH}")
@@ -967,7 +986,7 @@ lines.append("  .byte " + ",".join(str(ORDER.index(k)) for k in ZAP_SEQ))
 lines.append("COL_FRY0 = $08      ; fried: the zap's cloud in medium grey (P0, P2)...")
 lines.append("COL_FRY1 = $0E      ; ...and white (P1)")
 for k in ("shoot", "shootup", "duckshoot", "blank", "aim", "duckaim", "shootdiag",
-          "slam2", "dive", "kick", "charge", "walk1", "walk2", "walk3"):
+          "slam2", "dive", "kick", "charge", "walk1", "walk2", "walk3", "charge2"):
     lines.append(f"FR_{k.upper()} = {ORDER.index(k)}")
 # the walk's four poses (v63), 4 frames each: stride, pass, stride, pass
 lines.append("walk_seq: .byte " + ",".join(str(ORDER.index(k)) for k in ("walk1", "walk2", "walk3", "walk2")))

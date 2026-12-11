@@ -1440,6 +1440,16 @@ third time, escalating per encounter) is retired.
      thirds of a v54 draft's 1% came just from drawing the text line).
      Josh to judge by ear; fallback: v53's blank bar.
      Barrier moved to bank 0 (fixed bank full again).
+   - **v64: Max's legs, the wall breaking apart** (`dist/citadel_room_test_v64.car`).
+     (1) Josh: Max's legs froze while he pushed the crate. The charge pose
+     now alternates with a second one (front knee driving up, back leg
+     shoving off its toe), 4 frames each, while he pushes and through the
+     charge's rush. (2) Josh: a break-apart on what the charge breaks. The
+     cracked plates go through three crumble glyphs (CRUMBLE, 124-126), 4
+     frames a stage, each row 2 frames after the one above (24 frames in
+     all: the wall comes down from the top). Jake's dive through cracked
+     floor plates gets it too. Screen only (`src/crumble.s`): the plates
+     are open the moment they break, as before - the model is unchanged.
    - **v63: two shots, a new walk, the hearts** (`dist/citadel_room_test_v63.car`).
      (1) Two of his shots on screen at once: the second in missile 1
      (`src/shots.s`; two slots s_* / s2_*, the model mirrors them). It

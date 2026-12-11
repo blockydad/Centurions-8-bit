@@ -35,7 +35,7 @@ def Atari(*args, heroes=TEST_START, **kw):
 
 FLOOR_Y = 156
 STEP_Y = 132
-NFRAMES = 31        # Jake frames per facing (tools/citadel/make_assets.py ORDER)
+NFRAMES = 32        # Jake frames per facing (tools/citadel/make_assets.py ORDER)
 WALK_MAX = 1.25
 
 
@@ -2176,7 +2176,14 @@ class SentryHall(RoomBase):
         self.a.run(2)
         self.assertEqual(self.a.peek("rbroke", 8)[3], 1)
         self.assertEqual(self.a.peek("wv_t"), 0)                    # no wave
-        self.assertEqual([self.cell(13, c) for c in (31, 32, 33, 34)], [0] * 4)   # open
+        crumble = self.a.lbl["CRUMBLE"]                             # (v64: they break
+        self.assertTrue(all(crumble <= self.cell(13, c) <= crumble + 2  #  apart first...
+                            for c in (31, 32, 33, 34)))
+        for _ in range(30):
+            if not self.a.peek("cr_t"):
+                break
+            self.a.run(1)
+        self.assertEqual([self.cell(13, c) for c in (31, 32, 33, 34)], [0] * 4)   # ...open
         self.assertEqual([self.cell(13, c) for c in (30, 35)], [1, 1])            # the rest stays
         for _ in range(60):
             self.a.run(1)
@@ -2290,15 +2297,33 @@ class Breach(RoomBase):
             if self.a.peek("charge"):
                 poses.add(self.a.peek("anim_f") % NFRAMES)
         self.a.run(2)
-        self.assertEqual(poses, {29})                               # the charge pose
-        self.assertEqual(self.a.peek("rbroke", 8)[5], 1)
+        self.assertEqual(poses, {29, 31})                           # the charge poses (v64:
+        self.assertEqual(self.a.peek("rbroke", 8)[5], 1)            #  his legs driving)
+        crumble = self.a.lbl["CRUMBLE"]                             # v64: breaking apart
+        stages = []                                                 # (top row, bottom row)
+        for _ in range(40):
+            stages.append((self.cell(16, 9), self.cell(21, 9)))
+            if not self.a.peek("cr_t"):
+                break
+            self.a.run(1)
+        seen = {c for pair in stages for c in pair}
+        self.assertTrue({crumble, crumble + 1, crumble + 2} <= seen, stages)
+        top_first = [k for k, (a, b) in enumerate(stages) if a == 0]
+        bot_first = [k for k, (a, b) in enumerate(stages) if b == 0]
+        self.assertLess(top_first[0], bot_first[0])                 # from the top down
         self.assertEqual({self.cell(r, c) for r in range(16, 22) for c in (9, 10)}, {0})   # gone
         self.assertTrue({"charge", "crumble"} <= heard, heard)
         m = len(p.seq)
         M.push_crate(p, M.R, 14)
+        pushing = []
         for st in p.seq[m:]:
             self.replay([st])
             listen()
+            if self.a.peek("pushv"):
+                pushing.append(self.a.peek("anim_f") % NFRAMES)
+        self.assertEqual(set(pushing), {29, 31})                    # v64: legs driving
+        runs = [len(list(g)) for _, g in __import__("itertools").groupby(pushing)]
+        self.assertTrue(all(r <= 4 for r in runs), runs)            # a pose at most 4 frames
         self.a.run(2)
         self.assertIn("scrape", heard)
         crate = self.a.lbl["CRATE"]
