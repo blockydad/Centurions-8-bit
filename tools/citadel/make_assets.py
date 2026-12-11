@@ -127,6 +127,27 @@ SH_MTAB = _shield_mtab()
 # a red glint in one (the warning colour: "this gives").
 CRACKED = 22
 GLYPHS[CRACKED] = char(["2202", "2101", "2011", "0130", "2101", "1011", "2110", "0000"])
+# the jammer (v65, Josh: a machine plain to see, background characters,
+# with blinking lights of a couple of colours): a 3 x 3 box of steel - a
+# vented top and base (JAM_V), a panel of lights between: yellow (JAM_Y,
+# its cells inverse: PF3) and white-grey (JAM_W: PF2, the room's light
+# grey). The lights blink by turns: their glyphs rewritten in the
+# character set (jam_on / jam_off; Jam, src/jam.s). Codes 46, 47, 127 were
+# the last free ones.
+JAM_Y, JAM_W, JAM_V = 46, 47, 127
+# (v65 second look: in the room's light grey - the guns' colour, enemy
+# machinery - so it isn't taken for wall plating; round lamps in a dark
+# panel between grey vented top and base)
+JAM_V_ROWS = ["3333", "3333", "3003", "3333", "3003", "3333", "3333", "0000"]
+JAM_LIT = ["1111", "0330", "3333", "3333", "3333", "0330", "0000", "1111"]
+JAM_OFF = [r.replace("3", "1") for r in JAM_LIT]
+GLYPHS[JAM_V] = char(JAM_V_ROWS)
+GLYPHS[JAM_Y] = char(JAM_LIT)
+GLYPHS[JAM_W] = char(JAM_OFF)
+JAM_CELLS = [[JAM_V, JAM_V, JAM_V],
+             [JAM_Y | 0x80, JAM_W, JAM_Y | 0x80],
+             [JAM_V, JAM_V, JAM_V]]
+
 # the cracked plates breaking (v64, Josh: a break-apart for Max's charge
 # - Jake's dive too): three stages, the pieces thinning and dropping, then
 # gone. On the screen only: they're open the moment they break.
@@ -212,6 +233,10 @@ def cell_code(i, r, c):
         if (gr, gc) == (r, c):
             assert sym == "#"
             return GUN if gd > 0 else GUN + 1
+    jm = ROOMS[i].get("jammer")
+    if jm and 0 <= r - jm["row"] < 3 and 0 <= c - jm["col"] < 3:
+        assert sym == "."                           # (scenery: air)
+        return JAM_CELLS[r - jm["row"]][c - jm["col"]]
     if sym == ".":
         if any(ev["x"] // 4 <= c <= (ev["x"] + EV_W - 1) // 4 for ev in ROOMS[i]["elevators"]):
             return 0                                # a lift shaft: black
@@ -951,6 +976,10 @@ cols["rm_pf3"] = [COL_LASER for room in ROOMS]
 cols["rm_pf2"] = [COL_COARSE if room.get("guns") else
                   COLORS["PF3"] if room["elevators"] or room["background"] == "rock" else COLORS["PF2"]
                   for room in ROOMS]
+# (v65) the halls - the test hall's guns and player-3 bands; the jammer
+# rooms - the heroes' guns jammed, a machine, the sparks
+cols["rm_hall"] = [1 if room.get("guns") else 0 for room in ROOMS]
+cols["rm_jam"] = [1 if room.get("jammer") else 0 for room in ROOMS]
 for k, vals in list(cols.items()) + list(lcols.items()):
     lines.append(f"{k}: .byte " + ",".join(str(v) for v in vals))
 lines.append("room_lo: .byte " + ",".join(f"<room_map{i}" for i in range(len(ROOMS))))
@@ -1013,6 +1042,14 @@ for i, (name, (ch, frames)) in enumerate(EFFECTS.items()):
     lines.append(f"SFX_{name.upper()} = {i + 1}   ; channel {ch}")
     lines.append(f"SFXCH_{name.upper()} = {ch - 1}")
 _th = [i for i, r in enumerate(ROOMS) if r.get("bands")]
+_jh = [i for i, r in enumerate(ROOMS) if r.get("jammer")]
+assert len(_jh) == 1 and ROOMS[_jh[0]]["map"] == ROOMS[_th[0]]["map"] \
+    and ROOMS[_jh[0]]["guns"] == ROOMS[_th[0]]["guns"]      # (the hall's guns and bands)
+_JH = ROOMS[_jh[0]]
+for _x0, _y0, _x1, _y1 in _JH["sparks"]:                    # (their boxes: open air)
+    for _y in range(_y0, _y1 + 4):
+        for _x in range(_x0, _x1 + 4):
+            assert _JH["map"][_y // 8][_x // 4] == ".", (_x, _y)
 assert len(_th) == 1
 _TH = ROOMS[_th[0]]
 lines.append('.segment "RAMCODE"    ; (v59) the test hall: its wall guns, its bands of player 3')
@@ -1055,6 +1092,17 @@ lines.append("en_img: .byte " + ",".join(str(v) for nm in _SHAPES for fr in _SHA
 _sp = _TH["spawn"]
 _tl = [(_th[0], _sp[0], _sp[1]), (_th[0], _sp[0] + 24, _sp[1]), (_th[0], _sp[0] + 48, _sp[1])]
 lines.append("th_lay: .byte " + ",".join(str(v) for v in [r for r, _, _ in _tl] + [x for _, x, _ in _tl] + [y for _, _, y in _tl]))
+_jl = [(_jh[0], x, y) for _, x, y in _tl]
+lines.append("jh_lay: .byte " + ",".join(str(v) for v in [r for r, _, _ in _jl] + [x for _, x, _ in _jl] + [y for _, _, y in _jl]))
+lines.append(f"JAM_HALL = {_jh[0]}")
+lines.append(f"JAM_Y = {JAM_Y}   ; the jammer's light glyphs: yellow, white-grey")
+lines.append(f"JAM_W = {JAM_W}")
+lines.append("jam_on: .byte " + ",".join(f"${b:02X}" for b in char(JAM_LIT)) + "   ; a light lit...")
+lines.append("jam_off: .byte " + ",".join(f"${b:02X}" for b in char(JAM_OFF)) + "   ; ...and dark")
+lines.append("sp_x0: .byte " + ",".join(str(s[0]) for s in _JH["sparks"]) + "   ; the sparks' boxes")
+lines.append("sp_y0: .byte " + ",".join(str(s[1]) for s in _JH["sparks"]))
+lines.append("sp_x1: .byte " + ",".join(str(s[2]) for s in _JH["sparks"]))
+lines.append("sp_y1: .byte " + ",".join(str(s[3]) for s in _JH["sparks"]))
 lines.append('.segment "RAMCODE"    ; (v57) the shield outline: missile bits per march phase and line')
 lines.append(f"SH_H = {SH_H}   ; the outline's lines")
 lines.append("sh_mtab: .byte " + ",".join(f"${b:02X}" for b in SH_MTAB))
@@ -1115,8 +1163,15 @@ _SHIELD = [0x7E, 0x66, 0x42, 0x66, 0x66, 0x24, 0x18, 0x00]   # a cross on it (v5
 # every clock the sprite covers is lit and the rest stays the bar's blue.
 _HEART = [0x00, 0x33, 0x3F, 0x3F, 0x3F, 0x0C, 0x00, 0x00]
 assert all(((r >> s) & 3) in (0, 3) for r in _HEART for s in (0, 2, 4, 6))
-lines.append("icon_glyphs: .byte " + ",".join(f"${b:02X}" for b in _HEART + _HOURGLASS + _SHIELD)
-             + "   ; heart, hourglass, shield -> FONTRAM codes $40, $41, $42")
+# the jam icon (v65): a little gun, blinking, in red - the clock's sprite
+# (player 3) has a bit under it (so: whole colour clocks, as the heart)
+_JAM = [0x00, 0xFF, 0xFF, 0xF0, 0xF0, 0xC0, 0x00, 0x00]     # a gun (blinking)
+assert all(((r >> s) & 3) in (0, 3) for r in _JAM for s in (0, 2, 4, 6))
+lines.append("icon_glyphs: .byte " + ",".join(f"${b:02X}" for b in _HEART + _HOURGLASS + _SHIELD + _JAM)
+             + "   ; heart, hourglass, shield, jam -> FONTRAM codes $40-$43")
+lines.append("ST_JAM = 6             ; the jam icon's column (a blank one by the clock)")
+lines.append("st_jamb: .byte " + ",".join(f"${sum(1 << (7 - c) for c in range(4) if (r >> (6 - 2 * c)) & 3):02X}" for r in _JAM)
+             + "   ; its sprite: under its lit colour clocks (player 3, normal width)")
 def _clocks(row):                                 # hi-res byte -> 4 colour clocks
     return [bool(row >> (6 - 2 * c) & 3) for c in range(4)]
 # hearts: players 0-2, normal width: the heart's colour clocks in bits 7-4

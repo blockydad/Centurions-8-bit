@@ -328,9 +328,12 @@ class World:
     @classmethod
     def from_rooms(cls, defs, solid="#=x"):
         """From rooms.ROOMS."""
-        return cls([Room(d["map"], d["elevators"], solid=solid, exits=d["exits"],
-                         drone=d.get("drone"), sentry=d.get("sentry"), crate=d.get("crate"))
-                    for d in defs])
+        rooms = [Room(d["map"], d["elevators"], solid=solid, exits=d["exits"],
+                      drone=d.get("drone"), sentry=d.get("sentry"), crate=d.get("crate"))
+                 for d in defs]
+        for r, d in zip(rooms, defs):
+            r.jam = bool(d.get("jammer"))        # (v65: a jammer room - no shots)
+        return cls(rooms)
 
 
 def _set_room(room, s):
@@ -982,7 +985,7 @@ def _fire(room, s):
         if s.aiming == 2:
             if s.pend < UP_GRACE:
                 s.pend += 1
-            h = _shot_free(s) if s.pend >= UP_GRACE and s.held else None
+            h = _shot_free(room, s) if s.pend >= UP_GRACE and s.held else None
             if h:
                 s.pend, h.on = 0, 1              # (the arm stays raised)
                 if not rawdir:                   # straight up
@@ -1001,7 +1004,7 @@ def _fire(room, s):
             return
     shoot = s.aiming == 1
     s.aiming = s.pend = 0                        # (after shooting up: arm down)
-    h = _shot_free(s) if shoot else None        # (v63: two at a time)
+    h = _shot_free(room, s) if shoot else None  # (v63: two at a time)
     if not h:
         return
     h.on = 1
@@ -1054,9 +1057,12 @@ class Shot:
         setattr(self._s, self._k + n, v)
 
 
-def _shot_free(s):
+def _shot_free(room, s):
     """ShotFree: the slot a new shot goes in - the first if free, else the
-    second unless a shield dissolves round him (it has missile 1) - or None."""
+    second unless a shield dissolves round him (it has missile 1) - or None;
+    none in a jammer room (v65)."""
+    if getattr(room, "jam", False):
+        return None
     if not s.s_on:
         return Shot(s, "s_")
     if not s.s2_on and not s.shd:

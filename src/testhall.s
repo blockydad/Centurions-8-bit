@@ -87,9 +87,10 @@ HallEnter:
         sta dlram + 6,x
         dex
         bpl @c
-        lda room
-        cmp #TEST_HALL
-        bne @x
+        jsr SparksEnter                 ; (jam.s: the sparks off, or set going)
+        ldx room                        ; (v65: the test hall, the jammer hall)
+        lda rm_hall,x
+        beq @x
         lda #$84
         ldx band_dlrow
         sta dlram + 5,x
@@ -125,11 +126,12 @@ HallEnter:
 ; bolt every 2 s (if its last one is gone), its muzzle flashing; a bolt
 ; glides 2 px a frame (v60) till it meets something solid.
 HallStep:
-        lda room
-        cmp #TEST_HALL
-        bne @x
+        ldx room
+        lda rm_hall,x
+        beq @x
         lda xfer
         bne @x
+        jsr Jam                         ; (jam.s: the jammer's lights)
         ldx #NGUNS - 1
 @g:     stx gi
         lda g_f,x                       ; the flash going
@@ -170,7 +172,7 @@ HallStep:
         lda #GUN + 2
         jsr GunDir
         sta (sptr),y
-        SFX "ESHOT"
+        SFX "GSHOT"                     ; (v65: its own, Josh's pick)
         ldx gi
 @n:     dex
         bpl @g
@@ -284,9 +286,9 @@ BoltDraw:
 ; its floor, its legs/fins moving; drawn in player 3, in its band; in a
 ; band of two, one a frame, by turns.
 HallVbi:
-        lda room
-        cmp #TEST_HALL
-        beq @go
+        ldx room
+        lda rm_hall,x
+        bne @go
         rts
 @go:    ldx #NEN - 1
 @m:     lda en_x,x
@@ -363,14 +365,19 @@ HallVbi:
         lda band_col
         sta COLPM3
         sta PCOLR3
+        jmp VSparks                     ; (jam.s: the jammer hall's sparks)
 @x:     rts
 
 ; HallKey (each frame, Status): T puts all three heroes in the test hall -
-; or, from the test hall, back where the game starts them (Place)
+; or, from the test hall, back where the game starts them (Place); J the
+; same for the jammer hall (v65: JamKey)
 HallKey:
         lda CH
         and #$3F
-        cmp #$2D                        ; (T)
+        cmp #$01                        ; (J: the jammer hall, v65)
+        bne @nj
+        jmp JamKey
+@nj:    cmp #$2D                        ; (T)
         bne @x
         lda #$FF
         sta CH

@@ -15,6 +15,9 @@
 ; ShotFree: Z set (A = 0) if a shot can go, and sk = its slot - the first
 ; if it's free, else the second unless a shield dissolves round him
 ShotFree:
+        ldx room                        ; (v65: a jammer room - none)
+        lda rm_jam,x
+        bne @n
         ldx #0
         lda s_on
         beq @y

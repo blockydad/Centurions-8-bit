@@ -1440,6 +1440,30 @@ third time, escalating per encounter) is retired.
      thirds of a v54 draft's 1% came just from drawing the text line).
      Josh to judge by ear; fallback: v53's blank bar.
      Barrier moved to bank 0 (fixed bank full again).
+   - **v65: the wall guns' sound; the first jammer room** (`dist/citadel_room_test_v65.car`).
+     (1) The wall guns' shot: Josh picked "E dunk-ting" (a low punch, then
+     a high ring wavering as it dies; tools/citadel/gun_candidates.py) -
+     sfx "gshot", in place of the drone's shot. (2) The jammer hall (room
+     7; J on the keyboard, J again back): the test hall's floors, guns and
+     player-3 enemies, plus - the machine: background characters (3 x 3
+     cells on the ground floor), in the room's light grey (the guns'
+     colour: enemy machinery, not wall plating), a vented top and base and
+     a panel of round lamps, yellow (PF3) and white-grey (PF2), blinking by
+     turns (their glyphs rewritten in the character set). Red isn't
+     possible in the characters here (PF2 is the guns' grey); the red is
+     the jam icon's. - The heroes' guns jammed (rm_jam; ShotFree offers no
+     shot, mirrored in the model): fire gives a dud (sfx "dud", a choked
+     buzz), no arm, and the machine's lamps flash fast for a moment - its
+     doing, plain to see. Jake's dive, Ace's hop, Max's charge and push
+     still work. - A red jam icon (a little gun) blinking by the clock
+     (column 6), coloured like the hearts: player 3 at normal width under
+     its lit colour clocks; in the clock's last minute it stays plain. -
+     The shots' missiles, free here: two yellow energy sparks bouncing
+     round their boxes (look only, like the hall's other enemies). Open:
+     whether the machine can be destroyed (and by what), the jammer rooms'
+     dangers (the enemies do nothing yet), the hum/sound of the machine.
+     Space: bank 0 (rooms) has ~400 bytes left - the next room needs
+     another bank; RAMCODE ~280 bytes.
    - **v64: Max's legs, the wall breaking apart** (`dist/citadel_room_test_v64.car`).
      (1) Josh: Max's legs froze while he pushed the crate. The charge pose
      now alternates with a second one (front knee driving up, back leg

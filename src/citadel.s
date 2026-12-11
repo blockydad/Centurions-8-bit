@@ -181,7 +181,7 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .export cs, locked, d_hp, d_x, d_y, d_wp, d_flash, d_boom, e_on, e_x, e_y, e_vx, e_vy, e_cd
 .export s_on, s_x, s_y, s_dir, fprev, fedge, hp, inv, hhp0, hhp1, hhp2, rsolved, dtype, dpy, bar_t
 .export slam, slam_t, wv_l, wv_r, wl_on, wr_on, wv_y, wv_t, sn_on, sn_x, sn_dir, sn_boom, sn_leg, sn_wait, kick, kdir, charge, cdir, mback, mwin, mprev, bcol, bpush, rbroke, rcoff, hroom, rsnap, warp
-.export s2_on, s2_x, s2_y, s2_dir, sk, o2_on, cr_t, pushv, CRUMBLE
+.export s2_on, s2_x, s2_y, s2_dir, sk, o2_on, cr_t, pushv, CRUMBLE, jam_on, jam_off, JAM_Y, JAM_W, j_fl
 .export hsh, hlv, hph, hst, afr, shf, shd, rng, SNAP, snap_a, sh_on, shv, shdrawn, Status, MMEM
 .export aiming, aim_t, pend, upedge, oof, bar_d, doff, jake_frames, FRAMERAM, zap_seq, tmin, tsec, tfr, STATUS
 .export sfx_req, sfx_pl, sfx_ph, oof_sample, BARGLYPH, LIVEGLYPH, LIVE, CRATE
@@ -290,6 +290,8 @@ sk:         .res 1          ; which shot (0 / SK2): ShotStep, ShotFree -> Shoot*
 o2_on:      .res 1          ; VBI: where the second shot was drawn
 o2_y:       .res 1
 vsz:        .res 1          ; (VBI: SIZEM being built)
+st_p3h:     .res 1          ; the status line's player 3: position, size
+st_p3s:     .res 1          ;  (Status: the clock's flash, or the jam icon)
 cr_t:       .res 1          ; cracked plates breaking: frames left (CrackAnim)
 crg:        .res 1          ; OpenCracks / CrackRow: the code to draw (0 open)
 crk_k:      .res 1          ; (CrackAnim: which row of the cracks)
@@ -610,7 +612,7 @@ start:
         sta FONTRAM+$300,y
         iny
         bne @fn
-        ldy #23                         ; (v63: the heart too)
+        ldy #31                         ; (v63: the heart too; v65 the jam)
 @ic:    lda icon_glyphs,y
         sta FONTRAM + $40 * 8,y
         dey
@@ -1281,7 +1283,8 @@ FireStep:
         lda fedge                       ; ---- fire pressed: arm out ----
         bne @go                         ; (v61: in a 2-lift room too - the
 @r0:    rts                             ;  lifts no longer use the missiles)
-@go:    lda #1
+@go:    jsr JamDud                      ; (v65: jammed - the dud)
+        lda #1
         sta aiming
         lda #0
         sta aim_t
@@ -1838,15 +1841,15 @@ Dli:    pha
         sta SIZEP0
         sta SIZEP1
         sta SIZEP2
-        lda #3                          ; (the clock's: quad width)
-        sta SIZEP3
+        lda st_p3s                      ; (the clock's: quad width - or, v65,
+        sta SIZEP3                      ;  the jam icon's: normal, Status)
         lda st_hpos
         sta HPOSP0
         lda st_hpos+1
         sta HPOSP1
         lda st_hpos+2
         sta HPOSP2
-        lda st_hpos+3
+        lda st_p3h
         sta HPOSP3
         pla
         rti
@@ -4769,3 +4772,4 @@ init:   rts
 .include "lifts.s"
 .include "shots.s"
 .include "crumble.s"
+.include "jam.s"

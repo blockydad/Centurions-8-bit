@@ -288,6 +288,25 @@ ROOMS.append(
                 (136, 0x68, [("skimmer", 150, 20, 116)])]))
 TEST_HALL = len(ROOMS) - 1
 
+# The jammer hall (v65, Josh 2026-12-11): the first jammer room, an
+# example. Josh: in rooms busy with sprite enemies the challenge is timing
+# and pattern - and a machine in the room jams the Centurions' guns. The
+# machine is background characters (no sprites), a box with blinking
+# lights (two colours), plain to see; its lights flash fast when a hero
+# tries to fire, and the status line shows a jam icon. The heroes' melee
+# (Jake's dive, Ace's hop, Max's charge) still works. Their shots' missiles
+# are free here: two energy sparks use them. The test hall's floors, guns
+# and player-3 enemies, all still for the look. J on the keyboard puts the
+# heroes here (J again: back to the game's start). Not on any path.
+ROOMS.append(
+    dict(ROOMS[TEST_HALL], name="jammer hall", bands=None,
+         # the machine: 3 x 3 cells, top-left (row, col), on the ground
+         jammer=dict(row=19, col=18),
+         # the sparks (missiles 0, 1): each bounces round its box
+         # (x0, y0, x1, y1: its top-left's range), 2 px across a frame
+         sparks=[(8, 138, 112, 168), (28, 90, 148, 120)]))
+JAM_HALL = len(ROOMS) - 1
+
 # Josh (after v34): arriving through a door, a hero gets room to get his
 # bearings - no enemy right on top of him, at least in the early rooms of
 # Dominion Descent (harsher drops may come later in that phase). Checked
@@ -314,6 +333,8 @@ START = [(2, 18, 156), (4, 40, 156), (5, 18, 156)]
 # where the game starts them.
 CAVE_START = [(START_ROOM, _x, _y) for _, (_x, _y) in HEROES]
 TEST_START = [(START_ROOM,) + START_SPAWN] + START[1:]
+# the jammer hall, as J puts the heroes there (make_assets.py jh_lay)
+JAM_START = [(JAM_HALL, ROOMS[JAM_HALL]["spawn"][0] + 24 * k, ROOMS[JAM_HALL]["spawn"][1]) for k in range(3)]
 
 # Arriving through a door, the hero stands at the first px of these, on the
 # floor (left door, right door). Up to v54 all three travelled together and

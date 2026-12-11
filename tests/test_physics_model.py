@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "tools", "citadel"))
 from a8 import Atari as _Atari  # noqa: E402
 import physics_model as pm  # noqa: E402
 import reach  # noqa: E402
-from rooms import ROOMS, START, TEST_START, CAVE_START  # noqa: E402
+from rooms import ROOMS, START, TEST_START, CAVE_START, JAM_START  # noqa: E402
 
 
 def Atari(*args, heroes=TEST_START, **kw):
@@ -1332,6 +1332,25 @@ class ModelMatchesCartridge(unittest.TestCase):
             if not dies:
                 self.assertEqual((end.px, end.grounded), (19, 1))    # brushed onto the step
             self.check(seq, f"lift grace {target}")
+
+    def test_jammer_hall_no_shots(self):
+        """v65: in a jammer room the guns are jammed - fire never shoots
+        (up, out or diagonally); the melee still goes (Jake's dive)."""
+        p = Planner(JAM_START)
+        p.press(0, 10)
+        for _ in range(3):
+            p.press(F, 6)                        # out...
+            p.press(0, 10)
+            p.press(F, 3)                        # ...and up
+            p.press(F | U, 10)
+            p.press(0, 10)
+        self.assertEqual(max(p.s.s_on, p.s.s2_on), 0)
+        p.press(U, 8)                            # a jump, then fire + down: the dive
+        p.press(F, 1)
+        p.press(F | D, 2)
+        self.assertEqual(p.s.slam, 2)
+        p.press(0, 60)
+        self.check(p.seq + random_inputs(23, 400), "jammer hall + seed 23", layout=JAM_START)
 
     def test_planned_lift_then_random(self):
         self.check(lift_ride_inputs()[:400] + random_inputs(5, 1200), "lift + seed 5")

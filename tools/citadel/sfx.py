@@ -85,6 +85,14 @@ EFFECTS = {
     # swells as it comes, a rasp every third frame
     "bomb":   (3, fx([BUZZ if i % 3 == 2 else PURE for i in range(32)], ramp(28, 120, 32),
                      ramp(3, 10, 28) + [9, 6, 3, 1])),
+    # the wall guns' shot (Josh after v64: tonal, punchy, its own - picked
+    # "E dunk-ting", tools/citadel/gun_candidates.py): a low punch, then a
+    # high ring that wavers as it dies
+    "gshot":  (3, fx(PURE, [120, 140] + [20 + (1 if i % 2 else 0) for i in range(9)],
+                     [14, 10] + ramp(11, 1, 9))),
+    # a jammed gun (v65, the jammer rooms): fire pressed - a dull, choked
+    # buzz instead of the pew
+    "dud":    (2, fx(BUZZ, [90, 120, 150], [7, 4, 2])),
     # 6. the drone hit: an obnoxious buzzing "whaaa"; destroyed: an explosion
     "whaa":   (3, fx(BUZZ, ramp(36, 72, 22), [13] * 14 + ramp(12, 2, 8))),
     "boom":   (3, fx(NOISE, ramp(30, 255, 45), [15, 15, 14, 14, 13] + ramp(13, 1, 40))),
