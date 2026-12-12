@@ -378,6 +378,23 @@ tentative - details to tinker with):**
   shorter) - twin hangers on a plate, or one central pylon. No level
   gets taller; about 6 more characters. **Josh picked the twin
   hangers** (mock 10).
+  **Josh (2026-12-12): health and attacks.** Doc Terror's and Hacker's
+  meters each hold 40 hits (Terror still heals partly while away, as
+  decided). Laser to the body -1, melee -2, **head shot -3** (hardest to
+  land with the controls, so the biggest reward). Head = the top 6 lines
+  of his 24 (the head rows of mock 7 / 8): a straight shot from a
+  standing Centurion meets the body, so a head shot means firing at the
+  right moment of a jump.
+  Doc Terror attacks: electric charges (the jammer's charge, via the
+  enemy-shot missile), lunges, spinning claw slashes. Hacker attacks:
+  lunging club-hammer swings; launching his club arm as a retractable
+  projectile (the fist flies out along his rows on a cable and comes
+  back - drawn in characters, so in his colours: his colours cover the
+  whole width of his 3 rows).
+  Notes: lunges and the flying fist move in 4-px steps (fine at those
+  speeds); each pose (claw spin, hammer swing) is another 4 x 3
+  character drawing (12 characters each). Still open: what a boss's hit
+  costs a Centurion; the timing and tells (telegraphing) of each attack.
 - Shields last a limited time; near expiry a warning along the top or
   bottom of the screen says another Centurion is about to be exposed and
   should be switched to.
