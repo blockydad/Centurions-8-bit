@@ -335,6 +335,19 @@ tentative - details to tinker with):**
   player 3 on a level (smooth, one colour); Doc Terror flees at set
   health marks and heals back at most to the last mark, so every return
   is weaker (the fight always moves forward).
+  **Josh, 2026-12-12 (evening):** paralysed mid-jump - the machine's beam
+  catches him and lowers him to the floor (Claude's suggestion, taken).
+  Health meter: how it drains, decided later. Doc Terror's healing: flee
+  at set marks, heal back at most to the last mark (taken). Hacker:
+  background characters too, his own colours - a "boss 1a": smaller than
+  Doc Terror but clearly bigger than a Centurion. Doc Terror and Hacker
+  never fight at the same time (no synchronised teleports, no crowded
+  levels). Mock-ups (Claude, at the game's real scale, placeholder boss
+  figures): three levels of 7, 7, 6 open rows with the health meter in
+  the status line; a boss's own colours change his level's walls, floor
+  and machine with him (the colour registers are per screen line);
+  Hacker 4 x 5 characters; a 2-row banner would shrink the levels to 6
+  rows and cut Doc Terror's head off.
 - Shields last a limited time; near expiry a warning along the top or
   bottom of the screen says another Centurion is about to be exposed and
   should be switched to.
