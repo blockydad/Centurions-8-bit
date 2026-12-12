@@ -356,6 +356,21 @@ tentative - details to tinker with):**
   the room's colours; their bodies in the room's steel and ice blend
   with the walls a little - alternatives: his own body colours on his
   level, walls changing with him, as mock 2.)
+  **Josh (2026-12-12, with reference art):** the bosses in colours close
+  to the show - Doc Terror crimson, dark grey secondary, skin in his face
+  (half machine, half human); Hacker turquoise, navy secondary (bald head,
+  bare chest and arm). The machines must not take the bosses' colours:
+  **each level's machine hangs from its ceiling** (decided). Method
+  (mock-ups 7, 8): the boss stands on the floor, 3 character rows; on
+  just those 3 rows PF1 = his secondary and PF2 = his primary (display-
+  list interrupts at the row boundaries, moved with him when he
+  teleports); his skin is player 3 (that level's spare player). Nothing
+  else on those rows may use PF1 or PF2: the side walls there use a
+  steel-only character; the floor's end lights are on the floor row,
+  outside. Black (BAK) gives his outlines; laser yellow (PF3) stays the
+  shots'. No silver or light grey left for Terror's claw (drawn dark grey).
+  Open: Hacker's turquoise ($A6) is near Max's green; a true blue ($96)
+  would blend with the room's blue walls.
 - Shields last a limited time; near expiry a warning along the top or
   bottom of the screen says another Centurion is about to be exposed and
   should be switched to.

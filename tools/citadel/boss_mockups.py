@@ -203,6 +203,74 @@ shots.append(("mock6_hacker_smaller.png", label(status(s.render(), "HACKER", 0.8
               "6. Hacker the same size, his accent green (placeholder figure)",
               "Same principle, another colour. Both share the room's steel and ice for their bodies; "
               "the accent tells them apart.")))
+# (Josh, 2026-12-12, with reference art: Doc Terror crimson armour, dark
+# grey undersuit, half his face machine and half human; Hacker turquoise
+# with a navy secondary, bald head, bare chest and arm. The machines hang
+# from each level's ceiling and keep their own colours.)
+# Letters: . black (BAK)   g / n  secondary (PF1 on his rows only)
+#          r / t  primary (PF2 on his rows only)   s  skin (player 3)
+TERROR_C = [
+    "......rrgg......", ".....rrgggg.....", ".....grgs.s.....", ".....gggsss.gg..",
+    "......ggsss.gg..", ".......gss.rrrr.", ".rrrrrrgggrrrrr.", "rrr.rrgggrrr.rrr",
+    "rgr.rggggrrr.rrr", "rgr.rggggrrr.rrr", "rrr.rrrrrrrr.rrr", "rrr.rrrrrrrggggr",
+    "rrr.rrrrrrg...g.", ".gg.rrrrrg..g...", ".gg..rrrr.gg....", ".....rrrrrr.....",
+    "....rrr..rrrr...", "....rgg..rrrr...", "....ggg..rrrr...", "....rrr..rgrr...",
+    "....grg..rrrr...", "....rrr..rrrr...", "...rrrr..rrrrr..", "..rrrrr.rrrrrr.."]
+HACKER_C = [
+    "n.......sss.....", ".n.....sssss....", "..t....s.s.s....", "..tt...sssss....",
+    "..tt....sss.....", "..tt.ttt.s.ttt..", ".tttttttsssttt..", ".tt..tttsss.ss..",
+    "nnnn.tttsss.ss..", "tttt.tttsss.ss..", "tttt.tttttt.ss..", "tttt.tnnnnt.ttt.",
+    "tttt.tttttt.tttt", ".tt..tt..nn.tttt", ".....tt..nn..tt.", ".....tt..nn.....",
+    "....ttt..ntt....", "....ttt..ttt....", "....t.t..ttt....", "....ttt..ttt....",
+    "....ttt..ttt....", "....ttt..ttt....", "...tttt..tttt...", "..ttttt..ttttt.."]
+for a_ in (TERROR_C, HACKER_C):
+    assert len(a_) == 24 and all(len(r) == 16 for r in a_)
+
+def room_colour(boss, level, prim, sec, skin):
+    """The boss's own colours on just his 3 rows (PF1 -> his secondary,
+    PF2 -> his primary), his skin from player 3; the machines hang from
+    each level's ceiling, above his rows, in their own colours. The side
+    walls on the 3 rows above each floor use a steel-only wall character
+    (no PF1), so his secondary colour doesn't show on them."""
+    rows, sizes = base_rows(0)
+    fl = floors(sizes, 0)
+    firsts = [1, 1 + sizes[0] + 1, 1 + sizes[0] + sizes[1] + 2]
+    top = fl[level] // 8 - 3
+    s = Screen(rows, dict(STD), [(top, {"PF1": sec, "PF2": prim}),
+                                 (top + 3, {"PF1": STD["PF1"], "PF2": STD["PF2"]})])
+    used = {s.code[r][c] & 0x7F for r in range(24) for c in range(40)}
+    free = [c for c in range(64, 128) if c not in used and c not in (110, 111, 112)]
+    wall0 = {}
+    for k in range(3):
+        for r in range(fl[k] // 8 - 3, fl[k] // 8):
+            for c in (0, 39):
+                code = s.code[r][c]
+                if code not in wall0:
+                    g = s.glyph(code)
+                    n = free.pop()                    # same wall, value 2 -> 1
+                    s.extra[n] = [sum(((1 if v == 2 else v) << (6 - 2 * j))
+                                      for j, v in enumerate([(b >> (6 - 2 * j)) & 3 for j in range(4)])) for b in g]
+                    wall0[code] = n
+                s.put(r, c, wall0[code])
+        machine(s, firsts[k] + 2, 33)                 # hung from the ceiling
+    who = ["Jake", "Ace", "Max"]
+    for k in range(3):
+        s.hero(28 + 6 * k, fl[k] - 20, who[k], "idle" if k != level else "aim")
+    art = TERROR_C if boss == "terror" else HACKER_C
+    pf = [r.translate(str.maketrans(".gnrts", "022330")) for r in art]
+    s.art(top, 18, pf, 64)
+    s.p3.append((18 * 4, top * 8, [r.translate(str.maketrans("gnrt", "....")) for r in art], skin))
+    return s
+
+s = room_colour("terror", 1, 0x32, 0x06, 0x2A)
+shots.append(("mock7_terror_colours.png", label(status(s.render(), "TERROR", 0.62, 0x32),
+              "7. Doc Terror in his own colours: crimson, dark grey, skin",
+              "Crimson and grey only on the 3 screen rows he stands on (they move with him when he teleports); "
+              "his skin is a sprite. The machines hang from the ceilings, above those rows, and keep their colours.")))
+s = room_colour("hacker", 0, 0xA6, 0x82, 0x2A)
+shots.append(("mock8_hacker_colours.png", label(status(s.render(), "HACKER", 0.80, 0xA6),
+              "8. Hacker in his own colours: turquoise, navy, skin",
+              "Same method. Bald head, bare chest and arm from the skin sprite; the big fist and drill on his left.")))
 for name, im in shots:
     im.save(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "docs", "mockups", name))
 print([n for n, _ in shots])

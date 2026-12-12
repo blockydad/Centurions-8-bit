@@ -44,6 +44,7 @@ class Screen:
                     R = c == 39 or rows[r][c + 1] != "="
                     self.code[r][c] = 24 if L and not R else 25 if R and not L else 2
         self.sprites = []                     # (x, y, frame rows, colours)
+        self.p3 = []                          # (x, y, pixel rows, colour): a one-colour player
         self.marks = []
 
     def glyph(self, code):
@@ -98,6 +99,12 @@ class Screen:
                 for k, ch in enumerate(row):
                     if ch in "ogs":
                         col = cols["ogs".index(ch)]
+                        x0, y0 = (x + k) * SX, (y + ly) * SY
+                        d.rectangle([x0, y0, x0 + SX - 1, y0 + SY - 1], fill=rgb(col))
+        for x, y, rows, col in self.p3:
+            for ly, row in enumerate(rows):
+                for k, ch in enumerate(row):
+                    if ch != ".":
                         x0, y0 = (x + k) * SX, (y + ly) * SY
                         d.rectangle([x0, y0, x0 + SX - 1, y0 + SY - 1], fill=rgb(col))
         return im
