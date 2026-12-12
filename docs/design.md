@@ -371,6 +371,12 @@ tentative - details to tinker with):**
   shots'. No silver or light grey left for Terror's claw (drawn dark grey).
   Open: Hacker's turquoise ($A6) is near Max's green; a true blue ($96)
   would blend with the room's blue walls.
+  **Josh (2026-12-12): bosses' drawings and colours booked** (mock-ups
+  7, 8). He asked to show how each ceiling machine is fixed up there;
+  mock-ups 9, 10: a mount in the 2 empty lines under the walkway above
+  plus the top 3 lines of the machine's top row (its body 3 lines
+  shorter) - twin hangers on a plate, or one central pylon. No level
+  gets taller; about 6 more characters. Josh to pick.
 - Shields last a limited time; near expiry a warning along the top or
   bottom of the screen says another Centurion is about to be exposed and
   should be switched to.

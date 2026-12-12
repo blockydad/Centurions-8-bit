@@ -226,7 +226,32 @@ HACKER_C = [
 for a_ in (TERROR_C, HACKER_C):
     assert len(a_) == 24 and all(len(r) == 16 for r in a_)
 
-def room_colour(boss, level, prim, sec, skin):
+# (Josh, 2026-12-12: show how each ceiling machine is fixed up there.)
+# 12 px x 5 lines: the 2 empty lines under the walkway above + the top 3
+# lines of the machine's top row (its body squeezed into the 5 below).
+# 1 steel, 2 ice, 3 the machine's grey.
+MOUNTS = {
+    "hangers": ["." + "2" * 10 + ".", "..33....33..",
+                "..33....33..", "..33....33..", ".3333333333."],
+    "pylon":   ["...222222...", ".....33.....",
+                ".....33.....", "....3333....", "..33333333.."],
+}
+BODY_TOP = ["3333", "3..3", "3333", "3333", "...."]    # its lines 3-7
+
+def mount(s, ceil_row, c0, style, free):
+    """Redraw the 3 walkway cells over the machine and the machine's top
+    3 cells with the mount (new character codes from free)."""
+    m = MOUNTS[style]
+    for j in range(3):
+        wk = list(s.glyph(s.code[ceil_row][c0 + j]))
+        for ln in (0, 1):
+            wk[6 + ln] = sum(int(m[ln][4 * j + k].replace(".", "0")) << (6 - 2 * k) for k in range(4))
+        n = free.pop(); s.extra[n] = wk; s.put(ceil_row, c0 + j, n)
+        top = [m[2 + ln][4 * j:4 * j + 4] for ln in range(3)] + BODY_TOP
+        g = [sum(int(r[k].replace(".", "0")) << (6 - 2 * k) for k in range(4)) for r in top]
+        n = free.pop(); s.extra[n] = g; s.put(ceil_row + 1, c0 + j, n)
+
+def room_colour(boss, level, prim, sec, skin, mount_style=None):
     """The boss's own colours on just his 3 rows (PF1 -> his secondary,
     PF2 -> his primary), his skin from player 3; the machines hang from
     each level's ceiling, above his rows, in their own colours. The side
@@ -253,6 +278,8 @@ def room_colour(boss, level, prim, sec, skin):
                     wall0[code] = n
                 s.put(r, c, wall0[code])
         machine(s, firsts[k] + 2, 33)                 # hung from the ceiling
+        if mount_style:
+            mount(s, firsts[k] - 1, 33, mount_style, free)
     who = ["Jake", "Ace", "Max"]
     for k in range(3):
         s.hero(28 + 6 * k, fl[k] - 20, who[k], "idle" if k != level else "aim")
@@ -271,6 +298,22 @@ s = room_colour("hacker", 0, 0xA6, 0x82, 0x2A)
 shots.append(("mock8_hacker_colours.png", label(status(s.render(), "HACKER", 0.80, 0xA6),
               "8. Hacker in his own colours: turquoise, navy, skin",
               "Same method. Bald head, bare chest and arm from the skin sprite; the big fist and drill on his left.")))
+def zoom(im, box, k=3):
+    return im.crop(box).resize(((box[2] - box[0]) * k, (box[3] - box[1]) * k), Image.NEAREST)
+
+full = {}
+for st in ("hangers", "pylon"):
+    full[st] = room_colour("terror", 1, 0x32, 0x06, 0x2A, st).render()
+box = (29 * 4 * SX, 15 * 8 * SY, 40 * 4 * SX, 24 * 8 * SY)          # middle level, right end
+zs = [zoom(full[st], box) for st in ("hangers", "pylon")]
+cmp_ = Image.new("RGB", (zs[0].width * 2 + 30, zs[0].height), (24, 24, 32))
+cmp_.paste(zs[0], (0, 0)); cmp_.paste(zs[1], (zs[0].width + 30, 0))
+shots.append(("mock9_mounts_close.png", label(cmp_, "9. How the machines are fixed to the ceiling (3x close-up)",
+              "Left: twin hangers bolted to a plate under the walkway above. Right: one central pylon on a plate. "
+              "Both fit in the space the machine already uses - no level gets taller.")))
+shots.append(("mock10_mounts_room.png", label(status(full["hangers"], "TERROR", 0.62, 0x32),
+              "10. The twin hangers in the whole room",
+              "Same room as mock 7; the machine's body is 3 lines shorter on top to make room for its mount.")))
 for name, im in shots:
     im.save(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "docs", "mockups", name))
 print([n for n, _ in shots])
