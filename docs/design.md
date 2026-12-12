@@ -284,6 +284,18 @@ tentative - details to tinker with):**
   countdown starting, the three doors sealing, all three through; v71
   the briefing (placeholder text). Until step 6's Continue screen, a
   sealed-out Centurion ends on a plain game-over placeholder.
+- **Open (Josh, 2026-12-12): three Centurions on one screen** - before
+  v69, and for the Doc Terror battle (Josh is brainstorming it). Limit:
+  4 one-colour players; each Centurion is 3 overlaid, so one fits as
+  sprites; characters can't take each Centurion's own colours (they share
+  the room's colour registers). Options: (1) re-use the players down the
+  screen (DLIs, as the test hall's bands) - all three in full colour if
+  each holds his own tier (lines no other uses); (2) multicolour players
+  (two overlapped give three colours) - two Centurions in full colour
+  anywhere, the third from the missiles in one colour; (3) one colour
+  each (3 players), anywhere; (4) flicker - 20 Hz with three, not for
+  heroes. v69 waits on Josh's picture of the Doc Terror battle (all three
+  at once with switching? something else?); the hub may use (1) too.
 - Shields last a limited time; near expiry a warning along the top or
   bottom of the screen says another Centurion is about to be exposed and
   should be switched to.
