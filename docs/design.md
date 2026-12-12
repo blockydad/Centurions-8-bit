@@ -1440,6 +1440,27 @@ third time, escalating per encounter) is retired.
      thirds of a v54 draft's 1% came just from drawing the text line).
      Josh to judge by ear; fallback: v53's blank bar.
      Barrier moved to bank 0 (fixed bank full again).
+   - **v67: each Centurion proven separately; the jammer room fixed; a
+     second room bank** (`dist/citadel_room_test_v67.car`). (1) The reach
+     checker (tools/citadel/reach.py, a build-time tool - never in the
+     game) now proves each room once per Centurion who must get through it
+     (rooms.py ROOM_HEROES: J / A / M), from where he can come in
+     (hero_starts), with his own moves only: Ace's jet hop only for Ace;
+     cracked plates broken only by whoever breaks them (one row: floor
+     plates, Jake's dive; stacked: a wall, Max's charge); the crate pushed
+     only by Max; a floor under an unbroken cracked wall is two places.
+     That enforces Josh's solo paths: a room on Jake's path that needed
+     Ace's hop would fail the build. The tests are made from the room list
+     (v66's jammer room had no test at all - that's how its pocket got
+     through). Controls: Jake alone can't cross the live floor; only Max
+     gets through the breach; v66's jammer room trapped Jake and Ace. (2)
+     The jammer room: its walkway stops short of the step (a clear jump
+     onto the step from the floor) - all three proven. (3) Rooms in more
+     than one bank: each room's map has a bank (room_bank: the path's
+     rooms bank 0, 8 per bank, then 6, 7, ...; the test rooms bank 5) and
+     is copied into RAM (MAPRAM, $5400) a page a frame as the room is
+     drawn (MapPage, Transfer) - play reads the RAM copy. Bank 0 now has
+     ~2.3 KB free; 8 more banks after it for rooms.
    - **After v66 (Josh, 2026-12-11): booked** - the jammer machine's look,
      its shield, its charges and their sound. To do: in real rooms its
      charges need more speed and angle variety. Bug: in the example room

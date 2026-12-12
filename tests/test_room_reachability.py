@@ -1,17 +1,23 @@
 """Josh's level rule: every surface needed in normal play must be reachable,
-in every room, from every way into it; and every door must be reachable,
-so Jake can always go on and come back.
+in every room, from every way into it; and every door must be reachable.
+v67: each Centurion separately - a room is proven once for each hero who
+must get through it (rooms.py ROOM_HEROES), with his own moves only (Josh:
+each has his own path, with challenges only his melee gets past). The
+tests are made from the room list, so a new room can't be left out (v66's
+jammer room was: its pocket trapped Jake and Ace).
 The planner plays out real moves (jumps, ducking, waiting for and riding the
 lift, going through doors) with the verified movement model
 (tests/test_physics_model.py).
-Note: each room takes ~30-40 s."""
+Note: each room takes ~30-60 s per hero."""
 import os
 import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "citadel"))
-from rooms import ROOMS, entries  # noqa: E402
+from rooms import ROOMS, entries, HERO_LETTERS, hero_starts, JAM_HALL  # noqa: E402
 from reach import analyze  # noqa: E402
+
+NAMES = {"J": "jake", "A": "ace", "M": "max"}
 
 
 def needed_unreachable(surf):
@@ -19,26 +25,12 @@ def needed_unreachable(surf):
 
 
 class Reachability(unittest.TestCase):
-    def check_room(self, i):
-        surf, lifts, doors = analyze(i)
-        self.assertEqual(needed_unreachable(surf), [], ROOMS[i]["name"])
-        self.assertEqual(lifts, set(range(1, len(ROOMS[i]["elevators"]) + 1)), ROOMS[i]["name"])
-        self.assertEqual(doors, set(ROOMS[i]["exits"]), ROOMS[i]["name"])
-
-    def test_room_0_outer_cave(self):
-        self.check_room(0)
-
-    def test_room_1_inner_hall(self):
-        self.check_room(1)
-
-    def test_room_2_guard_post(self):
-        self.check_room(2)
-
-    def test_room_3_sentry_hall(self):
-        self.check_room(3)
-
-    def test_room_4_live_floor(self):
-        self.check_room(4)
+    def check_room(self, i, h):
+        surf, lifts, doors = analyze(i, hero=h)
+        what = f'{ROOMS[i]["name"]}, {NAMES[HERO_LETTERS[h]]}'
+        self.assertEqual(needed_unreachable(surf), [], what)
+        self.assertEqual(lifts, set(range(1, len(ROOMS[i]["elevators"]) + 1)), what)
+        self.assertEqual(doors, set(ROOMS[i]["exits"]), what)
 
     def test_only_aces_hop_crosses_the_live_floor(self):
         # Control (Josh, 2026-12-03): without Ace's jet hop, the far side of
@@ -50,11 +42,12 @@ class Reachability(unittest.TestCase):
             surf, _, doors = analyze(4, starts=[(x, y)])        # Ace's hop: across
             self.assertEqual((doors, needed_unreachable(surf)), ({"left", "right"}, []))
 
-    def test_room_5_breach(self):
-        self.check_room(5)
-
-    def test_room_6_test_hall(self):
-        self.check_room(6)
+    def test_jake_alone_cant_cross_the_live_floor(self):
+        # Control (v67): checked as Jake (no hop), the live floor stops him -
+        # from either door, only back the way he came
+        for (x, y), side in zip(entries(4), ("left", "right")):
+            surf, _, doors = analyze(4, starts=[(x, y)], hero=0)
+            self.assertEqual(doors, {side})
 
     def test_the_window_needs_maxs_crate(self):
         # Control (Josh, 2026-12-03): with the crate left where it starts,
@@ -64,6 +57,33 @@ class Reachability(unittest.TestCase):
         self.assertEqual(doors, {"left"})
         surf, _, doors = analyze(5, starts=[(x, y)])        # pushed under the window
         self.assertEqual((doors, needed_unreachable(surf)), ({"left", "right"}, []))
+
+    def test_only_max_gets_through_the_breach(self):
+        # Control (v67): checked as Jake or Ace, the breach's cracked wall
+        # stands (only Max's charge breaks it) and the crate stays put: from
+        # the left door, the right one is out of reach; as Max, through
+        (x, y), _ = entries(5)
+        for h in (0, 1):
+            surf, _, doors = analyze(5, starts=[(x, y)], hero=h)
+            self.assertEqual(doors, {"left"}, h)
+        surf, _, doors = analyze(5, starts=[(x, y)], hero=2)
+        self.assertEqual(doors, {"left", "right"})
+
+    def test_v66s_jammer_room_trapped_jake_and_ace(self):
+        # Control (v67): v66's jammer room - its walkway reaching over to the
+        # step - left Jake and Ace in the pocket under it; Max got out
+        old = [dict(d) for d in ROOMS]
+        m = list(old[JAM_HALL]["map"])
+        m[16] = "#==========" + m[16][11:]
+        old[JAM_HALL]["map"] = m
+        for h, trapped in ((0, True), (1, True), (2, False)):
+            surf, _, _ = analyze(JAM_HALL, starts=hero_starts(JAM_HALL, h), defs=old, kick=h == 1,
+                                 hero=h)
+            self.assertEqual(bool(needed_unreachable(surf)), trapped, h)
+
+    def test_every_room_says_who_must_get_through(self):
+        for d in ROOMS:
+            self.assertTrue(d["heroes"], d["name"])
 
     def test_every_room_can_be_entered(self):
         # every room but the first has at least one door in (from a room
@@ -77,6 +97,15 @@ class Reachability(unittest.TestCase):
         weak = [dict(ROOMS[0]["elevators"][0], top=168)]
         surf, _, _ = analyze(0, elevators=weak)
         self.assertEqual(needed_unreachable(surf), [(72, 20, 55)])
+
+
+# one test per room per Centurion who must get through it - made from the
+# room list (a room added is a room tested)
+for _i, _d in enumerate(ROOMS):
+    for _h in _d["heroes"]:
+        _k = HERO_LETTERS.index(_h)
+        _name = f'test_room_{_i}_{_d["name"].replace(" ", "_")}_{NAMES[_h]}'
+        setattr(Reachability, _name, lambda self, i=_i, k=_k: self.check_room(i, k))
 
 
 if __name__ == "__main__":

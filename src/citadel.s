@@ -25,6 +25,8 @@
 
 SCREEN  = $2000             ; 40 x 24 room characters (960 bytes)
 CHARRAM2 = $5000            ; (v66) the jammer room's own copy (jam.s)
+MAPRAM = $5400              ; (v67) the current room's map, copied from its bank
+                            ;  (room_bank) on entering it: what play reads
 CHARRAM = $2800             ; the character set, copied to RAM (waiting heroes
                             ; are drawn into glyphs 96-119)
 HGLYPH  = 96
@@ -862,18 +864,51 @@ SetRoom:
         sta ob_on
         lda #$11                        ; missiles as a fifth player: one color
         sta GPRIOR                      ; (PF3) for every shot and bomb
-        ldx room
-        lda room_lo,x                   ; collision reads the room's map
-        sec
-        sbc #<SCREEN
+        lda #<(MAPRAM - SCREEN)         ; (v67) collision reads the room's map
+                                        ;  in RAM (MapPage: copied as the
+                                        ;  room is drawn, a page a frame)
         sta rmoff
-        lda room_hi,x
-        sbc #>SCREEN
+        lda #>(MAPRAM - SCREEN)
         sta rmoff+1
         lda px
         sta ent_x
         lda py
         sta ent_y
+        rts
+
+; MapPage (Transfer, xfer 5..2 after its count): page 5 - xfer (0-3) of
+; the room's map from its bank (room_bank) into MAPRAM - the rooms can fill
+; more banks than one (v67). Nothing reads the map while the room is drawn
+; (play paused; the lifts are redrawn whole after). Bank 0 (play) back in
+; after; the VBI reads nothing from the bank. (The last page runs past the
+; 960 bytes: harmless, MAPRAM has the whole 1 KB.)
+MapPage:
+        ldx room
+        lda room_bank,x
+        sta CARTBANK
+        lda room_lo,x
+        sta ptr
+        lda #5                          ; (xfer already counted: page 5 - xfer)
+        sec
+        sbc xfer
+        clc
+        adc room_hi,x
+        sta ptr+1
+        lda #<MAPRAM
+        sta dst
+        lda #5
+        sec
+        sbc xfer
+        clc
+        adc #>MAPRAM
+        sta dst+1
+        ldy #0
+@cp:    lda (ptr),y
+        sta (dst),y
+        iny
+        bne @cp
+        lda #BANK_PLAY
+        sta CARTBANK
         rts
 
 ; LoadLift: the working lift values (ev_x, ev_r, ...) for lift lcur
@@ -954,10 +989,10 @@ Transfer:
         dec xfer                        ; state is then right even while the
         cmp #3                          ; slow drawing runs on)
         bcc @heroes
-        ldx room
-        lda room_lo,x
-        sta ptr
-        lda room_hi,x
+        jsr MapPage                     ; (v67: this page of the room's map
+        lda #<MAPRAM                    ;  into RAM from its bank; then on
+        sta ptr                         ;  to the screen from there)
+        lda #>MAPRAM
         sta ptr+1
         lda #<SCREEN
         sta dst

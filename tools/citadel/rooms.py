@@ -320,7 +320,8 @@ ROOMS.append(
              "#......................................#",  # 13
              "#......................................#",  # 14
              "#......................................#",  # 15
-             "#==========............................#",  # 16  a walkway (top 128)
+             "#========..............................#",  # 16  a walkway (top 128; v67: short
+                                                              #     of the step - a clear jump)
              "#......................................#",  # 17
              "#......................................#",  # 18
              "#..........===.........................#",  # 19  a step up to it (top 152)
@@ -410,6 +411,43 @@ def door_rows(room, side):
     return [r for r in range(len(room["map"])) if room["map"][r][c] in ".B"]
 
 
+# Who has to get through each room (v67, Josh: each Centurion his own path,
+# some challenges only his own melee gets him past). The reach checker
+# proves each room once per Centurion named here, with his own moves only:
+# J Jake (his dive breaks cracked floor plates), A Ace (his jet hop
+# crosses live floor), M Max (his charge breaks cracked walls, he pushes
+# crates). Today's rooms: Jake's start and the rooms behind it; Ace's
+# live floor; Max's breach; the hall beyond, where Ace and Max meet; the
+# test rooms, where J / T put all three.
+ROOM_HEROES = {"outer cave": "J", "inner hall": "AM", "guard post": "J", "sentry hall": "J",
+               "live floor": "A", "breach": "M", "test hall": "JAM", "jammer room": "JAM"}
+HERO_LETTERS = "JAM"
+
+
+def crack_breaker(i):
+    """Who breaks room i's cracked plates: cracks in one row are floor
+    plates (Jake's dive); stacked down rows, a wall (Max's charge)."""
+    rows = {r for r, row in enumerate(ROOMS[i]["map"]) if "C" in row}
+    if not rows:
+        return None
+    return "J" if len(rows) == 1 else "M"
+
+
+def hero_starts(i, k):
+    """Where hero k (0 Jake, 1 Ace, 2 Max) can be standing as he comes
+    into room i: through each of its doors; his own start spot if the game
+    starts him here; in a room without doors, where T / J put him (its
+    spawn, 24 px apart)."""
+    if not ROOMS[i]["exits"]:
+        x, y = ROOMS[i]["spawn"]
+        return [(x + 24 * k, y)]
+    out = entries(i)
+    r, x, y = START[k]
+    if r == i:
+        out = [(x, y)] + out
+    return out
+
+
 def entries(i):
     """Where Jake stands on arriving in room i: (x, y) per door with a
     neighbour behind it (feet on the floor below the door); a room without
@@ -426,6 +464,8 @@ def entries(i):
 
 for _i, _room in enumerate(ROOMS):
     _m = _room["map"]
+    _room["heroes"] = ROOM_HEROES[_room["name"]]        # (every room says who)
+    assert _room["heroes"] and set(_room["heroes"]) <= set(HERO_LETTERS), _room["name"]
     assert 0 <= len(_room["elevators"]) <= 2, _room["name"]
     _room.setdefault("drone", None)
     _room.setdefault("sentry", None)

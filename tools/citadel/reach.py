@@ -20,8 +20,15 @@ only up to the moment he dies.
 Cells marked 'x' in a room (ceiling/decoration only) are not required.
 
 A room's challenge is taken as already done - its drone shot down (its
-barred door open), its sentry knocked over, its cracked plates broken: the
-planned runs in tests/test_physics_model.py prove each can be done. Rooms are checked one at a time, from every way into them (the start
+barred door open), its sentry knocked over, a jammer's shield gone: the
+planned runs in tests/test_physics_model.py prove each can be done.
+
+Each Centurion separately (v67, Josh: each has his own path, with
+challenges only his melee gets past): a room is proven once for each hero
+rooms.py says must get through it (ROOM_HEROES), from where he can come in
+(hero_starts), with his own moves only - Ace's jet hop only for Ace;
+cracked plates broken only by whoever breaks them (floor plates: Jake's
+dive; a wall: Max's charge); a crate pushed into place only by Max. Rooms are checked one at a time, from every way into them (the start
 spot, and each door with a room behind it); every door must be reachable
 too, so Jake can always go on and come back. A move that takes Jake
 through a door counts as reaching that door.
@@ -34,7 +41,8 @@ from dataclasses import replace
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import physics_model as pm  # noqa: E402
-from rooms import ROOMS, START_ROOM, START_SPAWN, SOLID_CELLS, CEILING_ONLY, entries  # noqa: E402
+from rooms import (ROOMS, START_ROOM, START_SPAWN, SOLID_CELLS, CEILING_ONLY, entries,  # noqa: E402
+                   HERO_LETTERS, crack_breaker, hero_starts)
 
 HEIGHT_PX = 20       # Jake's height
 MAX_FRAMES = 150     # longest move tried
@@ -42,9 +50,12 @@ NEAR_LIFT = 48       # px: spots this close to a lift also try waiting for it
 LIFT = "lift"        # node name for "standing on the elevator"
 
 
-def surfaces(room):
+def surfaces(room, broken=True):
     """Standing surfaces: runs of solid cells with Jake-sized headroom.
-    Each: y (top line), x0/x1 (pixel span), ceiling_only."""
+    Each: y (top line), x0/x1 (pixel span), ceiling_only. broken: the
+    room's cracked plates broken (else they stand: a floor under an
+    unbroken cracked wall is two surfaces, one each side - v67)."""
+    air = ".BC" if broken else ".B"
     out = []
     need_rows = (HEIGHT_PX + 7) // 8
     for r in range(1, len(room)):
@@ -53,7 +64,7 @@ def surfaces(room):
             ok, kind = False, None
             if c < len(room[r]):
                 cell = room[r][c]
-                clear = r - need_rows >= 0 and all(room[r - k][c] in ".BC" for k in range(1, need_rows + 1))
+                clear = r - need_rows >= 0 and all(room[r - k][c] in air for k in range(1, need_rows + 1))
                 # (barriers and cracked plates: open, the room being done)
                 ok = cell in SOLID_CELLS and clear
                 kind = cell in CEILING_ONLY if ok else None
@@ -172,25 +183,39 @@ def lift_phases(room):
     return out
 
 
-def cleared_start(room, x, y, crate_at=None):
+def cleared_start(room, x, y, crate_at=None, broken=True):
     """room.start, with the room's challenge already done (its drone shot
     down, its barrier open, its crate pushed into place - see the note at
-    the top). crate_at: put the crate there instead."""
+    the top). crate_at: put the crate there instead. broken: its cracked
+    plates broken."""
     s = room.start(x, y)
     setattr(s, f"rsolved{room.index}", 1)
-    setattr(s, f"rbroke{room.index}", 1)
+    setattr(s, f"rbroke{room.index}", 1 if broken else 0)
     pm._set_room(room, s)
     if room.crate:
         s.bcol = room.bcol = room.crate["solved"] if crate_at is None else crate_at
     return s
 
 
-def analyze(i=START_ROOM, starts=None, elevators=None, defs=ROOMS, kick=None, crate_at=None):
+def analyze(i=START_ROOM, starts=None, elevators=None, defs=ROOMS, kick=None, crate_at=None,
+            hero=None):
     """Check room i of defs, starting from 'starts' (default: every way in).
     'elevators' replaces the room's lifts (for control tests). 'kick': also
     try Ace's jet hop (default: in rooms with live floor, which need it).
-    Returns (surfaces with 'reachable', lifts reached (set of 1/2), doors
-    reached)."""
+    'hero' (0 Jake, 1 Ace, 2 Max): that Centurion alone (v67) - his way in
+    (hero_starts), his moves (the hop only for Ace), the cracks broken only
+    if he breaks them, the crate pushed only by Max. Returns (surfaces with
+    'reachable', lifts reached (set of 1/2), doors reached)."""
+    broken = True
+    if hero is not None:
+        if kick is None:
+            kick = hero == 1
+        if starts is None and defs is ROOMS:
+            starts = hero_starts(i, hero)
+        brk = crack_breaker(i) if defs is ROOMS else None
+        broken = brk is None or brk == HERO_LETTERS[hero]
+        if crate_at is None and hero != 2 and defs[i].get("crate"):
+            crate_at = defs[i]["crate"]["col"]            # (where it starts: only Max moves it)
     defs = [dict(d) for d in defs]
     if elevators is not None:
         defs[i]["elevators"] = elevators
@@ -199,7 +224,7 @@ def analyze(i=START_ROOM, starts=None, elevators=None, defs=ROOMS, kick=None, cr
     rows, evs = defs[i]["map"], defs[i]["elevators"]
     if starts is None:
         starts = ([START_SPAWN] if i == START_ROOM else []) + entries(i)
-    surf = surfaces(rows)
+    surf = surfaces(rows, broken)
     bcol = None
     if room.crate:                                   # Max's crate: pushed into place
         bcol = room.crate["solved"] if crate_at is None else crate_at
@@ -208,7 +233,7 @@ def analyze(i=START_ROOM, starts=None, elevators=None, defs=ROOMS, kick=None, cr
     phases = lift_phases(room)
     seen, todo = set(), []
     for sx, sy in starts:
-        first = where(surf, pm.step(room, cleared_start(room, sx, sy, crate_at), 0))
+        first = where(surf, pm.step(room, cleared_start(room, sx, sy, crate_at, broken), 0))
         assert isinstance(first, int), f"start {sx, sy} is not on a surface"
         if first not in seen:
             seen.add(first)
@@ -217,7 +242,7 @@ def analyze(i=START_ROOM, starts=None, elevators=None, defs=ROOMS, kick=None, cr
     if kick is None:
         kick = any("Z" in r for r in rows)
     km = kick_moves() if kick else []
-    done = {f"rsolved{i}": 1, f"rbroke{i}": 1}       # (the room's challenge done)
+    done = {f"rsolved{i}": 1, f"rbroke{i}": 1 if broken else 0}   # (the room's challenge done)
     if bcol is not None:
         done["bcol"] = bcol
 
@@ -283,15 +308,17 @@ def analyze(i=START_ROOM, starts=None, elevators=None, defs=ROOMS, kick=None, cr
 if __name__ == "__main__":
     bad_any = False
     for i, d in enumerate(ROOMS):
-        surf, lifts, doors = analyze(i)
-        print(f"room {i} ({d['name']})")
-        for t in surf:
-            tag = "ok" if t["reachable"] else ("not reachable (ceiling only, allowed)" if t["ceiling_only"] else "UNREACHABLE")
-            print(f"  top y={t['y']:3d}  x {t['x0']:3d}..{t['x1']:3d}  {tag}")
-        want = set(range(1, len(d["elevators"]) + 1))
-        print("  lifts:", "all reachable" if lifts >= want else f"UNREACHABLE: {sorted(want - lifts)}")
-        missing = set(d["exits"]) - doors
-        print("  doors:", "all reachable" if not missing else f"UNREACHABLE: {sorted(missing)}")
-        bad = [t for t in surf if not t["reachable"] and not t["ceiling_only"]]
-        bad_any |= bool(bad) or bool(missing) or not lifts >= want
+        for h in d["heroes"]:
+            surf, lifts, doors = analyze(i, hero=HERO_LETTERS.index(h))
+            print(f"room {i} ({d['name']}), {h}")
+            for t in surf:
+                tag = "ok" if t["reachable"] else (
+                    "not reachable (ceiling only, allowed)" if t["ceiling_only"] else "UNREACHABLE")
+                print(f"  top y={t['y']:3d}  x {t['x0']:3d}..{t['x1']:3d}  {tag}")
+            want = set(range(1, len(d["elevators"]) + 1))
+            print("  lifts:", "all reachable" if lifts >= want else f"UNREACHABLE: {sorted(want - lifts)}")
+            missing = set(d["exits"]) - doors
+            print("  doors:", "all reachable" if not missing else f"UNREACHABLE: {sorted(missing)}")
+            bad = [t for t in surf if not t["reachable"] and not t["ceiling_only"]]
+            bad_any |= bool(bad) or bool(missing) or not lifts >= want
     sys.exit(1 if bad_any else 0)

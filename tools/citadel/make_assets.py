@@ -1058,11 +1058,26 @@ cols["rm_hall"] = [1 if room.get("guns") else 0 for room in ROOMS]
 cols["rm_jam"] = [1 if room.get("jammer") else 0 for room in ROOMS]
 for k, vals in list(cols.items()) + list(lcols.items()):
     lines.append(f"{k}: .byte " + ",".join(str(v) for v in vals))
+# (v67) the rooms' maps live in more than one bank: the path's rooms in
+# bank 0 (8 fill it), then banks 6, 7, ...; the test rooms (no doors) in
+# bank 5. On entering a room its map is copied to RAM (MAPRAM), which is
+# what play reads.
+ROOM_BANKS = []
+_n_path = 0
+for _r in ROOMS:
+    if not _r["exits"]:
+        ROOM_BANKS.append(5)
+    else:
+        ROOM_BANKS.append(0 if _n_path < 8 else 6 + (_n_path - 8) // 8)
+        _n_path += 1
+assert max(ROOM_BANKS) <= 14
 lines.append("room_lo: .byte " + ",".join(f"<room_map{i}" for i in range(len(ROOMS))))
 lines.append("room_hi: .byte " + ",".join(f">room_map{i}" for i in range(len(ROOMS))))
+lines.append("room_bank: .byte " + ",".join(str(b) for b in ROOM_BANKS) + "   ; (v67) which bank its map is in")
 lines.append("")
-lines.append('.segment "BANK0"')
+lines.append('.segment "BANK6"')               # (declared: room for more rooms)
 for i, room in enumerate(ROOMS):
+    lines.append(f'.segment "BANK{ROOM_BANKS[i]}"')
     lines.append(f"; room {i} ({room['name']}), 40 x 24 character codes")
     lines.append(f"room_map{i}:")
     for r in range(len(room["map"])):
