@@ -348,6 +348,14 @@ tentative - details to tinker with):**
   and machine with him (the colour registers are per screen line);
   Hacker 4 x 5 characters; a 2-row banner would shrink the levels to 6
   rows and cut Doc Terror's head off.
+  **Josh (2026-12-12, after the mock-ups):** mock 1's room. Doc Terror
+  only a little taller than a Centurion and twice as wide (his cyborg
+  exoframe; true to the cartoon) - 4 x 3 characters, 16 px x 24 lines;
+  Hacker the same size, his own colours. (Mock-ups 5, 6: each boss's own
+  colour as the accent only - PF2 on his level's lines - so walls keep
+  the room's colours; their bodies in the room's steel and ice blend
+  with the walls a little - alternatives: his own body colours on his
+  level, walls changing with him, as mock 2.)
 - Shields last a limited time; near expiry a warning along the top or
   bottom of the screen says another Centurion is about to be exposed and
   should be switched to.

@@ -159,6 +159,50 @@ s, sizes, cut = room(header=2)
 im = status(s.render(), "TERROR", 0.62, 0x44)
 shots.append(("mock4_with_a_banner.png", label(im, "4. What a 2-row banner at the top would cost",
               f"Levels drop to {sizes} open rows: jumps bump the ceilings; Doc Terror no longer fits on his level ({cut} row cut).")))
+# (Josh, after the first four: marginally taller than a Centurion, twice
+# as wide - 4 x 3 characters, 16 px x 24 lines; Hacker the same size)
+TERROR_S = [
+    "0000022222200000", "0000211111120000", "0000213333120000", "0000211111120000",
+    "0000021111200000", "0222222112222220", "2111111221111112", "2112111111112112",
+    "2112113333112112", "2112111331112112", "2112111111112112", "2112211111122112",
+    "3302211111122033", "3300211111120033", "0000211111120000", "0000211001120000",
+    "0000211001120000", "0000211001120000", "0000211001120000", "0000211001120000",
+    "0000211001120000", "0002211001122000", "0022221001222200", "0222220000222220"]
+HACKER_S = [
+    "0000002222000000", "0000021111200000", "0000213113120000", "0000211111120000",
+    "0000213333120000", "0000021111200000", "0002221111222000", "0021111111111200",
+    "0211211111121120", "2112111111112112", "3302111331112033", "3302111111112033",
+    "0000211111120000", "0000211111120000", "0000021111200000", "0000021001200000",
+    "0000211001120000", "0000211001120000", "0000211001120000", "0002110000112000",
+    "0002110000112000", "0021100000011200", "0221100000011220", "2222000000002222"]
+
+def room_small(boss, level, accent):
+    """The boss at 4 x 3 characters; his own accent colour (PF2 only) for
+    his level's lines - walls stay steel and ice, the machine and the
+    floor's end lights there take his accent."""
+    rows, sizes = base_rows(0)
+    fl = floors(sizes, 0)
+    first = [1, 1 + sizes[0] + 1, 1 + sizes[0] + sizes[1] + 2][level]
+    s = Screen(rows, dict(STD), [(first, {"PF2": accent}), (first + sizes[level] + 1, {"PF2": STD["PF2"]})])
+    for k in range(3):
+        machine(s, fl[k] // 8 - 1, 33)
+    who = ["Jake", "Ace", "Max"]
+    for k in range(3):
+        s.hero(28 + 6 * k, fl[k] - 20, who[k], "idle" if k != level else "aim")
+    art = TERROR_S if boss == "terror" else HACKER_S
+    s.art(fl[level] // 8 - 3, 18, art, 64)
+    return s
+
+s = room_small("terror", 1, 0x34)
+shots.append(("mock5_terror_smaller.png", label(status(s.render(), "TERROR", 0.62, 0x34),
+              "5. Doc Terror at 4 x 3 characters (placeholder figure)",
+              "16 px wide, 24 lines: twice a Centurion's width, a little taller. His own colour is the accent only (red): "
+              "the walls keep the room's colours; on his level the machine and the floor's end lights take it.")))
+s = room_small("hacker", 0, 0xC8)
+shots.append(("mock6_hacker_smaller.png", label(status(s.render(), "HACKER", 0.80, 0xC8),
+              "6. Hacker the same size, his accent green (placeholder figure)",
+              "Same principle, another colour. Both share the room's steel and ice for their bodies; "
+              "the accent tells them apart.")))
 for name, im in shots:
     im.save(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "docs", "mockups", name))
 print([n for n, _ in shots])
