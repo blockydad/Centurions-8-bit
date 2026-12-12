@@ -316,6 +316,25 @@ tentative - details to tinker with):**
   Centurions; how he's beaten (one shared health, a share each, attacks
   only one Centurion's melee answers); do the machines matter to the win;
   his attacks; is Hacker there.
+  **Josh, later 2026-12-12:** telegraph each teleport - yes; randomness
+  within rules - yes. Doc Terror has a health meter that drops with every
+  laser hit, more with a melee hit; empty, he explodes - bigger than any
+  other explosion in the game - and he's finished. The paralysis machines
+  don't matter to the win; after he explodes they're left in ruins. His
+  attacks: to be found by trying them. Hacker: whenever Doc Terror is
+  badly hurt he teleports off screen and summons Hacker, healing somewhat
+  while away; Hacker's attacks are simpler, he takes less damage to beat,
+  and he doesn't heal. The two come and go; once Hacker is beaten, Doc
+  Terror can't flee any more - the final fight. Claude's notes: the
+  levels - 1 ceiling row + 3 floor rows leave 20 rows of space (7, 7, 6),
+  so a level can be a little lower than a full jump (it just bumps the
+  ceiling); no rows to spare for banners or a health row - the health
+  meters go in the status line. Paralysed mid-jump: suggest the beam
+  lowers him to the floor under him (a set drift, no physics) rather
+  than letting physics run for two Centurions. Hacker: small enough to be
+  player 3 on a level (smooth, one colour); Doc Terror flees at set
+  health marks and heals back at most to the last mark, so every return
+  is weaker (the fight always moves forward).
 - Shields last a limited time; near expiry a warning along the top or
   bottom of the screen says another Centurion is about to be exposed and
   should be switched to.
