@@ -93,6 +93,11 @@ EFFECTS = {
     # a jammed gun (v65, the jammer rooms): fire pressed - a dull, choked
     # buzz instead of the pew
     "dud":    (2, fx(BUZZ, [90, 120, 150], [7, 4, 2])),
+    # a back door slamming shut behind a hero (v68): a heavy clang - a
+    # buzzing strike, then noise thudding away (channel 2: 4 is the rooms'
+    # hums - the drone's, the lifts' - which it would cut)
+    "shut":   (2, fx([BUZZ, BUZZ, NOISE, BUZZ] + [NOISE] * 10, [60, 64, 200, 70] + ramp(150, 250, 10),
+                     [15, 13, 12, 9] + ramp(10, 1, 10))),
     # the jammer's electric charge dropping (v66): a short crackle - gritty
     # snaps and hiss by turns, high, dying away
     "spark":  (3, [(GRIT | 11, 3), (NOISE | 9, 0), (GRIT | 10, 5), (NOISE | 7, 1), (GRIT | 8, 4),

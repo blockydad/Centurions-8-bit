@@ -731,15 +731,12 @@ class Doors(RoomBase):
         self.assertEqual([scr(10, c) for c in range(21, 25)], [24, 2, 2, 25])
         self.assertEqual(self.a.peek("nlifts"), 0)
 
-    def test_left_door_leads_back(self):
+    def test_left_door_is_shut_behind_him(self):
+        # (v68, forward only: it led back to room 0 till v67)
         self.through_right_door()
-        for _ in range(60):
+        for _ in range(90):
             self.a.run(1, left=True)
-            if self.a.peek("room") == 0 and self.a.peek("xfer") == 0:
-                break
-        self.assertEqual(self.a.peek("room"), 0)
-        self.assertEqual(int(self.s()["x"]), 135)                    # first in line at room 0's door
-        self.assertEqual(self.a.peek("ev_x"), LIFT_X0)
+        self.assertEqual((self.a.peek("room"), self.a.peek("px")), (2, 3))   # against it
 
     def test_death_in_room_1_respawns_at_its_door(self):
         self.to_room_1()
@@ -1427,6 +1424,95 @@ class JammerRoom(RoomBase):
         self.assertEqual(self.a.peek("s_on"), 1)
 
 
+class WayThrough(RoomBase):
+    """v68, Dominion step 4 (design.md: forward only; death in a room).
+    Each room's back door is shut - solid from the start, drawn as a
+    shutter; coming through it, a hero sees it open a moment, then slam
+    shut (with its sound). A hero dying in a room whose challenge isn't
+    done gets the room back as he found it; done, it stays done."""
+    HEROES_AT = [(5, 140, 156), (5, 120, 156), (5, 100, 156)]
+
+    def cell(self, r, c):
+        return self.a.mem(0x2000 + r * 40 + c, 1)[0]
+
+    def test_through_a_door_it_slams_shut_behind_him(self):
+        shut = self.a.lbl["SHUT"]
+        lo = self.a.lbl["sfx_shut"]
+        for _ in range(60):
+            self.a.run(1, right=True)
+            if self.a.peek("room") == 1 and not self.a.peek("xfer"):
+                break
+        self.assertEqual(self.a.peek("room"), 1)
+        self.assertEqual([self.cell(r, 0) for r in (19, 20, 21)], [0, 0, 0])   # open a moment
+        heard, shut_at = False, None
+        for i in range(20):
+            self.a.run(1)
+            pl, ph = self.a.peek("sfx_pl", 4), self.a.peek("sfx_ph", 4)
+            heard |= any(ph[c] and lo <= (ph[c] << 8 | pl[c]) < lo + 40 for c in range(4))
+            if shut_at is None and self.cell(20, 0) == shut:
+                shut_at = i
+        self.assertIsNotNone(shut_at)
+        self.assertLess(shut_at, 12)
+        self.assertEqual([self.cell(r, 0) for r in (19, 20, 21)], [shut] * 3)   # shut
+        self.assertTrue(heard)
+        for _ in range(80):                                       # no way back
+            self.a.run(1, left=True)
+        self.assertEqual((self.a.peek("room"), self.a.peek("px")), (1, 3))
+
+    def test_a_start_room_shows_its_back_door_shut(self):
+        shut = self.a.lbl["SHUT"]
+        self.assertEqual([self.cell(r, 0) for r in (19, 20, 21)], [shut] * 3)
+
+
+class RoomReset(RoomBase):
+    """v68: dying in the jammer room before its machine is destroyed - the
+    sentry he knocked over is back, the shield up again; after, it all
+    stays done."""
+    HEROES_AT = JAM_START
+
+    def die(self):
+        self.a.poke(self.a.lbl["dead"], bytes([1]))
+        for _ in range(200):
+            self.a.run(1)
+            if not self.a.peek("dead") and not self.a.peek("xfer"):
+                break
+        self.a.run(2)
+
+    def play(self, upto):
+        import test_physics_model as M
+        p = M.Planner(JAM_START)
+        p.press(0, 10)
+        M.jammer_fight(p)
+        self.a.run(10)
+        for st in p.seq[10:]:
+            self.replay([st])
+            if upto(self):
+                return
+        self.a.run(30)
+
+    def test_dying_before_its_done_resets_the_room(self):
+        self.play(lambda t: not t.a.peek("sn_on"))               # the sentry down...
+        self.a.run(100)                                          # ...the shield gone
+        self.assertEqual((self.a.peek("locked"), self.a.peek("rsolved", 8)[JAM_HALL]), (0, 1))
+        self.die()
+        self.assertEqual((self.a.peek("sn_on"), self.a.peek("locked"), self.a.peek("jm_hp"),
+                          self.a.peek("rsolved", 8)[JAM_HALL], self.a.peek("rdone", 8)[JAM_HALL]),
+                         (1, 1, 5, 0, 0))                        # as he found it
+        jsh = self.a.lbl["JSH"]
+        jm = ROOMS[JAM_HALL]["jammer"]
+        self.assertTrue(jsh | 0x80 <= self.cell(jm["row"] + 3, jm["col"]) < (jsh + 8) | 0x80)   # shield drawn
+
+    def test_dying_after_its_done_keeps_it_done(self):
+        self.play(lambda t: False)
+        self.assertEqual((self.a.peek("jm_hp"), self.a.peek("rdone", 8)[JAM_HALL]), (0, 1))
+        self.die()
+        self.assertEqual((self.a.peek("sn_on"), self.a.peek("locked"), self.a.peek("jm_hp"),
+                          self.a.peek("rdone", 8)[JAM_HALL]), (0, 0, 0, 1))
+
+    def cell(self, r, c):
+        return self.a.mem(0x2000 + r * 40 + c, 1)[0]
+
+
 class GunSound(RoomBase):
     """v65 (Josh after v64): the wall guns' own shot sound, "dunk-ting"."""
     HEROES_AT = [(TEST_HALL, 18, 156), (TEST_HALL, 42, 156), (TEST_HALL, 66, 156)]
@@ -2029,9 +2115,10 @@ class Sound(RoomBase):
             if self.a.peek("ev_s") & 1 and self.a.peek("e2_s") & 1:
                 break
         self.assertTrue(self.a.peek("ev_s") & 1 and self.a.peek("e2_s") & 1)
-        for _ in range(120):                              # out of the left door
-            self.a.run(1, left=True)
-            if self.a.peek("room") == 5 and self.a.peek("xfer") == 0:
+        for _ in range(3):                                # (v68: no door back -
+            self.a.run(1, key=" ")                        #  away by switching to
+            self.a.run(60)                                #  the hero in the breach)
+            if self.a.peek("room") == 5:
                 break
         self.assertEqual(self.a.peek("room"), 5)          # (the breach)
         self.a.run(40)
@@ -2065,7 +2152,8 @@ class Sound(RoomBase):
         M.to_room_2(p)
         self.replay(p.seq)
         self.assertGreater(self.a.peek("d_hp"), 0)
-        fmt = self.a.rec("/tmp/a8_drone.raw")
+        self.a.run(30)                                     # (v68: its door shut - that
+        fmt = self.a.rec("/tmp/a8_drone.raw")              #  sound over)
         self.a.run(40)                                     # just arrived, drone alive
         self.a.rec(None)
         self.assertGreater(buzz("/tmp/a8_drone.raw", fmt), 8)       # (absent: about 1)

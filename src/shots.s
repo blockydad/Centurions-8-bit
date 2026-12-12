@@ -143,6 +143,8 @@ Shot1:  ldx sk
         ldx room                        ; to look over and see it go)
         lda #1
         sta rsolved,x
+        lda #CH_DRONE                   ; (v68: a drone room: done)
+        jsr ChalDone
         lda #DOOR_DELAY
         sta bar_d
 @soff:  ldx sk

@@ -15,7 +15,8 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from rooms import (ROOMS, START_ROOM, START_SPAWN, EV_W, SOLID_CELLS, JM_HP, CHG_V, CHG_CD,  # noqa: E402
+from rooms import (ROOMS, START_ROOM, START_SPAWN, EV_W, SOLID_CELLS, JM_HP, CHG_V, CHG_CD, CHALLENGES,
+                   door_rows,  # noqa: E402
                    FLOOR_ROW, HEROES, ARRIVE, ARRIVE_Y, START)
 import backgrounds  # noqa: E402
 from sfx import EFFECTS, LIFT_HUM, DRONE_HUM, SENTRY_WHINE  # noqa: E402
@@ -134,16 +135,19 @@ GLYPHS[CRACKED] = char(["2202", "2101", "2011", "0130", "2101", "1011", "2110", 
 # grey). The lights blink by turns: their glyphs rewritten in the
 # character set (jam_on / jam_off; Jam, src/jam.s). Codes 46, 47, 127 were
 # the last free ones.
-JAM_Y, JAM_W, JAM_V = 46, 47, 127
+JAM_Y, JAM_W, JAM_V = 110, 111, 112   # (v68: the jammer room's own characters -
+                                      #  127 is the shutter now)
 # (v65 second look: in the room's light grey - the guns' colour, enemy
 # machinery - so it isn't taken for wall plating; round lamps in a dark
 # panel between grey vented top and base)
 JAM_V_ROWS = ["3333", "3333", "3003", "3333", "3003", "3333", "3333", "0000"]
 JAM_LIT = ["1111", "0330", "3333", "3333", "3333", "0330", "0000", "1111"]
 JAM_OFF = [r.replace("3", "1") for r in JAM_LIT]
-GLYPHS[JAM_V] = char(JAM_V_ROWS)
-GLYPHS[JAM_Y] = char(JAM_LIT)
-GLYPHS[JAM_W] = char(JAM_OFF)
+
+# a shut back door (v68: 'D' cells): a heavy shutter - steel and ice ribs,
+# a band of the room's accent colour (PF2) across each cell
+SHUT = 127
+GLYPHS[SHUT] = char(["1221", "1221", "1221", "3333", "1221", "1221", "1221", "1111"])
 JAM_CELLS = [[JAM_V, JAM_V, JAM_V],
              [JAM_Y | 0x80, JAM_W, JAM_Y | 0x80],
              [JAM_V, JAM_V, JAM_V]]
@@ -190,7 +194,10 @@ for _s in range(4):
 JPOLE, JMOUNT = JPX + 4, JPX + 5
 JAM_OVL[JPOLE] = char(POLE_ROWS)
 JAM_OVL[JMOUNT] = char(MOUNT_ROWS)
-assert sorted(JAM_OVL) == list(range(JSH, JMOUNT + 1)) and JMOUNT < 116   # (lifts' codes: 72-115)
+JAM_OVL[JAM_Y] = char(JAM_LIT)                 # (v68: the machine's too)
+JAM_OVL[JAM_W] = char(JAM_OFF)
+JAM_OVL[JAM_V] = char(JAM_V_ROWS)
+assert sorted(JAM_OVL) == list(range(JSH, JAM_V + 1)) and JAM_V < 116   # (lifts' codes: 72-115)
 
 
 def jam_layout(room):
@@ -298,6 +305,7 @@ SOLID = {1: 1, 2: 1, 3: 1, LIVE: 1, 20: 1, 21: 1, 24: 1, 25: 1, INVERSE | 26: 1,
 # cells (JSH..JSH+7, inverse) are 'B' - air here, solid while the room is
 # locked (Probe)
 SOLID.update({JAM_V: 1, JAM_W: 1, JAM_Y | 0x80: 1, JPOLE: 1, JMOUNT: 1, JPX | 0x80: 1})
+SOLID[SHUT] = 1                                    # (v68: a shut back door)
 # everything else (background, the pipe) is air
 
 
@@ -324,6 +332,8 @@ def cell_code(i, r, c):
         return 1 if sym == "#" else 3
     if sym == "B":
         return BARRIER
+    if sym == "D":
+        return SHUT
     if sym == "C":
         return CRACKED
     if sym == "Z":
@@ -1055,6 +1065,14 @@ cols["rm_pf2"] = [COL_COARSE if room.get("guns") or room.get("jammer") else
 # (v65) the halls - the test hall's guns and player-3 bands; the jammer
 # rooms - the heroes' guns jammed, a machine, the sparks
 cols["rm_hall"] = [1 if room.get("guns") else 0 for room in ROOMS]
+# (v68) the way through: each room's challenge (0 none, 1 drone, 2 sentry,
+# 3 crate, 4 jammer: done flag rdone), its shut back door (column; $FF
+# none) - first row, rows - and where its crate is in place
+cols["rm_chal"] = [CHALLENGES.index(r["challenge"]) + 1 if r["challenge"] else 0 for r in ROOMS]
+cols["rm_bdc"] = [(0 if r["back"] == "left" else 39) if r["back"] else 255 for r in ROOMS]
+cols["rm_bdr"] = [min(door_rows(r, r["back"])) if r["back"] else 0 for r in ROOMS]
+cols["rm_bdn"] = [len(door_rows(r, r["back"])) if r["back"] else 0 for r in ROOMS]
+cols["rm_bsol"] = [r["crate"]["solved"] if r.get("crate") else 0 for r in ROOMS]
 cols["rm_jam"] = [1 if room.get("jammer") else 0 for room in ROOMS]
 for k, vals in list(cols.items()) + list(lcols.items()):
     lines.append(f"{k}: .byte " + ",".join(str(v) for v in vals))
@@ -1187,6 +1205,7 @@ lines.append("th_lay: .byte " + ",".join(str(v) for v in [r for r, _, _ in _tl] 
 _jl = [(_jh[0], _JH["spawn"][0] + 24 * k, _JH["spawn"][1]) for k in range(3)]
 lines.append("jh_lay: .byte " + ",".join(str(v) for v in [r for r, _, _ in _jl] + [x for _, x, _ in _jl] + [y for _, _, y in _jl]))
 lines.append(f"JAM_HALL = {_jh[0]}")
+lines.append(f"SHUT = {SHUT}   ; (v68) a shut back door's character")
 lines.append(f"JAM_Y = {JAM_Y}   ; the jammer's light glyphs: yellow, white-grey")
 lines.append(f"JAM_W = {JAM_W}")
 lines.append("jam_on: .byte " + ",".join(f"${b:02X}" for b in char(JAM_LIT)) + "   ; a light lit...")

@@ -1440,6 +1440,29 @@ third time, escalating per encounter) is retired.
      thirds of a v54 draft's 1% came just from drawing the text line).
      Josh to judge by ear; fallback: v53's blank bar.
      Barrier moved to bank 0 (fixed bank full again).
+   - **v68: Dominion step 4, the way through** (`dist/citadel_room_test_v68.car`).
+     (1) Doors one way: each room has a forward door (rooms.py FORWARD;
+     today all go right, the order the rooms were built in) and its other
+     door, its back door, is shut - 'D' cells, solid in the map (so in the
+     game, the model and the checker alike), drawn as a shutter (character
+     127, steel ribs and a band of the room's accent colour). A hero coming
+     through it arrives 18 px in as before; the door shows open a moment,
+     then slams shut behind him (10 frames; sound "shut") - the look and
+     the sound only. Consequences: the outer cave (room 0) is off every
+     path now (behind the guard post's shut back door; CAVE_START still
+     puts Jake there for tests); a start room's back door is shut from the
+     start. (2) Death in a room: each room names its challenge (CHALLENGE:
+     guard post - its drone; sentry hall - its sentry; breach - the crate
+     under the window; jammer room - its machine) and keeps a done flag
+     (rdone, set the moment it's done). A hero respawning in a room whose
+     challenge isn't done gets it as he found it: flags cleared (rsolved,
+     rbroke, rcoff, rjd), set up and drawn afresh as on entering - enemies
+     back, cracked plates whole, the crate where it started, a jammer's
+     shield up; done, it stays done. (3) The checker: a room needs only its
+     forward door reached, from where he comes in (its back door, or his
+     start). Mirrored in the model; the model also now takes its solid map
+     symbols from rooms.py (it had its own list). Space: the fixed bank
+     has ~60 bytes left - new code goes to RAM code (~270) or a bank.
    - **v67: each Centurion proven separately; the jammer room fixed; a
      second room bank** (`dist/citadel_room_test_v67.car`). (1) The reach
      checker (tools/citadel/reach.py, a build-time tool - never in the

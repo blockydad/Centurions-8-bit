@@ -185,7 +185,7 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .export s_on, s_x, s_y, s_dir, fprev, fedge, hp, inv, hhp0, hhp1, hhp2, rsolved, dtype, dpy, bar_t
 .export slam, slam_t, wv_l, wv_r, wl_on, wr_on, wv_y, wv_t, sn_on, sn_x, sn_dir, sn_boom, sn_leg, sn_wait, kick, kdir, charge, cdir, mback, mwin, mprev, bcol, bpush, rbroke, rcoff, hroom, rsnap, warp
 .export s2_on, s2_x, s2_y, s2_dir, sk, o2_on, cr_t, pushv, CRUMBLE, jam_on, jam_off, JAM_Y, JAM_W, j_fl
-.export jm_hp, rjd, CHARRAM2, JSH, JPX, JPOLE
+.export jm_hp, rjd, CHARRAM2, JSH, JPX, JPOLE, rdone, shut_t, SHUT, MAPRAM
 .export hsh, hlv, hph, hst, afr, shf, shd, rng, SNAP, snap_a, sh_on, shv, shdrawn, Status, MMEM
 .export aiming, aim_t, pend, upedge, oof, bar_d, doff, jake_frames, FRAMERAM, zap_seq, tmin, tsec, tfr, STATUS
 .export sfx_req, sfx_pl, sfx_ph, oof_sample, BARGLYPH, LIVEGLYPH, LIVE, CRATE
@@ -289,7 +289,9 @@ s2_y:       .res 1          ;  (SK2), so either is s_on,x etc. with X = 0 / SK2
 s2_dir:     .res 1
 jm_hp:      .res 1          ; (v66) the jammer: shots left in it (0: none / destroyed)
 rjd:        .res 8          ; per room: its jammer destroyed
+rdone:      .res 8          ; (v68) per room: its challenge done (rm_chal; way.s)
 CS_LEN = * - cs
+shut_t:     .res 1          ; (v68) frames till the back door slams shut (the look)
 j_fl:       .res 1          ; (v66, jam.s) the machine's lamps flashing fast: frames
 SK2 = s2_on - s_on
 .assert s2_x - s_x = SK2 && s2_y - s_y = SK2 && s2_dir - s_dir = SK2, error, "shot slots"
@@ -1022,7 +1024,8 @@ Transfer:
         beq @nb
         jsr OpenCracks
         ldx room
-@nb:    jsr JamOpen                     ; (v66: a jammer's shield gone already?)
+@nb:    jsr ShutOpen                    ; (v68: came through the back door?)
+        jsr JamOpen                     ; (v66: a jammer's shield gone already?)
         ldx room
         lda rm_drone,x
         beq @x2
@@ -1725,6 +1728,7 @@ EnemyHits:
 ; stage (glyphs 29-31), then gone (graphics only).
 Barrier:
         jsr Jam                         ; (v66: a jammer room's lamps, shield)
+        jsr ShutStep                    ; (v68: the back door slamming shut)
         lda frames                      ; live floor: its arcs crawl the same
         and #3                          ; way, always (Josh, 2026-12-03)
         bne @lv
@@ -1866,6 +1870,8 @@ SentryStep:
         lda #1
         sta rsolved,y
         jsr JamUnlock                   ; (v66: a jammer's shield goes)
+        lda #CH_SENTRY                  ; (v68: a sentry room: done)
+        jsr ChalDone
         SFX "BOOM"
         rts
 @hit:   lda inv                         ; otherwise touching it hurts
@@ -2180,8 +2186,9 @@ Push:
         inc bpush
         lda bpush
         cmp #PUSH_FR
-        bcc @x
-        lda #0
+        bcs @pf
+        jmp @x
+@pf:    lda #0
         sta bpush
         lda bcol
         clc
@@ -2230,6 +2237,7 @@ Push:
         sec
         sbc rm_bcol,x
         sta rcoff,x
+        jsr CrateDone                   ; (v68: under the window: done)
         lda rawdir
         bmi @ml
         lda px
@@ -2417,6 +2425,8 @@ SlamStep:
         lda #1
         sta rsolved,y
         jsr JamUnlock                   ; (v66: a jammer's shield goes)
+        lda #CH_SENTRY                  ; (v68: a sentry room: done)
+        jsr ChalDone
         SFX "BOOM"
         jmp @nx
 @kill:  ldx wvk
@@ -3355,6 +3365,8 @@ Physics:
         bmi @inroom
         ldy #3                          ; arriving at its right edge
 @enter: tax                             ; he comes through alone (v55: the
+        lda #SHUT_FR                    ; (v68: the door slams shut behind)
+        sta shut_t
         lda arrive,y                    ; others stay where they were left)
         sta px
         lda #0
@@ -3966,9 +3978,10 @@ DeathStep:
         sta ftop
         ldx act                         ; a life fewer (v56)
         lda hlv,x
-        beq @x
+        beq @rr
         dec hlv,x
-@x:     rts
+@rr:    jmp RoomReset                   ; (v68: the room as he found it, unless
+@x:     rts                             ;  done - way.s)
 
 ; BoxTop: A = top line of the collision box (lower when ducked)
 BoxTop:
@@ -4854,3 +4867,4 @@ init:   rts
 .include "shots.s"
 .include "crumble.s"
 .include "jam.s"
+.include "way.s"

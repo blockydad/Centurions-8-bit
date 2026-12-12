@@ -397,7 +397,7 @@ def standing_spot_ok(room, x, y=ARRIVE_Y):
     away = all(cl > ev["x"] + EV_W - 1 or cl + 11 < ev["x"] for ev in room["elevators"])
     return clear and floor and away and 0 <= x <= 153
 
-SOLID_CELLS = "#=x"
+SOLID_CELLS = "#=xD"          # (D: a back door, shut - v68)
 CEILING_ONLY = "x"
 EV_W = 16
 FLOOR_ROW = 22
@@ -408,7 +408,7 @@ def door_rows(room, side):
     """Rows of the door cells in the room's left or right wall (open, or
     barred by 'B' until the room's challenge is done)."""
     c = 0 if side == "left" else 39
-    return [r for r in range(len(room["map"])) if room["map"][r][c] in ".B"]
+    return [r for r in range(len(room["map"])) if room["map"][r][c] in ".BD"]
 
 
 # Who has to get through each room (v67, Josh: each Centurion his own path,
@@ -445,6 +445,8 @@ def hero_starts(i, k):
     r, x, y = START[k]
     if r == i:
         out = [(x, y)] + out
+    if i == START_ROOM and not out:              # (the first room, before the
+        out = [START_SPAWN]                      #  heroes had rooms of their own)
     return out
 
 
@@ -455,10 +457,10 @@ def entries(i):
     if "spawn" in ROOMS[i] and not ROOMS[i]["exits"]:
         return [ROOMS[i]["spawn"]]
     out = []
-    for side in ("left", "right"):
-        if side in ROOMS[i]["exits"]:
-            rows = door_rows(ROOMS[i], side)
-            out.append((DOOR_X[side], (max(rows) + 1) * 8 - 20))
+    for side in ("left", "right"):              # (v68: in only through its back
+        if side in ROOMS[i]["exits"] and side == ROOMS[i].get("back"):   # door - where
+            rows = door_rows(ROOMS[i], side)     # the game puts him, ARRIVE)
+            out.append((ARRIVE[side][0], (max(rows) + 1) * 8 - 20))
     return out
 
 
@@ -518,6 +520,33 @@ for _i, _room in enumerate(ROOMS):
     for _side in _room["exits"]:
         for _x in ARRIVE[_side]:
             assert standing_spot_ok(_room, _x), (_room["name"], _side, _x)
+
+# ---- the way through (v68, Dominion step 4; design.md: forward only) ----
+# Each room's forward door is the way on (FORWARD: today all of them go
+# right, the order the rooms were built in); its other door, its back door,
+# is shut: 'D' cells, solid (SOLID_CELLS), drawn as a shutter - a hero
+# coming through it arrives inside (ARRIVE, 18 px in) and it slams shut
+# behind him (the look and the sound only: it's solid from the start).
+# Each room names its challenge - what has to be done in it - and the game
+# keeps a done flag per room: a hero dying in a room whose challenge isn't
+# done gets the room back as he found it (enemies back, cracked plates
+# whole, the crate where it started); done, it stays done.
+FORWARD = {}                        # room name -> "left" / "right" (default right)
+CHALLENGE = {"guard post": "drone", "sentry hall": "sentry", "breach": "crate",
+             "jammer room": "jammer"}
+CHALLENGES = ["drone", "sentry", "crate", "jammer"]   # (codes 1-4; 0: none)
+for _i, _room in enumerate(ROOMS):
+    _fw = FORWARD.get(_room["name"], "right")
+    _bk = "left" if _fw == "right" else "right"
+    _room["forward"] = _fw if _fw in _room["exits"] else None
+    _room["back"] = _bk if _bk in _room["exits"] else None
+    _room["challenge"] = CHALLENGE.get(_room["name"])
+    assert _room["challenge"] in [None] + CHALLENGES, _room["name"]
+    if _room["back"]:
+        _c = 0 if _bk == "left" else 39
+        _room["map"] = [row[:_c] + ("D" if r in door_rows(_room, _bk) else row[_c]) + row[_c + 1:]
+                        for r, row in enumerate(_room["map"])]
+        assert ARRIVE[_bk][0] >= 8 if _bk == "left" else ARRIVE[_bk][0] + 7 <= 151   # (clear of it)
 
 # the first room, under its old names (tests and tools written for one room)
 TEST_ROOM = ROOMS[0]["map"]

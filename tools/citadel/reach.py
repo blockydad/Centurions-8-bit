@@ -31,7 +31,9 @@ cracked plates broken only by whoever breaks them (floor plates: Jake's
 dive; a wall: Max's charge); a crate pushed into place only by Max. Rooms are checked one at a time, from every way into them (the start
 spot, and each door with a room behind it); every door must be reachable
 too, so Jake can always go on and come back. A move that takes Jake
-through a door counts as reaching that door.
+through a door counts as reaching that door. (v68, forward only: a room's
+back door is shut - 'D' cells, solid - so the only door to reach is its
+forward one, from where he comes in.)
 
 Usage: python3 tools/citadel/reach.py      (report for every room)
 """
@@ -183,6 +185,14 @@ def lift_phases(room):
     return out
 
 
+def embedded(room, x, y):
+    """His box (x+1..x+6, y..y+19) overlaps something solid: no place to
+    stand (v68: the standing spots tried run a little past a surface's
+    ends - into a shut back door there)."""
+    return any(room.probe((y + dy) & 0xFF, ((x + dx) & 0xFF) >> 2)
+               for dx in (1, 6) for dy in (0, 6, 13, 19))
+
+
 def cleared_start(room, x, y, crate_at=None, broken=True):
     """room.start, with the room's challenge already done (its drone shot
     down, its barrier open, its crate pushed into place - see the note at
@@ -277,6 +287,8 @@ def analyze(i=START_ROOM, starts=None, elevators=None, defs=ROOMS, kick=None, cr
                 st0 = at_phase(base, phases[0])
                 if where(surf, pm.step(room, st0, 0)) != node:
                     continue                          # not a real standing spot
+                if embedded(room, x & 0xFF, t["y"] - HEIGHT_PX):
+                    continue                          # (v68: inside a wall - a shut door)
                 starts = [st0]
                 for v, need in ((pm.WALK_MAX, -8), (pm.NEG_WALK_MAX, 8)):   # room to run up
                     if t["x0"] - 5 <= x + need <= t["x1"]:
@@ -317,7 +329,7 @@ if __name__ == "__main__":
                 print(f"  top y={t['y']:3d}  x {t['x0']:3d}..{t['x1']:3d}  {tag}")
             want = set(range(1, len(d["elevators"]) + 1))
             print("  lifts:", "all reachable" if lifts >= want else f"UNREACHABLE: {sorted(want - lifts)}")
-            missing = set(d["exits"]) - doors
+            missing = {d["forward"]} - doors if d["forward"] else set()
             print("  doors:", "all reachable" if not missing else f"UNREACHABLE: {sorted(missing)}")
             bad = [t for t in surf if not t["reachable"] and not t["ceiling_only"]]
             bad_any |= bool(bad) or bool(missing) or not lifts >= want

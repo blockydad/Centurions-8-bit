@@ -41,7 +41,8 @@ CFIELDS = ["locked", "d_hp", "d_x", "d_y", "d_wp", "d_flash", "d_boom",
            f"rcoff{i}" for i in range(8)] + [f"hroom{i}" for i in range(3)] + [f"rsnap{i}" for i in range(8)] \
     + [f"{f}{i}" for f in ("hsh", "hlv", "hph", "hst") for i in range(3)] + ["afr", "shf", "shd", "rng",
                                                                      "s2_on", "s2_x", "s2_y", "s2_dir",
-                                                                     "jm_hp"] + [f"rjd{i}" for i in range(8)]
+                                                                     "jm_hp"] + [f"rjd{i}" for i in range(8)] \
+    + [f"rdone{i}" for i in range(8)]
 LEDGE_D_TOP = 72
 
 
@@ -262,10 +263,9 @@ def lift_grace_inputs(target):
 def door_inputs():
     """Through the guard post (drone shot down), the sentry hall (sentry
     knocked over, cracked plates broken), the live floor and the breach
-    (its crate stays where Max left it) into room 1, get crushed under its
-    lift (respawn at the door), then back to the live floor, where Jake
-    takes over again (he waits there) and goes back to the sentry hall: its
-    sentry stays down, its plates stay broken."""
+    into room 1, get crushed under its lift (respawn at the door: room 1
+    has no challenge, nothing to reset); then (v68, forward only) back
+    left: the door he came through is shut - he stays in room 1."""
     p = Planner()
     to_room_1(p)
     assert (p.s.px, p.s.ent_x, p.s.ent_y) == (18, 18, 156)       # in by the door
@@ -273,15 +273,9 @@ def door_inputs():
     p.until(lambda s: s.px >= 80, R)                     # ...walk in under it
     p.until(lambda s: s.dead, 0)                         # ...and stay there
     p.until(lambda s: not s.dead, 0)
-    assert (p.s.room, p.s.px, p.s.py) == (1, 18, 156), "respawn where he came in"
-    p.until(lambda s: s.room == 5 and s.xfer == 0, L)
-    goto_surface(p, 144, 104, 111)                       # (back up to the window,
-    assert p.s.bcol == ROOMS[5]["crate"]["solved"]       # the crate still under it (v48),
-    p.until(lambda s: s.room == 4 and s.xfer == 0, L)    # through the broken wall)
-    take_over(p, 0)                                      # (Jake: he waits this side of
-    assert p.s.room == 4                                 #  the live floor)
-    p.until(lambda s: s.room == 3 and s.xfer == 0, L)
-    assert (p.s.px, p.s.sn_on, p.s.rbroke3) == (135, 0, 1), "back in the sentry hall, still clear"
+    assert (p.s.room, p.s.px, p.s.py, p.s.xfer) == (1, 18, 156, 0), "respawn where he came in"
+    p.press(L, 80)                                       # the way back: shut
+    assert (p.s.room, p.s.px) == (1, 3), (p.s.room, p.s.px)
     p.press(0, 10)
     return p.seq
 
@@ -789,7 +783,7 @@ class ModelMatchesCartridge(unittest.TestCase):
             for i, f in enumerate(FIELDS):
                 self.assertEqual(a.lbl[f], a.lbl["px_f"] + i, f"zero-page order changed: {f}")
             for i, f in enumerate(CFIELDS):
-                if not f.startswith(("rsolved", "rbroke", "rcoff", "hroom", "rsnap", "hsh", "hlv", "hph", "hst", "rjd")):
+                if not f.startswith(("rsolved", "rbroke", "rcoff", "hroom", "rsnap", "hsh", "hlv", "hph", "hst", "rjd", "rdone")):
                     self.assertEqual(a.lbl[f], a.lbl["cs"] + i, f"combat block order changed: {f}")
             room = pm.World.from_rooms(ROOMS)
             a.run(30)
@@ -1233,19 +1227,21 @@ class ModelMatchesCartridge(unittest.TestCase):
         real = self.check(p.seq + random_inputs(51, 300), "Max: through the breach + seed 51")
 
     def test_crate_stays_where_max_left_it(self):
-        """Josh, after v47: leave the breach and come back - the crate is
-        where Max left it. It can't be pushed left of where it starts (so
-        Max can always get behind it again)."""
+        """Josh, after v47: the crate stays where Max left it (v68: no going
+        back out of the breach any more - its back door is shut; he stays
+        in). It can't be pushed left of where it starts (so Max can always
+        get behind it again)."""
         p = Planner()
         to_room_4(p)
         cross_live_floor(p)
         take_over(p, 2)
         charge(p, R)
         push_crate(p, R, 15)                              # 3 cells on
-        p.until(lambda s: s.room == 4 and s.xfer == 0, L, 300)   # out...
+        p.press(L, 120)                                   # (the way back: shut)
         p.press(0, 2)
-        p.until(lambda s: s.room == 5 and s.xfer == 0, R, 300)   # ...and back
-        self.assertEqual((p.s.bcol, p.s.rcoff5), (15, 3))
+        self.assertEqual((p.s.room, p.s.bcol, p.s.rcoff5, p.s.rdone5), (5, 15, 3, 0))
+        p.press(R, 4)                                     # (back over to it)
+        p.until(lambda s: s.vx == 0 and s.grounded, R, 200)
         p.until(lambda s: s.vx == 0 and s.grounded, R, 200)   # up to it,
         p.press(U | R, 14)                                # over it,
         p.until(lambda s: s.grounded and s.py == 156, R, 100)
@@ -1346,6 +1342,10 @@ class ModelMatchesCartridge(unittest.TestCase):
         self.assertEqual((p.s.px, p.s.hp, p.s.locked), (pm.BAR_PX, 0, 1))
         p.until(lambda s: not s.dead, 0)
         self.assertEqual((p.s.room, p.s.px), (2, 18))      # back at the left door
+        # (v68) the drone not yet shot down - the room as he found it: set
+        # up and drawn afresh, the drone back at the start of its route
+        self.assertEqual((p.s.xfer, p.s.d_hp, (p.s.d_x, p.s.d_y), p.s.rdone2),
+                         (pm.XFER_FRAMES, pm.DRONE_HP, ROOMS[2]["drone"]["path"][0], 0))
         self.check(p.seq + random_inputs(12, 200), "barrier touch + seed 12")
 
     def test_ceiling_grace(self):

@@ -24,50 +24,55 @@ def needed_unreachable(surf):
     return [(t["y"], t["x0"], t["x1"]) for t in surf if not t["reachable"] and not t["ceiling_only"]]
 
 
+def ways_on(i):
+    """The doors a room must let him through (v68, forward only): its
+    forward door - its back door is shut."""
+    return {ROOMS[i]["forward"]} if ROOMS[i]["forward"] else set()
+
+
 class Reachability(unittest.TestCase):
     def check_room(self, i, h):
         surf, lifts, doors = analyze(i, hero=h)
         what = f'{ROOMS[i]["name"]}, {NAMES[HERO_LETTERS[h]]}'
         self.assertEqual(needed_unreachable(surf), [], what)
         self.assertEqual(lifts, set(range(1, len(ROOMS[i]["elevators"]) + 1)), what)
-        self.assertEqual(doors, set(ROOMS[i]["exits"]), what)
+        self.assertEqual(doors, ways_on(i), what)        # on - and never back
 
     def test_only_aces_hop_crosses_the_live_floor(self):
         # Control (Josh, 2026-12-03): without Ace's jet hop, the far side of
-        # room 4's live floor is out of reach from either door.
-        for (x, y), side in zip(entries(4), ("left", "right")):
-            surf, _, doors = analyze(4, starts=[(x, y)], kick=False)
-            self.assertEqual(doors, {side})                 # only back the way he came
-            self.assertEqual(len(needed_unreachable(surf)), 1)   # the far floor
-            surf, _, doors = analyze(4, starts=[(x, y)])        # Ace's hop: across
-            self.assertEqual((doors, needed_unreachable(surf)), ({"left", "right"}, []))
+        # room 4's live floor is out of reach from its way in. (v68: the
+        # door behind him is shut - no way back either.)
+        (x, y), = entries(4)
+        surf, _, doors = analyze(4, starts=[(x, y)], kick=False)
+        self.assertEqual(doors, set())
+        self.assertEqual(len(needed_unreachable(surf)), 1)   # the far floor
+        surf, _, doors = analyze(4, starts=[(x, y)])        # Ace's hop: across
+        self.assertEqual((doors, needed_unreachable(surf)), ({"right"}, []))
 
     def test_jake_alone_cant_cross_the_live_floor(self):
-        # Control (v67): checked as Jake (no hop), the live floor stops him -
-        # from either door, only back the way he came
-        for (x, y), side in zip(entries(4), ("left", "right")):
-            surf, _, doors = analyze(4, starts=[(x, y)], hero=0)
-            self.assertEqual(doors, {side})
+        # Control (v67): checked as Jake (no hop), the live floor stops him
+        surf, _, doors = analyze(4, hero=0)
+        self.assertEqual(doors, set())
 
     def test_the_window_needs_maxs_crate(self):
         # Control (Josh, 2026-12-03): with the crate left where it starts,
         # the window - and the right door - are out of reach from the left.
-        (x, y), _ = entries(5)
+        (x, y), = entries(5)
         surf, _, doors = analyze(5, starts=[(x, y)], crate_at=ROOMS[5]["crate"]["col"])
-        self.assertEqual(doors, {"left"})
+        self.assertEqual(doors, set())
         surf, _, doors = analyze(5, starts=[(x, y)])        # pushed under the window
-        self.assertEqual((doors, needed_unreachable(surf)), ({"left", "right"}, []))
+        self.assertEqual((doors, needed_unreachable(surf)), ({"right"}, []))
 
     def test_only_max_gets_through_the_breach(self):
         # Control (v67): checked as Jake or Ace, the breach's cracked wall
         # stands (only Max's charge breaks it) and the crate stays put: from
         # the left door, the right one is out of reach; as Max, through
-        (x, y), _ = entries(5)
+        (x, y), = entries(5)
         for h in (0, 1):
             surf, _, doors = analyze(5, starts=[(x, y)], hero=h)
-            self.assertEqual(doors, {"left"}, h)
+            self.assertEqual(doors, set(), h)
         surf, _, doors = analyze(5, starts=[(x, y)], hero=2)
-        self.assertEqual(doors, {"left", "right"})
+        self.assertEqual(doors, {"right"})
 
     def test_v66s_jammer_room_trapped_jake_and_ace(self):
         # Control (v67): v66's jammer room - its walkway reaching over to the
@@ -81,15 +86,30 @@ class Reachability(unittest.TestCase):
                                  hero=h)
             self.assertEqual(bool(needed_unreachable(surf)), trapped, h)
 
+    def test_back_doors_are_shut(self):
+        # Control (v68, forward only): with its back door open, room 3
+        # would let him go back the way he came; shut, it doesn't
+        (x, y), = entries(3)
+        surf, _, doors = analyze(3, starts=[(x, y)], hero=0)
+        self.assertEqual(doors, {"right"})
+        old = [dict(d) for d in ROOMS]
+        old[3]["map"] = [r.replace("D", ".") for r in old[3]["map"]]
+        surf, _, doors = analyze(3, starts=[(x, y)], defs=old, hero=0)
+        self.assertEqual(doors, {"left", "right"})
+
     def test_every_room_says_who_must_get_through(self):
         for d in ROOMS:
             self.assertTrue(d["heroes"], d["name"])
 
     def test_every_room_can_be_entered(self):
-        # every room but the first has at least one door in (from a room
-        # that exists), and the doors' arrival spots are on the floor
+        # every room but the first has a way in - its back door (v68), or
+        # where T / J put the heroes - and each hero who must get through
+        # it has somewhere to start from
         for i in range(1, len(ROOMS)):
             self.assertTrue(entries(i), ROOMS[i]["name"])
+        for i, d in enumerate(ROOMS):
+            for h in d["heroes"]:
+                self.assertTrue(hero_starts(i, HERO_LETTERS.index(h)), (d["name"], h))
 
     def test_checker_needs_the_lift_to_reach_ledge_d(self):
         # Control: a lift that only rises 8 px can't carry Jake up to ledge D

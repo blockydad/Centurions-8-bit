@@ -315,6 +315,9 @@ MachHit:
         ldx room
         lda #1
         sta rjd,x
+        lda #CH_JAMMER                  ; (v68: a jammer room: done)
+        jsr ChalDone
+        lda #1
         rts
 @no:    lda #0
         rts

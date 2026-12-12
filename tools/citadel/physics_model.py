@@ -11,7 +11,8 @@ from dataclasses import dataclass, field, replace
 import os as _os
 import sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
-from rooms import JM_HP, CHG_V, CHG_CD  # noqa: E402  (v66: the jammer's numbers)
+from rooms import JM_HP, CHG_V, CHG_CD, SOLID_CELLS  # noqa: E402  (v66: the jammer's numbers;
+                                                        #  v68: which symbols are solid)
 
 # tuning: must equal src/citadel.s
 WALK_MAX = 0x0140
@@ -230,6 +231,14 @@ class S:
     rjd5: int = 0
     rjd6: int = 0
     rjd7: int = 0
+    rdone0: int = 0      # (v68) per room: its challenge done (way.s)
+    rdone1: int = 0
+    rdone2: int = 0
+    rdone3: int = 0
+    rdone4: int = 0
+    rdone5: int = 0
+    rdone6: int = 0
+    rdone7: int = 0
     # working values (not part of the compared state): this frame's lift
     # movements, overlap before the x move, which lift ev_* is now
     ev_dy: int = field(default=0, compare=False)
@@ -255,7 +264,7 @@ class Room:
     """One room. Rooms joined by doors belong to a World; a Room made on its
     own is a world of one (no doors)."""
 
-    def __init__(self, rows, elevators, spawn=(0, 0), solid="#=x", exits=None, drone=None,
+    def __init__(self, rows, elevators, spawn=(0, 0), solid=SOLID_CELLS, exits=None, drone=None,
                  sentry=None, crate=None):
         # 1 solid, 0 air, 2 a barred door's barrier (solid while locked),
         # 3 a cracked plate (solid until broken), 4 live floor (solid; it
@@ -339,13 +348,14 @@ class World:
         return s
 
     @classmethod
-    def from_rooms(cls, defs, solid="#=x"):
+    def from_rooms(cls, defs, solid=SOLID_CELLS):
         """From rooms.ROOMS."""
         rooms = [Room(d["map"], d["elevators"], solid=solid, exits=d["exits"],
                       drone=d.get("drone"), sentry=d.get("sentry"), crate=d.get("crate"))
                  for d in defs]
         for r, d in zip(rooms, defs):
             r.jam = d.get("jammer")              # (v65: a jammer room; v66 its machine)
+            r.challenge = d.get("challenge")     # (v68: what has to be done in it)
         return cls(rooms)
 
 
@@ -558,6 +568,27 @@ def _death_step(room, s):
         s.ftop = s.py
         if getattr(s, f"hlv{s.act}"):            # a life fewer (v56)
             setattr(s, f"hlv{s.act}", getattr(s, f"hlv{s.act}") - 1)
+        _room_reset(room, s)                     # (v68)
+
+
+def _chal_done(room, s, kind):
+    """ChalDone: 'kind' just done - if that's the room's challenge, the room
+    is done (v68)."""
+    if getattr(room, "challenge", None) == kind:
+        setattr(s, f"rdone{room.index}", 1)
+
+
+def _room_reset(room, s):
+    """RoomReset: respawned in a room whose challenge isn't done - the room
+    as he found it: its flags cleared, then set up and drawn afresh as on
+    entering (Enter)."""
+    i = room.index
+    if not getattr(room, "challenge", None) or getattr(s, f"rdone{i}"):
+        return
+    for f in ("rsolved", "rbroke", "rcoff", "rjd"):
+        setattr(s, f"{f}{i}", 0)
+    _set_room(room, s)
+    s.xfer = XFER_FRAMES
 
 
 def _lift_x(room, s):
@@ -821,6 +852,7 @@ def _sentry(room, s):
             s.sn_on, s.sn_boom = 0, BOOM_FR
             setattr(s, f"rsolved{s.room}", 1)
             _jam_unlock(room, s)
+            _chal_done(room, s, "sentry")
         elif not s.inv:                          # otherwise touching it hurts
             _hero_hit(s)
 
@@ -859,6 +891,7 @@ def _slam(room, s):
                 s.sn_on, s.sn_boom = 0, BOOM_FR  # knocked over
                 setattr(s, f"rsolved{s.room}", 1)
                 _jam_unlock(room, s)
+                _chal_done(room, s, "sentry")
 
 
 def _kick(room, s):
@@ -930,6 +963,8 @@ def _push(room, s, rawdir):
         return
     s.bcol = room.bcol = new
     setattr(s, f"rcoff{s.room}", (new - c["col"]) & 0xFF)
+    if new == c["solved"]:                       # (v68: under the window: done)
+        _chal_done(room, s, "crate")
     s.px = (s.px + 4 * (1 if rawdir == 1 else -1)) & 0xFF
 
 
@@ -1105,6 +1140,7 @@ def _mach_hit(room, s, h):
     s.jm_hp -= 1
     if not s.jm_hp:
         setattr(s, f"rjd{s.room}", 1)
+        _chal_done(room, s, "jammer")
     return True
 
 
@@ -1172,6 +1208,7 @@ def _shot(room, s, h):
             s.e_on = 0
             s.bar_d = DOOR_DELAY
             setattr(s, f"rsolved{s.room}", 1)
+            _chal_done(room, s, "drone")
         h.on = 0
 
 
