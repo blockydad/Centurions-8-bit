@@ -376,7 +376,8 @@ tentative - details to tinker with):**
   mock-ups 9, 10: a mount in the 2 empty lines under the walkway above
   plus the top 3 lines of the machine's top row (its body 3 lines
   shorter) - twin hangers on a plate, or one central pylon. No level
-  gets taller; about 6 more characters. Josh to pick.
+  gets taller; about 6 more characters. **Josh picked the twin
+  hangers** (mock 10).
 - Shields last a limited time; near expiry a warning along the top or
   bottom of the screen says another Centurion is about to be exposed and
   should be switched to.
