@@ -4,12 +4,12 @@ mode-4 characters (4 x 8 pixels each, 4 colours), the Centurions' real
 emulator's palette. The bosses are placeholder figures (size and colour
 only - their art is still to be designed)."""
 import sys, runpy, io, contextlib
-sys.path.insert(0, "/home/claude/centurions-8-bit/tools/citadel")
+import os; _HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, _HERE)
 from PIL import Image, ImageDraw, ImageFont
 with contextlib.redirect_stdout(io.StringIO()):
-    G = runpy.run_path("/home/claude/centurions-8-bit/tools/citadel/make_assets.py")
+    G = runpy.run_path(os.path.join(_HERE, "make_assets.py"))
 from backgrounds import panels
-PAL = open("/home/claude/tools/atari800/act/Real.act", "rb").read()
+PAL = open(os.path.join(_HERE, "..", "..", ".toolsrc", "atari800", "act", "Real.act"), "rb").read()
 def rgb(c): return tuple(PAL[(c & 0xFE) * 3:(c & 0xFE) * 3 + 3])
 
 GLYPHS, OVL, FRAMES, HC = G["GLYPHS"], G["JAM_OVL"], G["FRAMES"], G["HERO_COLORS"]

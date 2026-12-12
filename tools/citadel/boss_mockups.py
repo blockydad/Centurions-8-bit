@@ -1,5 +1,7 @@
-import sys; sys.path.insert(0, "/tmp/mock")
-from mock import Screen, STD, rgb, SX, SY, W, H
+"""Boss-room mock-ups (Josh, 2026-12-12): python3 tools/citadel/boss_mockups.py
+writes docs/mockups/mock*.png. Placeholder boss figures (size and colour only)."""
+import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from boss_mockups_render import Screen, STD, rgb, SX, SY, W, H
 from PIL import Image, ImageDraw, ImageFont
 
 def dbl(rows):                         # each art row = 2 screen lines
@@ -158,5 +160,5 @@ im = status(s.render(), "TERROR", 0.62, 0x44)
 shots.append(("mock4_with_a_banner.png", label(im, "4. What a 2-row banner at the top would cost",
               f"Levels drop to {sizes} open rows: jumps bump the ceilings; Doc Terror no longer fits on his level ({cut} row cut).")))
 for name, im in shots:
-    im.save("/tmp/mock/" + name)
+    im.save(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "docs", "mockups", name))
 print([n for n, _ in shots])
