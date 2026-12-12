@@ -296,6 +296,26 @@ tentative - details to tinker with):**
   each (3 players), anywhere; (4) flicker - 20 Hz with three, not for
   heroes. v69 waits on Josh's picture of the Doc Terror battle (all three
   at once with switching? something else?); the hub may use (1) too.
+- **Doc Terror battle, Josh's draft (2026-12-12; not decided, more to
+  come from Josh):** (1) each Centurion's path ends on one of three levels
+  of the battle room; (2) Doc Terror, drawn in background characters,
+  teleports erratically between levels, dissolving and reappearing like
+  the crumble animation; (3) the player controls whichever Centurion
+  shares his level; (4) the others are paralysed by a machine on each
+  level, which shuts down while Doc Terror is on its level (so he isn't
+  paralysed) - freeing that Centurion to fight him. Claude's notes: fits
+  the hardware (each Centurion full colour on his own level - players
+  re-used down the screen; Doc Terror uses no players; player 3 is free
+  on each level for a smooth detail on him). Limits: each level must hold
+  a full jump inside its own lines - ~7 rows + a floor row, 8 rows a
+  level, the whole 24-row screen; Doc Terror up to ~7 rows tall (~2.5x a
+  Centurion). To settle: telegraph each teleport (the target level's
+  machine powering down first; ~0.5 s); paralysed mid-jump = frozen in
+  place with a visible shimmer; "erratic" within rules (never the same
+  level twice running, everyone a turn); can his attacks hit paralysed
+  Centurions; how he's beaten (one shared health, a share each, attacks
+  only one Centurion's melee answers); do the machines matter to the win;
+  his attacks; is Hacker there.
 - Shields last a limited time; near expiry a warning along the top or
   bottom of the screen says another Centurion is about to be exposed and
   should be switched to.
