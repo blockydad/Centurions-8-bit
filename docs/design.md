@@ -269,6 +269,21 @@ tentative - details to tinker with):**
   there to Doc Terror's inner hideout no two are ever in the same room.
   Sharing a room otherwise (v55: walking back through doors) is only a
   testing convenience until the forward-only doors (step 4).
+- **The hub, decided (Josh, 2026-12-12, before step 5):** its third
+  door is up top, reached by a lift (the other two in the side walls).
+  The doors are theatre: any Centurion may take any door, one each (a
+  door takes one and seals behind him), and each Centurion's own path
+  through Dominion is the same whichever door he took. A door sealing
+  before a Centurion is through it: game over, then the Continue screen
+  (see Lives, game over and continues - cumulative continues; none
+  left: back to the title). Outside the hub the player makes the
+  breach: switch to Max and charge its cracked wall. Build plan: v69
+  three Centurions in one room (the waiting two drawn as background
+  characters in the room's own character set, their shields shown), the
+  room outside the hub and Max's breach into the hub; v70 the hub - the
+  countdown starting, the three doors sealing, all three through; v71
+  the briefing (placeholder text). Until step 6's Continue screen, a
+  sealed-out Centurion ends on a plain game-over placeholder.
 - Shields last a limited time; near expiry a warning along the top or
   bottom of the screen says another Centurion is about to be exposed and
   should be switched to.
