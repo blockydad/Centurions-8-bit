@@ -417,6 +417,11 @@ tentative - details to tinker with):**
   (228 -> 236 lines; within what ANTIC can show, but near the edge of
   what a TV shows). Both: a tick at the normal maximum (8 in the mock-ups),
   cells padding past it (to 12). Josh to pick; numbers still open.
+  **Josh picked the two-line status bar (status3):** energy bars in the
+  text's light blue (not the heroes' colours), and the shields no longer
+  yellow - light blue too (drops the missiles under them, and their faint
+  box). The red hearts are the only colour on the status bar besides
+  shades of blue.
 - Shields last a limited time; near expiry a warning along the top or
   bottom of the screen says another Centurion is about to be exposed and
   should be switched to.

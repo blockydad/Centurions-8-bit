@@ -68,12 +68,13 @@ def line(codes, hues):
                 d.rectangle([x0, y0, x0 + PX - 1, y0 + LY - 1], fill=rgb(col))
     return im
 
-def icons(codes):
-    """The hearts' and shields' hues, as the game sets them today."""
+def icons(codes, shields=True):
+    """The hearts' and shields' hues, as the game sets them today
+    (shields=False: the shields in the text's colour - Josh, 2026-12-12)."""
     h = [None] * 40
     for i, c in enumerate(codes):
         if c & 0x7F == 64: h[i] = HEART
-        if c & 0x7F == 66: h[i] = SHIELD
+        if c & 0x7F == 66 and shields: h[i] = SHIELD
     return h
 
 def text(s, active="JAKE"):
@@ -107,13 +108,13 @@ def optA(colour=False):
 
 # --- B: two lines - today's line as it is, and a second line of long
 # bars under each hero (12 units at 4 px: 6 characters, the tick at 8) ---
-def optB(colour=True):
+def optB(colour=True, shields=True):
     s = "H14:58  JAKE L5 S3  ACE L5 S3  MAX L5 S3"
     codes = text(s); codes[0] = 65
     for i, ch in enumerate(s):
         if ch == "L": codes[i] = 64
         if ch == "S": codes[i] = 66
-    top = line(codes, icons(codes))
+    top = line(codes, icons(codes, shields))
     c2, h2 = [0] * 40, [None] * 40
     for name in HERO:
         i = s.index(name)
@@ -161,5 +162,10 @@ names = [
           "under them). A tick marks the normal maximum (8); energy cells pad past it, up to 12. "
           "Costs 8 more screen lines at the very bottom.",
           optB(True)),
+    sheet("status3_two_lines_blue.png", "3. Two lines, only the hearts red (Josh)",
+          "Josh's pick, his colours: the bars and the shields in the text's light blue; the hearts are the only "
+          "other colour. Tick at the normal maximum (8); energy cells pad past it, up to 12. "
+          "Shown: Jake full (8), Ace hurt (3), Max padded (11).",
+          optB(False, False)),
 ]
 print(names)
