@@ -421,7 +421,8 @@ tentative - details to tinker with):**
   text's light blue (not the heroes' colours), and the shields no longer
   yellow - light blue too (drops the missiles under them, and their faint
   box). The red hearts are the only colour on the status bar besides
-  shades of blue.
+  shades of blue - except the countdown, which keeps flashing red in its
+  last minute (Josh: it stays).
 - Shields last a limited time; near expiry a warning along the top or
   bottom of the screen says another Centurion is about to be exposed and
   should be switched to.
