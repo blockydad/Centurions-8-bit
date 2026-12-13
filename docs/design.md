@@ -287,7 +287,11 @@ tentative - details to tinker with):**
 - **Three in one room, v70 (Claude, per the build plan above):** the
   waiting two as background characters in the room's colours, in the
   together rooms only. No shields there (no enemies; Claude's reading -
-  Josh to confirm).
+  Josh to confirm). **Not approved (Josh, 2026-12-12, after v70): he never
+  agreed to the waiting Centurions in the room's blue - and the notes
+  already had his earlier decision "waiting heroes go grey, not blue" and
+  the three-on-one-screen question still open. Claude built it anyway: a
+  mistake. To be decided by Josh before the hub build.**
 - **Open (Josh, 2026-12-12): three Centurions on one screen** - before
   v69, and for the Doc Terror battle (Josh is brainstorming it). Limit:
   4 one-colour players; each Centurion is 3 overlaid, so one fits as
