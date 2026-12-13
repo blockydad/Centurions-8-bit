@@ -269,6 +269,19 @@ tentative - details to tinker with):**
   there to Doc Terror's inner hideout no two are ever in the same room.
   Sharing a room otherwise (v55: walking back through doors) is only a
   testing convenience until the forward-only doors (step 4).
+- **New direction (Josh, 2026-12-12, after v70): the breach AND the hub's
+  door race are one continuous cut scene** - replaces the playable breach,
+  the playable hub and the door race below (and v70's together rooms,
+  which were a stand-in). It ends by drawing attention to the Centurions
+  splitting onto their own paths in the hub, the doors slamming behind
+  them, starting the self-destruct timer: the stakes rise, and it marks
+  the game's final push. Josh asked for a quasi-2.5D look, like Great
+  Axe's (an Atari 8-bit port of Golden Axe) environments. Claude: feasible
+  - a cut scene is scripted, so it can have its own character sets and
+  colour bands down the screen (display-list interrupts), and figures at
+  different depths stand at different heights, so the sprites can be
+  reused band by band: all three Centurions in full colour. Mock-ups
+  first.
 - **The hub, decided (Josh, 2026-12-12, before step 5):** its third
   door is up top, reached by a lift (the other two in the side walls).
   The doors are theatre: any Centurion may take any door, one each (a
