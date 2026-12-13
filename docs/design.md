@@ -1,4 +1,10 @@
-# Centurions: Power Xtreme — Game Design
+# Centurions: Dominion Descent — Game Design
+
+**The game's name (Josh, 2026-12-13): "Centurions: Dominion Descent"**,
+after its final mission - more its own concept than the show's slogan.
+(Was "Centurions: Power Xtreme". "Power Xtreme!" stays the heroes' call,
+as in the beam-in.) Open: the title screen's "POWER XTREME" subtitle
+becomes "DOMINION DESCENT" (Claude's reading, for Josh to confirm).
 
 A 64 KB game for the Atari 8-bit family. **Minimum machine: stock Atari 800XL**
 (64 KB RAM, NTSC primary, PAL should still run). Distributed as a 64 KB
@@ -296,6 +302,11 @@ tentative - details to tinker with):**
   pages advance (fire, or on their own) and whether it can be skipped;
   how it hands over to the cut scene; the script's wording (Claude can
   draft).
+  **Josh (2026-12-13):** fire speeds up the typing and moves to the next
+  page; the briefing can't be skipped as a whole. It hands over with the
+  **"POWER XTREME!" beam-in** (Kane's transporter puts the three at
+  Dominion's entrance; the breach-and-hub cut scene follows). The script:
+  Josh is still thinking it over.
 - **The hub, decided (Josh, 2026-12-12, before step 5):** its third
   door is up top, reached by a lift (the other two in the side walls).
   The doors are theatre: any Centurion may take any door, one each (a
