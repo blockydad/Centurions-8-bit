@@ -759,7 +759,8 @@ def guard_post_inputs():
 def perch_inputs():
     """Room 2: climb to the perch and just stand there: the drone gets him
     (Josh, v19: the perch mustn't be a safe spot). Two hits, then he's
-    zapped; he comes back at the door with both hits again."""
+    zapped; he comes back at the door with both hits again. (v69: energy
+    8, a hit 2: four hits.)"""
     p = Planner()
     to_room_2(p)
     goto_surface(p, 80, 84, 99)
@@ -900,7 +901,7 @@ class ModelMatchesCartridge(unittest.TestCase):
         p = away_inputs(pm.SHIELD_S - 1)
         self.assertEqual((p.s.hph0, p.s.hst0, p.s.hhp0), (1, 1, pm.HERO_HP))
         p.press(0, 60)
-        self.assertEqual((p.s.hph0, p.s.hst0, p.s.hhp0), (2, pm.EXPOSE_S, pm.HERO_HP - 1))
+        self.assertEqual((p.s.hph0, p.s.hst0, p.s.hhp0), (2, pm.EXPOSE_S, pm.HERO_HP - pm.HIT_E))
         p.press(0, pm.EXPOSE_S * 60)
         self.assertEqual((p.s.hph0, p.s.hst0, p.s.hhp0, p.s.hlv0, p.s.hx0, p.s.rsnap2),
                          (2, pm.LOSS_S, pm.HERO_HP, pm.LIVES - 1, 18, 0))
@@ -935,12 +936,12 @@ class ModelMatchesCartridge(unittest.TestCase):
 
     def test_switched_back_his_shield_takes_no_hits_while_it_dissolves(self):
         """The model's rule: HeroHit does nothing while shd counts down."""
-        s = pm.S(hp=2, shd=5)
+        s = pm.S(hp=pm.HERO_HP, shd=5)
         pm._hero_hit(s)
-        self.assertEqual((s.hp, s.oof, s.dead), (2, 0, 0))
+        self.assertEqual((s.hp, s.oof, s.dead), (pm.HERO_HP, 0, 0))
         s.shd = 0
         pm._hero_hit(s)
-        self.assertEqual((s.hp, s.oof), (1, 1))
+        self.assertEqual((s.hp, s.oof), (pm.HERO_HP - pm.HIT_E, 1))   # (v69: energy)
 
     def test_second_lift_ride_to_ledge_h(self):
         seq, rode, on_h = lift_b_inputs()
@@ -963,8 +964,8 @@ class ModelMatchesCartridge(unittest.TestCase):
 
     def test_guard_post_perch_is_not_safe(self):
         seq, hps, end = perch_inputs()
-        self.assertEqual(hps, [2, 1, "dead"])              # two hits, then zapped
-        self.assertEqual((end.room, end.px, end.py, end.hp), (2, 18, 156, 2))
+        self.assertEqual(hps, [8, 6, 4, 2, "dead"])        # (v69) four hits, then zapped
+        self.assertEqual((end.room, end.px, end.py, end.hp), (2, 18, 156, pm.HERO_HP))
         self.check(seq + random_inputs(9, 300), "perch + seed 9")
 
     def test_aim_and_shoot_controls(self):
@@ -1077,7 +1078,7 @@ class ModelMatchesCartridge(unittest.TestCase):
         self.assertEqual(p.s.sn_on, 1)                    # ...bounces off its armour
         hp = p.s.hp
         p.until(lambda s: s.hp < hp or s.dead, R, 400)    # walk into it: hurts
-        self.assertEqual(p.s.hp, hp - 1)
+        self.assertEqual(p.s.hp, hp - pm.HIT_E)
         p.until(lambda s: s.px <= 18, L)                  # back off
         p.until(lambda s: not s.inv, 0)
         p.press(D | F)                                    # on the ground: no dive

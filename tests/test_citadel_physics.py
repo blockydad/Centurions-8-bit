@@ -1118,7 +1118,7 @@ class TestHall(RoomBase):
         f0 = self.a.peek("frames")
         self.a.run(200, right=True)
         self.assertEqual((self.a.peek("frames") - f0) & 0xFF, 200)  # a step every frame
-        self.assertEqual((self.a.peek("hp"), self.a.peek("dead")), (2, 0))
+        self.assertEqual((self.a.peek("hp"), self.a.peek("dead")), (8, 0))
 
 
 class LiftChars(RoomBase):
@@ -1709,6 +1709,21 @@ class Combat(RoomBase):
             self.a.run(10, up=True, fire=True)
             self.assertEqual(int(self.s()["y"]), y)       # never a jump
 
+    def test_v69_a_hit_takes_two_energy_the_last_zaps(self):
+        """(v69, Josh) Energy 8; a drone's hit takes 2 - so four hits, not
+        two. With 2 left, the next hit zaps him."""
+        import test_physics_model as M
+        p = M.Planner()
+        M.to_room_2(p)
+        M.goto_surface(p, 80, 84, 99)
+        self.replay(p.seq)
+        self.a.poke(self.a.lbl["hp"], [2])
+        for _ in range(3000):
+            self.a.run(1)
+            if self.a.peek("dead") or self.a.peek("inv"):
+                break
+        self.assertEqual((self.a.peek("dead"), self.a.peek("hp")), (1, 0))
+
     def test_first_hit_oof_pauses_play_16_frames(self):
         """The first hit plays Josh's recorded "oof": play stops for 16
         frames (the step that plays it, then 15 with no VBI), then goes on
@@ -1722,7 +1737,7 @@ class Combat(RoomBase):
             self.a.run(1)
             if self.a.peek("inv"):
                 break
-        self.assertEqual(self.a.peek("hp"), 1)
+        self.assertEqual(self.a.peek("hp"), 6)                     # (v69) 8 - 2
         steps = []
         for _ in range(24):
             self.a.run(1)
@@ -2635,6 +2650,61 @@ class StatusLine(RoomBase):
         self.assertLess(r, b)
         room = im[24:216, 32:352]
         self.assertLess(np.abs(room.mean(axis=(0, 1)) - np.array([20, 20, 40])).max(), 60)
+
+    # (v69, Josh: status mock-up 3) a second line: each hero's energy bar
+    # under his name - 6 characters, 2 units each; a tick at 8 (full), the
+    # bar's end after 12 (energy cells, later); in the text's light blue
+    BAR_C, BAR_TICK, BAR_END = 0x43, 0x46, 0x49
+
+    def bars(self):
+        t = self.a.mem(self.a.lbl["STATUS"] + 40, 40)
+        return [list(t[c:c + 6]) for c in (8, 20, 31)]
+
+    def want(self, units):
+        out = []
+        for k in range(6):
+            n = max(0, min(2, units - 2 * k))
+            out.append((self.BAR_END if k == 5 else self.BAR_TICK if k == 4 else self.BAR_C) + n)
+        return out
+
+    def test_energy_bars_full_under_each_name(self):
+        self.assertEqual(self.a.peek("hp"), 8)
+        self.assertEqual(self.bars(), [self.want(8)] * 3)
+        t = self.a.mem(self.a.lbl["STATUS"] + 40, 40)
+        self.assertEqual([i for i in range(40) if t[i]], list(range(8, 14)) + list(range(20, 26)) + list(range(31, 37)))
+
+    def test_bars_follow_each_heros_energy(self):
+        self.a.poke(self.a.lbl["hp"], [5])                 # Jake, in control
+        self.a.poke(self.a.lbl["hhp1"], [0])               # Ace, waiting
+        self.a.poke(self.a.lbl["hhp2"], [11])              # Max: padded (cells, later)
+        self.a.run(2)
+        self.assertEqual(self.bars(), [self.want(5), self.want(0), self.want(11)])
+
+    def test_bar_font_characters(self):
+        font = 0x2400
+        full = self.a.mem(font + (self.BAR_C + 2) * 8, 8)
+        self.assertEqual(full, bytes([0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0]))
+        self.assertEqual(self.a.mem(font + self.BAR_TICK * 8, 8),
+                         bytes([0x80, 0xFF, 0x80, 0x80, 0x80, 0x80, 0xFF, 0x80]))
+        self.assertEqual(self.a.mem(font + (self.BAR_END + 1) * 8, 8),
+                         bytes([0, 0xFF, 0xF1, 0xF1, 0xF1, 0xF1, 0xFF, 0]))
+
+    def test_second_line_is_on_screen_light_blue(self):
+        """The display list shows the second line (8 more lines, 228-235 of
+        the screenshot); the bars' pixels are the text's light blue."""
+        im = self.a.screen().astype(int)
+        bg = np.median(im[220:228, 32:352].reshape(-1, 3), axis=0)
+        line2 = im[228:236, 32:352]
+        lit = line2.sum(axis=2) > bg.sum() + 150
+        self.assertGreater(lit[:, 8 * 8:8 * 12].sum(), 100)          # Jake's full part
+        self.assertFalse(lit[:, 0:8 * 8].any())                       # nothing before it
+        r, g, b = line2[lit].mean(axis=0)
+        self.assertTrue(b > r + 20, (r, g, b))                        # light blue, untinted
+        self.a.poke(self.a.lbl["hp"], [0])
+        self.a.run(2)
+        im2 = self.a.screen().astype(int)
+        lit2 = im2[228:236, 32:352].sum(axis=2) > bg.sum() + 150
+        self.assertLess(lit2[:, 8 * 8:8 * 12].sum(), lit[:, 8 * 8:8 * 12].sum() / 2)  # empty: outline only
 
     def test_last_minute_the_clock_flashes_red(self):
         def red():

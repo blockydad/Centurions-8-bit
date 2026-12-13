@@ -38,7 +38,8 @@ FALL_MAX = 90            # a fall longer than this kills (Josh, after v15)
 UP, DOWN, LEFT, RIGHT = 1, 2, 4, 8      # stick bits as pushed (active high)
 KEY = 16                                # the space bar (switch heroes)
 FIRE = 32                               # the fire button
-DRONE_HP, HERO_HP, INV_FR = 3, 2, 60
+DRONE_HP, HERO_HP, INV_FR = 3, 8, 60
+HIT_E = 2            # (v69) energy a drone's / sentry's hit takes (HERO_HP: full)
 AIM_MIN = 4              # frames the arm is out before a shot leaves it
 UP_GRACE = 3             # pushed up: shoot on the 3rd frame (a late diagonal side counts)
 DIAG_V = 2               # a diagonal shot: 2 px across and 2 up a frame
@@ -472,7 +473,7 @@ def _away(s):
         if getattr(s, f"hst{k}"):
             continue
         if getattr(s, f"hph{k}") == 1:
-            setattr(s, f"hhp{k}", (getattr(s, f"hhp{k}") - 1) & 0xFF)
+            setattr(s, f"hhp{k}", max(0, getattr(s, f"hhp{k}") - HIT_E))
             if getattr(s, f"hhp{k}"):
                 setattr(s, f"hph{k}", 2)
                 setattr(s, f"hst{k}", EXPOSE_S)
@@ -1073,11 +1074,11 @@ def _fire(room, s):
 
 
 def _hero_hit(s):
-    """HeroHit: one hit fewer; the last one zaps him. (Not while his shield
-    dissolves.)"""
+    """HeroHit: HIT_E energy fewer; empty, he's zapped. (Not while his
+    shield dissolves.)"""
     if s.shd:
         return
-    s.hp = (s.hp - 1) & 0xFF
+    s.hp = max(0, s.hp - HIT_E)
     if s.hp == 0:
         s.dead, s.dead_t = 1, 0
     else:

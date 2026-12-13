@@ -356,6 +356,9 @@ tentative - details to tinker with):**
   the room's colours; their bodies in the room's steel and ice blend
   with the walls a little - alternatives: his own body colours on his
   level, walls changing with him, as mock 2.)
+  **Josh (2026-12-12): final battle levels - Jake on the ground floor,
+  Max in the middle, Ace on the upper floor** (each one's path ends on
+  his level).
   **Josh (2026-12-12, with reference art):** the bosses in colours close
   to the show - Doc Terror crimson, dark grey secondary, skin in his face
   (half machine, half human); Hacker turquoise, navy secondary (bald head,
@@ -420,15 +423,17 @@ tentative - details to tinker with):**
   **Josh picked the two-line status bar (status3):** energy bars in the
   text's light blue (not the heroes' colours), and the shields no longer
   yellow - light blue too (drops the missiles under them, and their faint
-  box). The red hearts are the only colour on the status bar besides
+  box). [Correction, Claude: the shields have been light blue since
+  v52 - mock-ups 0-2 wrongly showed them yellow; redrawn.] The red
+  hearts are the only colour on the status bar besides
   shades of blue - except the countdown, which keeps flashing red in its
   last minute (Josh: it stays).
   **Energy numbers (Josh, 2026-12-12; to retune once the whole game
   plays):** normal maximum 8 units; a drone or sentry hit -2, a boss hit
   -4 (Centurions twice as tough as before: four drone hits, not two);
   each energy cell +2, padding up to 12. Bar empty = a life lost (as the
-  zap today); other deaths (long falls, the shut barrier, lift crushes)
-  stay instant.
+  zap today); other deaths (long falls, the shut barrier, lift crushes,
+  the live floor in Ace's room - Josh) stay instant.
 - Shields last a limited time; near expiry a warning along the top or
   bottom of the screen says another Centurion is about to be exposed and
   should be switched to.
@@ -1600,6 +1605,19 @@ third time, escalating per encounter) is retired.
      thirds of a v54 draft's 1% came just from drawing the text line).
      Josh to judge by ear; fallback: v53's blank bar.
      Barrier moved to bank 0 (fixed bank full again).
+   - **v69: the two-line status bar and energy** (`dist/citadel_room_test_v69.car`).
+     (1) The status line gets a second line (display list: one more mode 2
+     line, STATUS2 = STATUS + 40; 228 -> 236 screen lines, to check on
+     Josh's 800XL and TV): under each name his energy bar, 6 characters
+     of 2 units (new font characters $43-$4B: outline, fill, a tick at 8,
+     the end at 12), in the text's light blue. (2) Energy: a hero's bar
+     holds 8 (HERO_HP); a drone's or sentry's hit takes 2 (HIT_E) - four
+     hits to the zap, not two; a hero away whose shield runs out loses 2
+     too. Empty = the zap, a life fewer, as before; a fresh life refills
+     it. Boss hits (4) and energy cells (+2, to 12) come later. Mirrored
+     in the model; tests: bars under the names, bars follow each hero's
+     energy, the bar characters, the line on screen in light blue, four
+     hits zap.
    - **v68: Dominion step 4, the way through** (`dist/citadel_room_test_v68.car`).
      (1) Doors one way: each room has a forward door (rooms.py FORWARD;
      today all go right, the order the rooms were built in) and its other

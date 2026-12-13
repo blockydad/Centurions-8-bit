@@ -1292,6 +1292,24 @@ assert all(((r >> s) & 3) in (0, 3) for r in _HEART for s in (0, 2, 4, 6))
 lines.append("icon_glyphs: .byte " + ",".join(f"${b:02X}" for b in _HEART + _HOURGLASS + _SHIELD)
              + "   ; heart, hourglass, shield -> FONTRAM codes $40, $41, $42 (v66: the jam")
 lines.append("                      ; icon gone - Josh: it told the player too much)")
+# (v69, Josh: status mock-up 3) the energy bars on the status line's second
+# line: 6 characters a hero, 2 units (4 hi-res px) each - an outline (top
+# and bottom lines), filled where full; the 5th character has a tick on
+# its left edge (the normal maximum, 8), the 6th the bar's end on its right.
+# Codes $43-$45 plain (0, 1, 2 full), $46-$48 the tick's, $49-$4B the end's.
+def _bar(n, tick=False, end=False):
+    full = (0xFF << (8 - 4 * n)) & 0xFF
+    rows = [0, 0xFF, full, full, full, full, 0xFF, 0]
+    if tick: rows = [0x80] + [r | 0x80 for r in rows[1:7]] + [0x80]
+    if end: rows = [rows[0]] + [r | 0x01 for r in rows[1:7]] + [rows[7]]
+    return rows
+_BARS = [b for kind in ({}, {"tick": True}, {"end": True}) for n in range(3) for b in _bar(n, **kind)]
+lines.append("bar_glyphs: .byte " + ",".join(f"${b:02X}" for b in _BARS)
+             + "   ; (v69) -> FONTRAM codes $43-$4B, just after icon_glyphs")
+lines.append(f"ICON_BYTES = {24 + len(_BARS)}")
+lines.append("BAR_C = $43")
+lines.append("BAR_TICK = $46")
+lines.append("BAR_END = $49")
 def _clocks(row):                                 # hi-res byte -> 4 colour clocks
     return [bool(row >> (6 - 2 * c) & 3) for c in range(4)]
 # hearts: players 0-2, normal width: the heart's colour clocks in bits 7-4

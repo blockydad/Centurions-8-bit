@@ -68,9 +68,10 @@ def line(codes, hues):
                 d.rectangle([x0, y0, x0 + PX - 1, y0 + LY - 1], fill=rgb(col))
     return im
 
-def icons(codes, shields=True):
-    """The hearts' and shields' hues, as the game sets them today
-    (shields=False: the shields in the text's colour - Josh, 2026-12-12)."""
+def icons(codes, shields=False):
+    """The hearts' hue (red, players under them). The shields are in the
+    text's light blue in the game since v52; shields=True would tint them
+    yellow (the first status mock-ups did, wrongly)."""
     h = [None] * 40
     for i, c in enumerate(codes):
         if c & 0x7F == 64: h[i] = HEART
@@ -108,7 +109,7 @@ def optA(colour=False):
 
 # --- B: two lines - today's line as it is, and a second line of long
 # bars under each hero (12 units at 4 px: 6 characters, the tick at 8) ---
-def optB(colour=True, shields=True):
+def optB(colour=True, shields=False):
     s = "H14:58  JAKE L5 S3  ACE L5 S3  MAX L5 S3"
     codes = text(s); codes[0] = 65
     for i, ch in enumerate(s):

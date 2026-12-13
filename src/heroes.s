@@ -38,6 +38,8 @@ ctr:    .res 1              ; (Pick) his middle
 first:  .res 1              ; (Pick) the random first point
 pass:   .res 1              ; (Pick) 2: far and heading his way, 1: far
 sav:    .res 1
+ecol:   .res 1              ; (v69, Status) the energy bar's next column
+ecnt:   .res 1              ; ...characters left
 cnt:    .res 1              ; (Pick) points on the route
 sh_on:  .res 1              ; a shield shows (PF3 yellow meanwhile)
 shv:    .res 1              ; ...its outline this frame (the VBI draws it)
@@ -167,7 +169,12 @@ Away:
         lda hph,x
         cmp #1
         bne @die
-        dec hhp0,x                      ; his shield gone: a hit...
+        lda hhp0,x                      ; his shield gone: a hit (v69:
+        sec                             ;  HIT_E energy)...
+        sbc #HIT_E
+        bcs @e
+        lda #0
+@e:     sta hhp0,x
         beq @die
         lda #2                          ; ...then exposed
         sta hph,x
@@ -647,6 +654,36 @@ Status:
         iny
         cpy #3
         bne @nm
+        ldy #2                          ; (v69) each hero's energy bar, under
+@eb:    lda hhp0,y                      ; his name: 6 characters, 2 units each
+        cpy act
+        bne @e1
+        lda hp
+@e1:    sta tmp
+        lda st_nm0,y
+        sta ecol
+        ldx #6
+@ek:    lda tmp                         ; this character: 0, 1 or 2 units full
+        cmp #2
+        bcc @e2
+        lda #2
+@e2:    clc
+        adc bar_base-1,x                ; (the 5th: the tick at 8; the last:
+        stx ecnt                        ;  the bar's end)
+        ldx ecol
+        sta STATUS2,x
+        inc ecol
+        ldx ecnt
+        lda tmp
+        sec
+        sbc #2
+        bcs @e3
+        lda #0
+@e3:    sta tmp
+        dex
+        bne @ek
+        dey
+        bpl @eb
         rts
 @dig:   ldx #ST_ZERO                    ; A (0-99) -> X tens, A ones (digits)
 @t:     cmp #10
@@ -657,3 +694,4 @@ Status:
 @o:     clc
         adc #ST_ZERO
         rts
+bar_base: .byte BAR_END, BAR_TICK, BAR_C, BAR_C, BAR_C, BAR_C  ; (v69: by characters left)

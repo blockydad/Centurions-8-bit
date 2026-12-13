@@ -38,6 +38,8 @@ PMG     = $3000             ; player/missile area (2 KB aligned)
 STATUS  = $3000             ; the status line: 40 characters (ANTIC codes) - in
                             ; PMG's unused first pages (v53: not just after the
                             ; screen - Transfer copies whole pages, $2000-$23FF)
+STATUS2 = STATUS + 40       ; (v69) its second line: the energy bars (ANTIC
+                            ;  reads on from the first line's end)
 FONTRAM = $2400             ; the OS's font copied here (1 KB), + icons (v51)
 FRAMERAM = $3800            ; hero frames, copied from bank 1 at power-on
 CARTBANK = $D500            ; XEGS cartridge: write a bank number (0-7) here
@@ -381,6 +383,7 @@ dlist:
         .byte $30                       ; 4 blank lines (v54: the oof sets the
                                         ;  status line up in them)
         .byte $42, <STATUS, >STATUS     ; ...the status line: mode 2 text (v50)
+        .byte $02                       ; (v69) its second line: STATUS2
         .byte $41, <dlist, >dlist       ; wait for vertical blank, restart
 
 
@@ -639,7 +642,7 @@ start:
         sta FONTRAM+$300,y
         iny
         bne @fn
-        ldy #23                         ; (v63: the heart too)
+        ldy #ICON_BYTES - 1             ; (v63: the heart too; v69: the bars)
 @ic:    lda icon_glyphs,y
         sta FONTRAM + $40 * 8,y
         dey
@@ -1055,7 +1058,9 @@ Transfer:
 ; flies; fire shoots. Runs every frame of play (also while the hero is
 ; dead), before he moves.
 DRONE_HP    = 3
-HERO_HP     = 2             ; enemy hits a hero takes; the next one zaps him
+HERO_HP     = 8             ; (v69) a hero's energy, full (units; Josh)
+HIT_E       = 2             ; ...a drone's or sentry's hit takes this (a boss's:
+                            ;  4; energy cells +2, up to 12 - not yet in play)
 INV_FR      = 60            ; frames he blinks (can't be hit) after a hit
 BOMB_V      = 2             ; bomb falls 2 px/frame
 ESHOT_V     = 2             ; the drone's shot flies 2 px/frame
@@ -1634,11 +1639,16 @@ OofJob:
         pla
         rts
 
-; HeroHit: an enemy hit the hero: one hit fewer; the last one zaps him
+; HeroHit: an enemy hit the hero: HIT_E energy fewer; empty, he's zapped
 HeroHit:
         lda shd                         ; his shield still dissolving: no hit
         bne @x
-        dec hp
+        lda hp
+        sec
+        sbc #HIT_E
+        bcs @e
+        lda #0
+@e:     sta hp
         bne @ok
         lda #1
         sta dead
@@ -3969,7 +3979,7 @@ DeathStep:
         sta facing
         sta inv
         sta dtype
-        lda #HERO_HP                    ; a fresh life: two hits again
+        lda #HERO_HP                    ; a fresh life: a full energy bar
         sta hp
         lda ent_x                       ; back where he came into the room
         sta px

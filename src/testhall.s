@@ -21,7 +21,7 @@
 .segment "RAMCODE"
 
 ; The display list (copied from dlist; 3 x 8 blank lines, 24 rows of mode
-; 4, 4 blank lines, the status line). Row r's instruction: dlram + 5 + r
+; 4, 4 blank lines, the status line's two lines). Row r's instruction: dlram + 5 + r
 ; (r = 1..23). It mustn't cross a 1 KB boundary (ANTIC).
 dlram:  .byte $70, $70, $70
         .byte $44, <SCREEN, >SCREEN
@@ -31,6 +31,7 @@ dlram:  .byte $70, $70, $70
         .byte $84
         .byte $30
         .byte $42, <STATUS, >STATUS
+        .byte $02                       ; (v69) the status line's second line
         .byte $41, <dlram, >dlram
 dlram_end:
 .assert (dlram & $FC00) = ((dlram_end - 1) & $FC00), error, "dlram crosses 1 KB"
