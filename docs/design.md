@@ -281,7 +281,8 @@ tentative - details to tinker with):**
   colour bands down the screen (display-list interrupts), and figures at
   different depths stand at different heights, so the sprites can be
   reused band by band: all three Centurions in full colour. Mock-ups
-  first.
+  first - but **before them (Josh): talk through Crystal Kane's briefing**
+  (what it involves, how it flows into this cut scene).
 - **The hub, decided (Josh, 2026-12-12, before step 5):** its third
   door is up top, reached by a lift (the other two in the side walls).
   The doors are theatre: any Centurion may take any door, one each (a
