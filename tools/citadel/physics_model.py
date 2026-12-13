@@ -11,7 +11,7 @@ from dataclasses import dataclass, field, replace
 import os as _os
 import sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
-from rooms import JM_HP, CHG_V, CHG_CD, SOLID_CELLS  # noqa: E402  (v66: the jammer's numbers;
+from rooms import JM_HP, CHG_V, CHG_CD, SOLID_CELLS, TOG_GAP  # noqa: E402  (v66: the jammer's numbers;
                                                         #  v68: which symbols are solid)
 
 # tuning: must equal src/citadel.s
@@ -147,6 +147,14 @@ class S:
     rsolved5: int = 0
     rsolved6: int = 0
     rsolved7: int = 0
+    rsolved8: int = 0
+    rsolved9: int = 0
+    rsolved10: int = 0
+    rsolved11: int = 0
+    rsolved12: int = 0
+    rsolved13: int = 0
+    rsolved14: int = 0
+    rsolved15: int = 0
     aiming: int = 0      # fire held: arm out, planted, no new jumps
     aim_t: int = 0
     pend: int = 0
@@ -184,6 +192,14 @@ class S:
     rbroke5: int = 0
     rbroke6: int = 0
     rbroke7: int = 0
+    rbroke8: int = 0
+    rbroke9: int = 0
+    rbroke10: int = 0
+    rbroke11: int = 0
+    rbroke12: int = 0
+    rbroke13: int = 0
+    rbroke14: int = 0
+    rbroke15: int = 0
     rcoff0: int = 0      # per room: cells its crate has been pushed (v48: it stays put)
     rcoff1: int = 0
     rcoff2: int = 0
@@ -192,6 +208,14 @@ class S:
     rcoff5: int = 0
     rcoff6: int = 0
     rcoff7: int = 0
+    rcoff8: int = 0
+    rcoff9: int = 0
+    rcoff10: int = 0
+    rcoff11: int = 0
+    rcoff12: int = 0
+    rcoff13: int = 0
+    rcoff14: int = 0
+    rcoff15: int = 0
     hroom0: int = 0      # per hero: the room he's in (v55: each his own)
     hroom1: int = 0
     hroom2: int = 0
@@ -203,6 +227,14 @@ class S:
     rsnap5: int = 0
     rsnap6: int = 0
     rsnap7: int = 0
+    rsnap8: int = 0
+    rsnap9: int = 0
+    rsnap10: int = 0
+    rsnap11: int = 0
+    rsnap12: int = 0
+    rsnap13: int = 0
+    rsnap14: int = 0
+    rsnap15: int = 0
     hsh0: int = 3        # per hero: shields left (v56)
     hsh1: int = 3
     hsh2: int = 3
@@ -232,6 +264,14 @@ class S:
     rjd5: int = 0
     rjd6: int = 0
     rjd7: int = 0
+    rjd8: int = 0
+    rjd9: int = 0
+    rjd10: int = 0
+    rjd11: int = 0
+    rjd12: int = 0
+    rjd13: int = 0
+    rjd14: int = 0
+    rjd15: int = 0
     rdone0: int = 0      # (v68) per room: its challenge done (way.s)
     rdone1: int = 0
     rdone2: int = 0
@@ -240,6 +280,14 @@ class S:
     rdone5: int = 0
     rdone6: int = 0
     rdone7: int = 0
+    rdone8: int = 0
+    rdone9: int = 0
+    rdone10: int = 0
+    rdone11: int = 0
+    rdone12: int = 0
+    rdone13: int = 0
+    rdone14: int = 0
+    rdone15: int = 0
     # working values (not part of the compared state): this frame's lift
     # movements, overlap before the x move, which lift ev_* is now
     ev_dy: int = field(default=0, compare=False)
@@ -357,6 +405,7 @@ class World:
         for r, d in zip(rooms, defs):
             r.jam = d.get("jammer")              # (v65: a jammer room; v66 its machine)
             r.challenge = d.get("challenge")     # (v68: what has to be done in it)
+            r.together = bool(d.get("together")) # (v70: all three share it - tog.s)
         return cls(rooms)
 
 
@@ -408,7 +457,15 @@ def _go_room(world, s, new):
     """GoRoom: the hero in control goes to room 'new'. The room he leaves is
     kept if another hero waits in it; the new one is set up (SetRoom) - as
     it was kept, its enemies put back (PlaceFoes), if it was - and drawn
-    over the next frames."""
+    over the next frames. (v70, TogFollow: from a together room the other
+    two come along, TOG_GAP px apart behind him, on his line.)"""
+    if getattr(world.rooms[s.room], "together", False):
+        x, k = s.px, s.act
+        for _ in range(2):
+            k = (k + 1) % 3
+            x = (x + TOG_GAP) & 0xFF
+            setattr(s, f"hroom{k}", new)
+            _set_hero(s, k, x, s.py, 0)
     if any(getattr(s, f"hroom{k}") == s.room for k in range(3) if k != s.act):
         setattr(s, f"rsnap{s.room}", 1)
         s.snap = {**s.snap, s.room: tuple(getattr(s, f) for f in SNAP)}
@@ -1225,9 +1282,9 @@ def _switch(room, s):
         return
     if any(_both(room, s, _shaft_blocked)):
         return                                   # his drawing would meet a shaft
-    if getattr(s, f"hsh{s.act}"):                 # SwitchGo: a shield forms first
-        s.shf = FORM_FR
-        return
+    if getattr(s, f"hsh{s.act}") and not getattr(room, "together", False):
+        s.shf = FORM_FR                          # SwitchGo: a shield forms first
+        return                                   # (v70: not in a together room)
     _switch_now(room, s)
 
 
@@ -1236,7 +1293,10 @@ def _switch_now(room, s):
     left, else exposed for twice as long); the next takes over."""
     _set_hero(s, s.act, s.px, s.py, s.facing)
     setattr(s, f"hhp{s.act}", s.hp)
-    if getattr(s, f"hsh{s.act}"):
+    if getattr(room, "together", False):         # (v70: no enemies - no shield,
+        setattr(s, f"hph{s.act}", 0)             #  no timer)
+        setattr(s, f"hst{s.act}", 0)
+    elif getattr(s, f"hsh{s.act}"):
         setattr(s, f"hsh{s.act}", getattr(s, f"hsh{s.act}") - 1)
         setattr(s, f"hph{s.act}", 1)
         setattr(s, f"hst{s.act}", SHIELD_S)

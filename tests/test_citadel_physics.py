@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "citadel"))
 from a8 import Atari as _Atari  # noqa: E402
-from rooms import TEST_START, CAVE_START, START, JAM_START, ROOMS, JAM_HALL, TEST_HALL  # noqa: E402
+from rooms import TEST_START, CAVE_START, START, JAM_START, ROOMS, JAM_HALL, TEST_HALL, HUB_START, OUTSIDE_HUB, HUB  # noqa: E402
 
 
 def Atari(*args, heroes=TEST_START, **kw):
@@ -34,6 +34,12 @@ def Atari(*args, heroes=TEST_START, **kw):
     return _Atari(*args, heroes=heroes, **kw)
 
 FLOOR_Y = 156
+# (v70: the picture moved up 8 lines) screenshot rows: the playfield's first
+# line, the status line's first line; player memory row of playfield line 0
+Y0 = 16
+ST = Y0 + 192 + 4
+VOFF = 24
+ST_ROW = VOFF + 192 + 4     # the status line's first line in player memory
 STEP_Y = 132
 NFRAMES = 32        # Jake frames per facing (tools/citadel/make_assets.py ORDER)
 WALK_MAX = 1.25
@@ -325,7 +331,7 @@ class SpriteMatchesPhysics(unittest.TestCase):
         """Jake's drawn pixels near his position (the lift is elsewhere)."""
         x = int(a.state()["x"])
         x0, x1 = max(0, x - 12), min(160, x + 20)
-        full = a.screen().astype(int)[24:216, 32:352]
+        full = a.screen().astype(int)[Y0:Y0 + 192, 32:352]
         im = full[:, 2 * x0:2 * x1]
         # scenery colours: everything drawn well away from Jake
         away = np.concatenate([full[:, :2 * max(0, x0 - 8)], full[:, 2 * min(160, x1 + 8):]], 1)
@@ -554,7 +560,7 @@ class DuckAndLift(RoomBase):
     def test_lift_is_drawn_where_it_is(self):
         self.a.run(80)                            # lift on its way up
         ev = self.a.peek("ev_y")
-        im = self.a.screen().astype(int)[24:216, 32:352]
+        im = self.a.screen().astype(int)[Y0:Y0 + 192, 32:352]
         region = im[ev - 3:ev + 8, 2 * LIFT_X0:2 * (LIFT_X1 + 1)]
         lift_rgb = region.reshape(-1, 3)[region.sum(2).argmax()]   # brightest = the lift
         same = (abs(region - lift_rgb).sum(2) < 10)
@@ -585,7 +591,7 @@ class DuckAndLift(RoomBase):
     def test_pipe_is_grey_with_a_checkered_shadow_edge(self):
         self.a.run(80)
         ev = self.a.peek("ev_y")
-        im = self.a.screen().astype(int)[24:216, 32:352]
+        im = self.a.screen().astype(int)[Y0:Y0 + 192, 32:352]
         pipe_x = ((LIFT_X0 + 4) // 4) * 4                    # 8 px pipe
         pipe = im[ev + 8:FLOOR_Y + 20, 2 * pipe_x:2 * (pipe_x + 8)]
         colors = {tuple(c) for c in pipe.reshape(-1, 3)}
@@ -657,7 +663,7 @@ class DuckAndLift(RoomBase):
         self.until(lambda s: s["dead"] == 1)
         x = int(self.full()["x"])
         def red_mask():
-            im = self.a.screen().astype(int)[24:216, 32:352]
+            im = self.a.screen().astype(int)[Y0:Y0 + 192, 32:352]
             band = im[FLOOR_Y - 12:FLOOR_Y + 20]               # around his feet
             r, g, b = band[..., 0], band[..., 1], band[..., 2]
             return (r > 60) & (r > 2 * g) & (r > 2 * b)
@@ -819,7 +825,7 @@ class Heroes(RoomBase):
         self.assertEqual(self.s()["y"], FLOOR_Y)
 
     def test_waiting_heroes_look_like_the_room_not_like_sprites(self):
-        im = self.a.screen().astype(int)[24:216, 32:352]
+        im = self.a.screen().astype(int)[Y0:Y0 + 192, 32:352]
         ace = im[FLOOR_Y:FLOOR_Y + 20, 2 * 60:2 * 68].reshape(-1, 3)
         colors = {tuple(c) for c in ace if sum(c) > 40}
         self.assertTrue(colors)
@@ -893,7 +899,7 @@ class Shields(RoomBase):
 
     def shield_bits(self):
         """The shield's missile bits (M0-M2) set anywhere in the playfield."""
-        return sum(bin(b & 0x3F).count("1") for b in self.a.mem(self.a.lbl["MMEM"] + 32, 192))
+        return sum(bin(b & 0x3F).count("1") for b in self.a.mem(self.a.lbl["MMEM"] + VOFF, 192))
 
     def yellow(self, im):
         """Pixels of the laser yellow ($1E) in a screenshot region."""
@@ -934,7 +940,7 @@ class Shields(RoomBase):
         px, py = self.a.peek("px"), self.a.peek("py")
         im = self.a.screen()
         def box(x0, x1, y0, y1):                 # (mode-4 x, playfield lines)
-            return self.yellow(im[24 + y0:24 + y1, 32 + 2 * x0:32 + 2 * x1])
+            return self.yellow(im[Y0 + y0:Y0 + y1, 32 + 2 * x0:32 + 2 * x1])
         self.assertGreater(box(px - 2, px - 1, py, py + 18).sum(), 10)        # left of him
         self.assertGreater(box(px + 9, px + 10, py, py + 18).sum(), 10)       # right of him
         self.assertGreater(box(px, px + 8, py - 3, py - 2).sum(), 4)          # above him
@@ -951,8 +957,8 @@ class Shields(RoomBase):
         self.assertEqual((self.a.peek("act"), self.a.peek("room")), (1, 4))
         self.assertEqual(self.a.mem(0x02C7)[0], 0x1E)
         im = self.a.screen()
-        border = np.concatenate([im[24:32, 32:352].reshape(-1, 3), im[24:216, 32:40].reshape(-1, 3),
-                                 im[24:216, 344:352].reshape(-1, 3)])
+        border = np.concatenate([im[Y0:Y0 + 8, 32:352].reshape(-1, 3), im[Y0:Y0 + 192, 32:40].reshape(-1, 3),
+                                 im[Y0:Y0 + 192, 344:352].reshape(-1, 3)])
         self.assertEqual(self.yellow(border[None]).sum(), 0)
 
     def test_the_shield_sounds(self):
@@ -1021,14 +1027,14 @@ class TestHall(RoomBase):
         self.assertEqual((self.a.peek("room"), list(self.a.peek("hroom", 3))), (2, [r for r, _, _ in START]))
 
     def test_its_display_list_cuts_the_screen_into_bands(self):
-        dl = self.a.lbl["dlram"]
+        dl = self.a.lbl["dlram"]              # (v70: 2 blank-line instructions: row r at dl + 4 + r)
         self.assertEqual(self.a.mem(0x0230)[0] | self.a.mem(0x0231)[0] << 8, dl)   # (in RAM)
-        self.assertEqual([r for r in range(1, 23) if self.a.mem(dl + 5 + r)[0] & 0x80], [])
+        self.assertEqual([r for r in range(1, 23) if self.a.mem(dl + 4 + r)[0] & 0x80], [])
         self.enter()
-        self.assertEqual([r for r in range(1, 23) if self.a.mem(dl + 5 + r)[0] & 0x80], [10, 16])
+        self.assertEqual([r for r in range(1, 23) if self.a.mem(dl + 4 + r)[0] & 0x80], [10, 16])
         self.a.run(2, key="t")
         self.a.run(20)
-        self.assertEqual([r for r in range(1, 23) if self.a.mem(dl + 5 + r)[0] & 0x80], [])
+        self.assertEqual([r for r in range(1, 23) if self.a.mem(dl + 4 + r)[0] & 0x80], [])
 
     def test_player_3_shows_an_enemy_in_each_band(self):
         """Each band's enemy is drawn where its band puts player 3, each in
@@ -1042,11 +1048,11 @@ class TestHall(RoomBase):
         cols = []
         for k, e in ((0, 0), (2, 3)):
             x = en_x[e] + 3                                          # (its widest row: line 3)
-            cols.append(tuple(int(v) for v in im[24 + ys[e] + 3, 32 + 2 * x]))
+            cols.append(tuple(int(v) for v in im[Y0 + ys[e] + 3, 32 + 2 * x]))
         mid = [e for e in (1, 2) if self.a.peek("dl_hp") - 48 == en_x[e]]
         self.assertEqual(len(mid), 1)                                # the one shown this frame
         x = en_x[mid[0]] + 3
-        cols.insert(1, tuple(int(v) for v in im[24 + ys[mid[0]] + 3, 32 + 2 * x]))
+        cols.insert(1, tuple(int(v) for v in im[Y0 + ys[mid[0]] + 3, 32 + 2 * x]))
         self.assertEqual(len(set(cols)), 3, cols)
         for c in cols:
             self.assertGreater(sum(c), 150, cols)                    # (not the dark background)
@@ -1137,12 +1143,12 @@ class LiftChars(RoomBase):
             if row[0] in codes and row == [row[0] + k for k in range(4)]:
                 rows.append(r)
         self.assertEqual(len(rows), 1, (y, rows))
-        self.assertEqual(sum(self.a.mem(self.a.lbl["P3MEM"] + 32, 192)), 0)    # player 3 unused
+        self.assertEqual(sum(self.a.mem(self.a.lbl["P3MEM"] + VOFF, 192)), 0)    # player 3 unused
 
     def test_the_shield_leaves_the_lift_and_pipe_grey(self):
         self.a.run(30)
         def shaft():
-            im = self.a.screen().astype(int)[24:216, 32:352]
+            im = self.a.screen().astype(int)[Y0:Y0 + 192, 32:352]
             return im[100:176, 2 * 4:2 * 20]                   # the lift's shaft
         before = shaft()
         self.assertEqual(self.a.mem(0x02C7)[0], 0x1E)          # PF3: the laser yellow
@@ -1170,7 +1176,7 @@ class InnerHallAfterV61(RoomBase):
 
     def pipe_gaps(self):
         """Lines missing from each lift's pipe, between its top and the floor."""
-        im = self.a.screen().astype(int)[24:216, 32:352]
+        im = self.a.screen().astype(int)[Y0:Y0 + 192, 32:352]
         gaps = 0
         for x0 in (76, 132):
             col = im[:, 2 * (x0 + 5)]                          # (through the pipe)
@@ -1205,7 +1211,7 @@ class AfterV62(RoomBase):
 
     def laser_xs(self, y):
         """Columns (mode-4 pixels) of laser yellow on line y."""
-        im = self.a.screen().astype(int)[24:216, 32:352]
+        im = self.a.screen().astype(int)[Y0:Y0 + 192, 32:352]
         row = im[y]
         return sorted({x // 2 for x in range(320)
                        if row[x][0] > 150 and row[x][1] > 150 and row[x][2] < 120})
@@ -1296,7 +1302,7 @@ class AfterV62(RoomBase):
         self.assertEqual(self.a.mem(0x2400 + 0x40 * 8, 8),
                          bytes([0x00, 0x33, 0x3F, 0x3F, 0x3F, 0x0C, 0x00, 0x00]))
         im = self.a.screen().astype(int)
-        bar = im[220:228, 32:352]                            # (the status line's 8 lines)
+        bar = im[ST:ST + 8, 32:352]                            # (the status line's 8 lines)
         cols, counts = np.unique(bar.reshape(-1, 3), axis=0, return_counts=True)
         bg = cols[counts.argmax()]                           # the bar's blue
         self.assertGreater(bg[2], 2 * bg[0])
@@ -1343,7 +1349,7 @@ class JammerRoom(RoomBase):
         ring = [self.cell(R + k, C - 1) for k in range(3)] + [self.cell(R + 3, C + k) for k in range(3)]
         self.assertTrue(all(jsh | 0x80 <= v < (jsh + 8) | 0x80 for v in ring), ring)
         self.assertEqual((self.a.peek("locked"), self.a.peek("jm_hp")), (1, 5))
-        im = self.a.screen().astype(int)[24:216, 32:352]               # yellow round it
+        im = self.a.screen().astype(int)[Y0:Y0 + 192, 32:352]               # yellow round it
         band = im[8 * (R + 3):8 * (R + 3) + 3, 2 * 4 * (C - 1):2 * 4 * (C + 4)].reshape(-1, 3)
         self.assertTrue(any(p[0] > 150 and p[1] > 150 and p[2] < 120 for p in band))
 
@@ -1397,7 +1403,7 @@ class JammerRoom(RoomBase):
                 dissolving.add(self.cell(R + 3, C) & 0x7F)
             if self.a.peek("e_on") and not charge_seen and self.a.peek("e_y") > 80:
                 y, x = self.a.peek("e_y"), self.a.peek("e_x")
-                im = self.a.screen().astype(int)[24:216, 32:352]
+                im = self.a.screen().astype(int)[Y0:Y0 + 192, 32:352]
                 box = im[y - 2:y + 6, 2 * (x - 3):2 * (x + 6)].reshape(-1, 3)
                 charge_seen = any(c[0] > 150 and c[1] > 150 and c[2] < 120 for c in box)
         self.assertTrue({"door", "spark", "whaa", "boom"} <= heard, heard)
@@ -1558,7 +1564,7 @@ class SecondLift(RoomBase):
         for frames in (1, 60, 60, 60):            # at different heights
             self.a.run(frames)
             y = self.a.peek("e2_y")
-            im = self.a.screen().astype(int)[24:216, 32:352]
+            im = self.a.screen().astype(int)[Y0:Y0 + 192, 32:352]
             grey = (abs(im - im[y + 2, 2 * 134]).sum(2) < 10)   # its color, mid-lift
             wide = grey[y - 3:y + 8, 2 * 132:2 * 148].sum(1) >= 20
             rows = wide.nonzero()[0] + y - 3
@@ -1600,7 +1606,7 @@ class GuardPost(RoomBase):
         self.assertEqual([self.cell(r, 39) for r in (19, 20, 21)], [28] * 3)   # barrier
         self.a.run(2)
         dx, dy = self.a.peek("d_x"), self.a.peek("d_y")
-        im = self.a.screen().astype(int)[24:216, 32:352]
+        im = self.a.screen().astype(int)[Y0:Y0 + 192, 32:352]
         drone = im[dy - 2:dy + 10, 2 * (dx - 2):2 * (dx + 10)]
         reds = [c for c in drone.reshape(-1, 3) if c[0] > 2 * c[2] and c[0] > 60]
         self.assertGreater(len(reds), 20)                 # a rust-red drone, there
@@ -1613,7 +1619,7 @@ class GuardPost(RoomBase):
         self.a.run(10)
         x = int(self.s()["x"])
         def arm_pixels():
-            im = self.a.screen().astype(int)[24:216, 32:352]
+            im = self.a.screen().astype(int)[Y0:Y0 + 192, 32:352]
             cells = im[FLOOR_Y + 7, 2 * (x + 8):2 * (x + 10)]
             return sum(1 for c in cells if c.sum() > 120)
         self.assertEqual(arm_pixels(), 0)                 # standing: nothing out there
@@ -1629,7 +1635,7 @@ class GuardPost(RoomBase):
         self.assertEqual(sy, FLOOR_Y + 7)                 # from the fist
         self.assertGreaterEqual(sx, x + 10)               # in front of it, moving right
         self.a.run(1)
-        im = self.a.screen().astype(int)[24:216, 32:352]
+        im = self.a.screen().astype(int)[Y0:Y0 + 192, 32:352]
         row = im[sy - 1:sy + 3, 2 * (x + 6):2 * (x + 34)]
         laser = [c for c in row.reshape(-1, 3) if c[0] > 150 and c[1] > 150 and c[2] < 120]
         self.assertTrue(laser)                            # the laser yellow, not his suit
@@ -1764,7 +1770,7 @@ class Combat(RoomBase):
         self.a.run(3, up=True, right=True, fire=True)
         self.assertEqual(self.a.peek("s_on"), 1)
         sx, sy = self.a.peek("s_x"), self.a.peek("s_y")
-        im = self.a.screen().astype(int)[24:216, 32:352]
+        im = self.a.screen().astype(int)[Y0:Y0 + 192, 32:352]
         rows = {}
         for y in range(sy - 4, sy + 8):                     # (the VBI drew it a frame back)
             xs = [x for x in range(2 * (sx - 4), 2 * (sx + 6)) if im[y, x].sum() > 300]
@@ -2348,7 +2354,7 @@ class SentryHall(RoomBase):
         self.arrive()
         self.assertEqual(self.a.peek("sn_on"), 1)
         self.a.run(1)
-        im = self.a.screen().astype(int)[24:216, 32:352]
+        im = self.a.screen().astype(int)[Y0:Y0 + 192, 32:352]
         x = self.a.peek("sn_x")
         top = 176 - 16
         box = im[top:top + 16, 2 * (x - 2):2 * (x + 10)]
@@ -2380,7 +2386,7 @@ class SentryHall(RoomBase):
         row = [self.cell(21, c) for c in range(40)]                 # the wave: glyphs 40-45
         self.assertTrue(any(40 <= v <= 42 for v in row), row)       # "))" running right
         self.assertTrue(any(43 <= v <= 45 for v in row), row)       # "((" running left
-        im = self.a.screen().astype(int)[24:216, 32:352]
+        im = self.a.screen().astype(int)[Y0:Y0 + 192, 32:352]
         c = next(c for c, v in enumerate(row) if 40 <= v <= 45)
         cell = im[168:176, 8 * c:8 * c + 8]
         blue = [px for px in cell.reshape(-1, 3) if px[2] > 150 and px[2] > px[0] + 40]
@@ -2624,11 +2630,11 @@ class StatusLine(RoomBase):
 
     def cell(self, im, col):
         """The 8 x 8 screen pixels of status line character 'col'."""
-        return im[220:228, 32 + 8 * col:40 + 8 * col]
+        return im[ST:ST + 8, 32 + 8 * col:40 + 8 * col]
 
     def test_drawn_in_the_os_font_hearts_red_the_rest_blue(self):
         im = self.a.screen().astype(int)
-        band = im[220:228, 32:352]
+        band = im[ST:ST + 8, 32:352]
         bg = np.median(band.reshape(-1, 3), axis=0)
         self.assertGreater(bg[2], bg[0] + 20)              # deep blue
         light = (band.sum(axis=2) > bg.sum() + 200)
@@ -2648,7 +2654,7 @@ class StatusLine(RoomBase):
         self.assertFalse(sh[2, 2:6].any())                 # the cross on it (dark)
         r, g, b = tint(1)                                  # the clock: plain (light blue) text
         self.assertLess(r, b)
-        room = im[24:216, 32:352]
+        room = im[Y0:Y0 + 192, 32:352]
         self.assertLess(np.abs(room.mean(axis=(0, 1)) - np.array([20, 20, 40])).max(), 60)
 
     # (v69, Josh: status mock-up 3) a second line: each hero's energy bar
@@ -2690,11 +2696,11 @@ class StatusLine(RoomBase):
                          bytes([0, 0xFF, 0xF1, 0xF1, 0xF1, 0xF1, 0xFF, 0]))
 
     def test_second_line_is_on_screen_light_blue(self):
-        """The display list shows the second line (8 more lines, 228-235 of
-        the screenshot); the bars' pixels are the text's light blue."""
+        """The display list shows the second line (8 more lines, ST + 8 .. ST + 15
+        of the screenshot); the bars' pixels are the text's light blue."""
         im = self.a.screen().astype(int)
-        bg = np.median(im[220:228, 32:352].reshape(-1, 3), axis=0)
-        line2 = im[228:236, 32:352]
+        bg = np.median(im[ST:ST + 8, 32:352].reshape(-1, 3), axis=0)
+        line2 = im[ST + 8:ST + 16, 32:352]
         lit = line2.sum(axis=2) > bg.sum() + 150
         self.assertGreater(lit[:, 8 * 8:8 * 12].sum(), 100)          # Jake's full part
         self.assertFalse(lit[:, 0:8 * 8].any())                       # nothing before it
@@ -2703,14 +2709,14 @@ class StatusLine(RoomBase):
         self.a.poke(self.a.lbl["hp"], [0])
         self.a.run(2)
         im2 = self.a.screen().astype(int)
-        lit2 = im2[228:236, 32:352].sum(axis=2) > bg.sum() + 150
+        lit2 = im2[ST + 8:ST + 16, 32:352].sum(axis=2) > bg.sum() + 150
         self.assertLess(lit2[:, 8 * 8:8 * 12].sum(), lit[:, 8 * 8:8 * 12].sum() / 2)  # empty: outline only
 
     def test_last_minute_the_clock_flashes_red(self):
         def red():
             for _ in range(40):
                 self.a.run(1)
-                if self.a.mem(self.a.lbl["P3MEM"] + 228)[0] if "P3MEM" in self.a.lbl else self.a.mem(0x3700 + 228)[0]:
+                if self.a.mem(self.a.lbl["P3MEM"] + ST_ROW)[0] if "P3MEM" in self.a.lbl else self.a.mem(0x3700 + ST_ROW)[0]:
                     r, g, b = self.cell(self.a.screen().astype(int), 2).reshape(-1, 3).mean(axis=0)
                     return r > b + 30
             return False
@@ -2724,7 +2730,7 @@ class StatusLine(RoomBase):
         on = []
         for _ in range(64):
             self.a.run(1)
-            on.append(self.a.mem(0x3700 + 228)[0] != 0)
+            on.append(self.a.mem(0x3700 + ST_ROW)[0] != 0)
         self.assertTrue(any(on) and not all(on))           # on and off
 
     def test_bar_survives_room_changes(self):
@@ -2757,13 +2763,13 @@ class StatusLine(RoomBase):
         font, colours and sprite positions - nothing the status line's DLI
         set is left over."""
         self.lift_resting()
-        im0 = self.a.screen().astype(int)[24:216, 32:352]
+        im0 = self.a.screen().astype(int)[Y0:Y0 + 192, 32:352]
         hero0 = np.nonzero(np.abs(im0 - im0[0, 0]).sum(axis=2)[:, :] > 0)
         self.a.poke(self.a.lbl["oof"], [1])
         worst = 0
         for _ in range(20):
             self.a.run(1)
-            im = self.a.screen().astype(int)[24:216, 32:352]
+            im = self.a.screen().astype(int)[Y0:Y0 + 192, 32:352]
             worst = max(worst, (np.abs(im - im0).sum(axis=2) > 30).sum())
         self.assertLess(worst, 60)                          # (the lift's hum aside: still)
 
@@ -2779,7 +2785,7 @@ class StatusLine(RoomBase):
         for _ in range(24):
             self.a.run(1)
             im = self.a.screen().astype(int)
-            self.assertEqual((np.abs(im[24:228, 32:352] - im0[24:228, 32:352]).sum(axis=2) > 30).sum(), 0)
+            self.assertEqual((np.abs(im[Y0:ST + 16, 32:352] - im0[Y0:ST + 16, 32:352]).sum(axis=2) > 30).sum(), 0)
         self.assertTrue(self.show().startswith("H"))
 
     def test_the_oof_sounds_as_booked(self):
@@ -2794,3 +2800,89 @@ class StatusLine(RoomBase):
         act = np.nonzero(np.abs(x - np.median(x[:2000])) > 0.01)[0]
         n = act[-1] - act[0]
         self.assertTrue(11224 <= n <= 11224 * 1.015, n)
+
+
+class TogetherRooms(RoomBase):
+    """v70 (Dominion step 5): outside the hub the three Centurions stand
+    together; the two waiting are drawn into the room (background
+    characters, the room's colours, in its own character set - CHARRAM3,
+    codes TGLYPH..TGLYPH+23 in place of the lifts'). No enemies there:
+    switching needs no shield and runs no timer. Max's charge breaks the
+    hub's cracked wall; through the door beyond, all three go into the hub
+    together. H puts them outside the hub (H again: back)."""
+    HEROES_AT = HUB_START
+    TG = 72                                   # (make_assets.py: LIFTG)
+
+    def drawn(self, x, y=156):
+        """How many of a hero's 3 x 4 cells at (x, y) show his glyphs."""
+        scr = self.a.mem(0x2000, 960)
+        c0, r0 = x >> 2, y >> 3
+        return sum(1 for r in range(r0, min(24, r0 + 4)) for c in range(c0, c0 + 3)
+                   if self.TG <= (scr[r * 40 + c] & 0x7F) < self.TG + 24)
+
+    def test_the_waiting_two_are_drawn_in(self):
+        self.assertEqual((self.a.peek("room"), self.a.peek("act")), (OUTSIDE_HUB, 0))
+        self.assertEqual(self.a.peek("CHBAS") if "CHBAS" in self.a.lbl else self.a.mem(0x2F4)[0], 0x58)
+        self.assertGreaterEqual(self.drawn(42), 6)                # Ace
+        self.assertGreaterEqual(self.drawn(66), 6)                # Max
+        self.assertEqual(self.drawn(18), 0)                       # Jake: the sprite
+        im = self.a.screen().astype(int)[Y0:Y0 + 192, 32:352]
+        ace = im[156:176, 2 * 42:2 * 50]
+        self.assertGreater((ace.sum(axis=2) > 150).sum(), 30)     # on the screen
+
+    def test_switching_needs_no_shield(self):
+        self.a.run(1, key=" ")
+        self.assertEqual(self.a.peek("shf"), 0)
+        self.a.run(10)
+        self.assertEqual(self.a.peek("act"), 1)
+        self.assertEqual(list(self.a.mem(self.a.lbl["hsh"], 3)), [3, 3, 3])
+        self.assertEqual(self.a.peek("hph"), 0)                   # Jake: no timer
+        self.assertGreaterEqual(self.drawn(18), 6)                # Jake drawn now,
+        self.assertEqual(self.drawn(42), 0)                       # Ace the sprite
+        self.a.run(60 * 40)
+        self.assertEqual((self.a.peek("hlv"), self.a.peek("dead")), (5, 0))
+
+    def test_max_breaches_and_all_three_go_into_the_hub(self):
+        import test_physics_model as M
+        p = M.Planner(HUB_START)
+        p.press(M.K)
+        p.press(0, 10)
+        p.press(M.K)
+        p.press(0, 10)
+        p.until(lambda s: s.px > 100 and s.vx == 0, M.R, 400)
+        p.press(M.L, 12)
+        p.press(0, 20)
+        M.charge(p, M.R)
+        p.until(lambda s: s.room == HUB and not s.xfer, M.R, 300)
+        self.replay(p.seq + [0] * 10)
+        self.assertEqual(self.a.peek("room"), HUB)
+        self.assertEqual(list(self.a.mem(self.a.lbl["hroom"], 3)), [HUB] * 3)
+        self.assertEqual(self.a.mem(self.a.lbl["rbroke"] + OUTSIDE_HUB)[0], 1)
+        self.assertGreaterEqual(self.drawn(42), 6)                # Jake and Ace,
+        self.assertGreaterEqual(self.drawn(66), 6)                # behind Max
+        self.assertEqual(self.a.mem(0x2000 + 20 * 40)[0] & 0x7F, 127)   # the breach shut behind
+
+    def test_h_toggles_back_to_the_start(self):
+        self.a.run(1, key="h")
+        self.a.run(20)
+        self.assertEqual(list(self.a.mem(self.a.lbl["hroom"], 3)), [r for r, _, _ in START])
+        self.assertEqual(self.a.mem(0x2F4)[0], 0x28)              # the usual characters
+
+
+class NotTogether(RoomBase):
+    """v70: elsewhere the waiting heroes stay undrawn (J's jammer room puts
+    all three in one room too, but it isn't a together room)."""
+    HEROES_AT = JAM_START
+
+    def test_jammer_room_draws_no_waiting_heroes(self):
+        scr = self.a.mem(0x2000, 960)
+        for x in (JAM_START[1][1], JAM_START[2][1]):              # Ace's and Max's cells:
+            cells = [scr[r * 40 + c] & 0x7F for r in range(19, 22) for c in range(x >> 2, (x >> 2) + 3)]
+            self.assertFalse([c for c in cells if 72 <= c < 96], x)   # the room's own (panels)
+        self.assertEqual(self.a.mem(0x2F4)[0], 0x50)              # its own copy (CHARRAM2)
+
+    def test_h_from_the_game_puts_them_outside_the_hub(self):
+        self.a.run(1, key="h")
+        self.a.run(20)
+        self.assertEqual((self.a.peek("room"), list(self.a.mem(self.a.lbl["hroom"], 3))),
+                         (OUTSIDE_HUB, [OUTSIDE_HUB] * 3))

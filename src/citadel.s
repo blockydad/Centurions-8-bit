@@ -27,13 +27,10 @@ SCREEN  = $2000             ; 40 x 24 room characters (960 bytes)
 CHARRAM2 = $5000            ; (v66) the jammer room's own copy (jam.s)
 MAPRAM = $5400              ; (v67) the current room's map, copied from its bank
                             ;  (room_bank) on entering it: what play reads
-CHARRAM = $2800             ; the character set, copied to RAM (waiting heroes
-                            ; are drawn into glyphs 96-119)
-HGLYPH  = 96
-SHOW_WAITING = 0            ; the two waiting heroes drawn in the room? (Josh,
-                            ; after v36: no - the Dominion design is moving to
-                            ; separate missions; space still switches, the next
-                            ; hero appearing where he was last left)
+CHARRAM = $2800             ; the character set, copied to RAM
+CHARRAM3 = $5800            ; (v70) the together rooms' copy (tog.s): the two
+                            ;  waiting heroes drawn into it (TGLYPH.., in place
+                            ;  of the lifts' glyphs - those rooms have none)
 PMG     = $3000             ; player/missile area (2 KB aligned)
 STATUS  = $3000             ; the status line: 40 characters (ANTIC codes) - in
                             ; PMG's unused first pages (v53: not just after the
@@ -49,7 +46,10 @@ BANK_SOUND = 2              ; recorded sounds (played with play paused)
 P0MEM   = PMG + $400        ; single-line players: P0 $3400, P1 $3500, P2 $3600
 P3MEM   = PMG + $700        ; first elevator
 MMEM    = PMG + $300        ; missiles: second elevator
-VOFF    = 32                ; player memory row of the first playfield line
+MAXROOMS = 16               ; (v70) per-room arrays: room slots (was 8)
+VOFF    = 24                ; player memory row of the first playfield line
+                            ; (v70: 24, was 32 - the picture moved up 8 lines,
+                            ;  Josh's TV cut the status bar's second line)
 
 ; ---- movement tuning (8.8 fixed point, pixels per frame at 60 fps) -------
 ; Signed off by Josh after test room v2: change only on request.
@@ -236,7 +236,7 @@ inv:        .res 1          ; frames left blinking after a hit (can't be hit)
 hhp0:       .res 1          ; each hero's hits (the waiting ones)
 hhp1:       .res 1
 hhp2:       .res 1
-rsolved:    .res 8          ; per room: its challenge is done
+rsolved:    .res MAXROOMS          ; per room: its challenge is done
 aiming:     .res 1          ; fire held: 1 arm out (planted, no new jumps), 2 pushed
                             ; up (shoots after UP_GRACE), 3 raised, 4 raised diagonally
 aim_t:      .res 1          ; frames the arm has been out (stops at 255)
@@ -270,10 +270,10 @@ mwin:       .res 1          ;  frames left for the second, opposite push,
 mprev:      .res 1          ;  the stick's side last frame)
 bcol:       .res 1          ; the room's crate: its left column ($FF: none)
 bpush:      .res 1          ; ...frames Max has pushed it towards the next cell
-rbroke:     .res 8          ; per room: its cracked plates are broken
-rcoff:      .res 8          ; per room: cells its crate has been pushed (v48, Josh: it stays put)
+rbroke:     .res MAXROOMS          ; per room: its cracked plates are broken
+rcoff:      .res MAXROOMS          ; per room: cells its crate has been pushed (v48, Josh: it stays put)
 hroom:      .res 3          ; per hero: the room he's in (v55: each his own)
-rsnap:      .res 8          ; per room: kept in SNAP (a hero waits there: its
+rsnap:      .res MAXROOMS          ; per room: kept in SNAP (a hero waits there: its
                             ; lifts and door as left, which enemies are left)
 hsh:        .res 3          ; per hero: shields left (v56)
 hlv:        .res 3          ; per hero: lives left
@@ -290,9 +290,10 @@ s2_x:       .res 1          ;  s_on, s_x, s_y, s_dir - the same distance on
 s2_y:       .res 1          ;  (SK2), so either is s_on,x etc. with X = 0 / SK2
 s2_dir:     .res 1
 jm_hp:      .res 1          ; (v66) the jammer: shots left in it (0: none / destroyed)
-rjd:        .res 8          ; per room: its jammer destroyed
-rdone:      .res 8          ; (v68) per room: its challenge done (rm_chal; way.s)
+rjd:        .res MAXROOMS          ; per room: its jammer destroyed
+rdone:      .res MAXROOMS          ; (v68) per room: its challenge done (rm_chal; way.s)
 CS_LEN = * - cs
+.segment "BSS2"            ; (v70: page 6 is full) - cleared at power-on too
 shut_t:     .res 1          ; (v68) frames till the back door slams shut (the look)
 j_fl:       .res 1          ; (v66, jam.s) the machine's lamps flashing fast: frames
 SK2 = s2_on - s_on
@@ -370,11 +371,12 @@ charset:
 .include "citadel_charset.inc"
 
 .import __SFXDATA_LOAD__, __SFXDATA_RUN__, __SFXDATA_SIZE__
+.import __BSS2_RUN__, __STANDBY_LOAD__, __STANDBY_RUN__, __STANDBY_SIZE__
 .import __RAMCODE_LOAD__, __RAMCODE_RUN__, __RAMCODE_SIZE__
 
 .segment "DLIST"
 dlist:
-        .byte $70, $70, $70             ; 24 blank lines
+        .byte $70, $70                  ; 16 blank lines (v70: was 24)
         .byte $44, <SCREEN, >SCREEN     ; mode 4 + screen address
         .repeat 22
         .byte $04
@@ -435,6 +437,7 @@ start:
         inx
         bne @zp
 @b6:    sta $0600,x                     ; and page 6 (BSS): silent, nothing pending
+        sta __BSS2_RUN__,x              ; (v70: and BSS2)
         inx
         bne @b6
         lda #0                          ; POKEY as the game expects it, whatever
@@ -503,12 +506,16 @@ start:
         ldy #0                          ; (v66) the jammer room's own copy:
 @c2:    lda CHARRAM,y                   ; the same, with its characters in
         sta CHARRAM2,y                  ; place of the lifts' (bank 1 still in)
-        lda CHARRAM + $100,y
-        sta CHARRAM2 + $100,y
+        sta CHARRAM3,y                  ; (v70: and the together rooms' copy:
+        lda CHARRAM + $100,y            ;  their waiting heroes are drawn into
+        sta CHARRAM2 + $100,y           ;  it, in place of the lifts' glyphs)
+        sta CHARRAM3 + $100,y
         lda CHARRAM + $200,y
         sta CHARRAM2 + $200,y
+        sta CHARRAM3 + $200,y
         lda CHARRAM + $300,y
         sta CHARRAM2 + $300,y
+        sta CHARRAM3 + $300,y
         iny
         bne @c2
 @c3:    lda jam_chars,y                 ; (304 bytes: 256 + 48)
@@ -531,6 +538,16 @@ start:
         lda #>__SFXDATA_RUN__
         sta dst+1
         ldx #>(__SFXDATA_SIZE__ + 255)
+        jsr CopyPages
+        lda #<__STANDBY_LOAD__          ; (v70) the standby images too
+        sta ptr
+        lda #>__STANDBY_LOAD__
+        sta ptr+1
+        lda #<__STANDBY_RUN__
+        sta dst
+        lda #>__STANDBY_RUN__
+        sta dst+1
+        ldx #>(__STANDBY_SIZE__ + 255)
         jsr CopyPages
         lda #4                          ; code run from RAM (v56: bank 4)
         sta CARTBANK
@@ -1476,10 +1493,10 @@ OOF_BYTES  = 1001           ; 2002 samples = 4004 lines (tools/citadel/make_soun
 ; the idle lines' jobs (OofJob): a sample every 2 lines, or 3 now and then
 ; (on the busiest lines the loop's work runs over) - so each job has a
 ; window of lines (VCOUNT: line / 2), checked in every idle slot:
-OOF_V0     = 112            ; the status line's set-up: lines 224-227 (blank;
-                            ;  its text from 228)
-OOF_V1     = 4              ; the room back, in two halves: lines 8-29 (blank,
-OOF_V1E    = 15             ;  the playfield from 32)
+OOF_V0     = 108            ; the status line's set-up: lines 216-219 (blank;
+                            ;  its text from 220; v70: all 8 lines higher)
+OOF_V1     = 4              ; the room back, in two halves: lines 8-19 (blank,
+OOF_V1E    = 10             ;  the playfield from 24; v70)
 OOF_SYNC   = 50             ; start on line 100 (VCOUNT 50): ends on line 174,
                             ; 15 frames on, well before the VBI at 248
 PlayOof:
@@ -2738,6 +2755,11 @@ ShaftClear:
 @ok:    lda #0
         rts
 
+.segment "BANK0"
+; (v70: the waiting heroes' drawing moved to bank 0 - the fixed bank was
+; full; it runs in play only, with bank 0 in. Drawn again since v70, in the
+; rooms all three share: rm_tog.)
+;
 ; EraseHeroes: put the room's own cells back where the two waiting heroes
 ; are drawn.
 EraseHeroes:
@@ -2751,6 +2773,8 @@ EraseHeroes:
         jmp EraseHero
 
 EraseHero:
+        jsr TogHere                     ; (v70: only in a together room, and
+        bne @x                          ;  only a hero waiting in it)
         jsr HeroCells
         lda #0
         sta jj
@@ -2823,7 +2847,8 @@ RowPtrs:
         sta rptr+1
         rts
 
-; GlyphPtr: A = glyph number (0-127) -> cptr = its 8 bytes in CHARRAM
+; GlyphPtr: A = glyph number (0-127) -> cptr = its 8 bytes in CHARRAM3
+; (v70: the together rooms' own character set)
 GlyphPtr:
         pha
         asl
@@ -2837,7 +2862,7 @@ GlyphPtr:
         lsr
         lsr
         clc
-        adc #>CHARRAM
+        adc #>CHARRAM3
         sta cptr+1
         rts
 
@@ -2846,20 +2871,19 @@ GlyphPtr:
 ; his pixels laid over it. The standby images come pre-shifted for each of
 ; the 4 pixel offsets in a cell (make_assets.py), so this fits in a frame.
 DrawHero:
-.if SHOW_WAITING = 0
-        rts                             ; (not drawn - Josh, after v36)
-.endif
-.assert SHOW_WAITING = 0, error, "the standby images are parked in bank 3 (v41), unreadable in play: move them back to bank 0 first"
-        jsr HeroCells
+        jsr TogHere                     ; (v70: only in a together room, and
+        beq @in                         ;  only a hero waiting in it)
+        rts
+@in:    jsr HeroCells
         lda slot                        ; the slot's 12 glyphs: gb, cbase
         beq @g0
-        lda #HGLYPH + 12
-        ldx #<(CHARRAM + (HGLYPH + 12) * 8)
-        ldy #>(CHARRAM + (HGLYPH + 12) * 8)
+        lda #TGLYPH + 12
+        ldx #<(CHARRAM3 + (TGLYPH + 12) * 8)
+        ldy #>(CHARRAM3 + (TGLYPH + 12) * 8)
         bne @g1
-@g0:    lda #HGLYPH
-        ldx #<(CHARRAM + HGLYPH * 8)
-        ldy #>(CHARRAM + HGLYPH * 8)
+@g0:    lda #TGLYPH
+        ldx #<(CHARRAM3 + TGLYPH * 8)
+        ldy #>(CHARRAM3 + TGLYPH * 8)
 @g1:    sta gb
         sta kk
         stx cbase
@@ -2986,6 +3010,21 @@ NextSlotGlyph:
 @x:     rts
 
 times24: .byte 0, 24, 48, 72
+
+; TogHere (v70): Z set if hero hh waits in this room and it's a together
+; room (rm_tog) - the only rooms where the waiting heroes are drawn
+TogHere:
+        ldx room
+        lda rm_tog,x
+        beq @no
+        ldx hh
+        lda hroom,x
+        cmp room
+        rts
+@no:    lda #1
+        rts
+
+.segment "CODE"
 
 ; ---------------------------------------------------------------------------
 ReadInput:
@@ -4878,3 +4917,4 @@ init:   rts
 .include "crumble.s"
 .include "jam.s"
 .include "way.s"
+.include "tog.s"

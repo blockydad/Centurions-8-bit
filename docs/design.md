@@ -284,6 +284,10 @@ tentative - details to tinker with):**
   countdown starting, the three doors sealing, all three through; v71
   the briefing (placeholder text). Until step 6's Continue screen, a
   sealed-out Centurion ends on a plain game-over placeholder.
+- **Three in one room, v70 (Claude, per the build plan above):** the
+  waiting two as background characters in the room's colours, in the
+  together rooms only. No shields there (no enemies; Claude's reading -
+  Josh to confirm).
 - **Open (Josh, 2026-12-12): three Centurions on one screen** - before
   v69, and for the Doc Terror battle (Josh is brainstorming it). Limit:
   4 one-colour players; each Centurion is 3 overlaid, so one fits as
@@ -1605,6 +1609,37 @@ third time, escalating per encounter) is retired.
      thirds of a v54 draft's 1% came just from drawing the text line).
      Josh to judge by ear; fallback: v53's blank bar.
      Barrier moved to bank 0 (fixed bank full again).
+   - **v70: the picture 8 lines higher; outside the hub; Max's breach**
+     (`dist/citadel_room_test_v70.car`). Josh (after v69, on his 800XL and
+     Sony TV): the status bar's second line was cut off at the bottom
+     right - one big build with this, three Centurions in one room, the
+     room outside the hub and Max's breach. (1) The display list starts
+     with 2 x $70 (16 blank lines, was 24): everything 8 lines higher, the
+     spare space split top and bottom. Player memory row = 24 + y (VOFF;
+     CLAUDE.md's verified fact updated, the screenshot test re-checks it);
+     the oof's set-up windows, the test hall's DLI line and ST_ROW follow.
+     (2) Together rooms (rooms.py "together"; tog.s): outside the hub (room
+     8) and the hub (room 9, a placeholder). H puts all three outside the
+     hub (H again: back where the game starts them). The two waiting
+     Centurions are drawn into the room as background characters, in the
+     room's colours (the old standby drawing, DrawHero - back from bank 3,
+     its images copied to RAM at power-on), into the room's own copy of
+     the character set (CHARRAM3, made at power-on; codes 72-95, the lifts'
+     - a together room has no lifts). Claude's reading, for Josh to
+     confirm: no enemies in these rooms (the perimeter drones are down),
+     so a switch there is at once - no shield forms, none is used, no
+     timer runs for the one left waiting. (3) The breach: the hub's outer
+     wall has a cracked lower part (C, 6 rows: only Max's charge breaks
+     it); the door into the hub is beyond it. Through it all three go in
+     together (TogFollow: the other two TOG_GAP = 24 px behind him); the
+     breach shuts behind them (the hub's back door). The hub itself - its
+     three doors, the lift, the countdown and the doors sealing - is next.
+     Mirrored in the model (TOG_GAP, together switching and following);
+     reach tests for the new rooms (outside: Max; hub: all three).
+     Housekeeping: per-room arrays 16 slots (were 8; the model's fields
+     too); page 6 was full - the variables after the model's block moved to
+     BSS2 ($6800); the waiting heroes' drawing code moved from the fixed
+     bank to bank 0 (play only) to make room.
    - **v69: the two-line status bar and energy** (`dist/citadel_room_test_v69.car`).
      (1) The status line gets a second line (display list: one more mode 2
      line, STATUS2 = STATUS + 40; 228 -> 236 screen lines, to check on

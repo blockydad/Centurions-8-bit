@@ -865,8 +865,8 @@ lines.append("arrive: .byte " + ",".join(str(v) for v in ARRIVE["left"] + ARRIVE
 lines.append("; standby images (waiting heroes): per hero, facing and pixel offset")
 lines.append("; in the cell (0-3), 20 rows of 3 values + 3 masks (one byte per cell,")
 lines.append("; 4 px x 2 bits)")
-lines.append('.segment "BANK3"      ; (v41: parked here, out of bank 0 - the waiting')
-lines.append("                      ; heroes aren't drawn, SHOW_WAITING = 0)")
+lines.append('.segment "STANDBY"    ; (v70: copied to RAM at power-on - the waiting heroes')
+lines.append("                      ; are drawn again, in the rooms all three share)")
 _sb = []
 for h, _ in HEROES:
     for mirror in (False, True):
@@ -889,7 +889,7 @@ lines.append('.segment "RODATA"')
 lines.append("sb_lo: .byte " + ",".join(f"<{n}" for n in _sb))
 lines.append("sb_hi: .byte " + ",".join(f">{n}" for n in _sb))
 lines.append(f"NROOMS = {len(ROOMS)}")
-assert len(ROOMS) <= 8                      # rsolved has 8 slots
+assert len(ROOMS) <= 16                     # rsolved etc. have 16 slots (v70)
 lines.append(f"BARRIER = {BARRIER}")
 lines.append(f"CRACKED = {CRACKED}")
 lines.append(f"CRUMBLE = {CRUMBLE}   ; its three breaking stages: CRUMBLE..CRUMBLE+2")
@@ -1074,6 +1074,9 @@ cols["rm_bdr"] = [min(door_rows(r, r["back"])) if r["back"] else 0 for r in ROOM
 cols["rm_bdn"] = [len(door_rows(r, r["back"])) if r["back"] else 0 for r in ROOMS]
 cols["rm_bsol"] = [r["crate"]["solved"] if r.get("crate") else 0 for r in ROOMS]
 cols["rm_jam"] = [1 if room.get("jammer") else 0 for room in ROOMS]
+# (v70) the rooms all three share (outside the hub, the hub): the waiting
+# two drawn in, no shields or timers, all three through a door together
+cols["rm_tog"] = [1 if room.get("together") else 0 for room in ROOMS]
 for k, vals in list(cols.items()) + list(lcols.items()):
     lines.append(f"{k}: .byte " + ",".join(str(v) for v in vals))
 # (v67) the rooms' maps live in more than one bank: the path's rooms in
@@ -1083,7 +1086,7 @@ for k, vals in list(cols.items()) + list(lcols.items()):
 ROOM_BANKS = []
 _n_path = 0
 for _r in ROOMS:
-    if not _r["exits"]:
+    if not _r["exits"] or _r.get("test"):       # (v70: and the test rooms with doors)
         ROOM_BANKS.append(5)
     else:
         ROOM_BANKS.append(0 if _n_path < 8 else 6 + (_n_path - 8) // 8)
@@ -1174,7 +1177,8 @@ _bands = _TH["bands"]
 assert _bands[0][0] == 0 and all(b[0] % 8 == 0 for b in _bands) and len(_bands) == 3
 lines.append("band_dlrow: .byte " + ",".join(str(b[0] // 8 - 1) for b in _bands[1:]) + "   ; rows with a DLI")
 lines.append("band_col: .byte " + ",".join(f"${b[1]:02X}" for b in _bands))
-lines.append(f"DLV = {(_bands[1][0] + _bands[2][0]) // 4 + 16}   ; (VCOUNT between the two band DLIs)")
+VOFF = 24                                          # (v70) player memory row of playfield line 0
+lines.append(f"DLV = {(_bands[1][0] + _bands[2][0]) // 4 + VOFF // 2}   ; (VCOUNT between the two band DLIs)")
 _ens = [(k, e) for k, b in enumerate(_bands) for e in b[2]]
 _SHAPES = {
     "skimmer": [[0b00111100, 0b01111110, 0b11011011, 0b11111111, 0b01111110, 0b00100100, 0b01000010, 0b00000000],
@@ -1205,6 +1209,17 @@ lines.append("th_lay: .byte " + ",".join(str(v) for v in [r for r, _, _ in _tl] 
 _jl = [(_jh[0], _JH["spawn"][0] + 24 * k, _JH["spawn"][1]) for k in range(3)]
 lines.append("jh_lay: .byte " + ",".join(str(v) for v in [r for r, _, _ in _jl] + [x for _, x, _ in _jl] + [y for _, _, y in _jl]))
 lines.append(f"JAM_HALL = {_jh[0]}")
+# (v70) outside the hub, as H puts the heroes there (and H again: back)
+from rooms import HUB_START, OUTSIDE_HUB, HUB, TOG_GAP
+lines.append('.segment "BANK0"      ; (v70: read only in play)')
+lines.append("hb_lay: .byte " + ",".join(str(v) for v in [r for r, _, _ in HUB_START] + [x for _, x, _ in HUB_START]
+                                          + [y for _, _, y in HUB_START]))
+lines.append('.segment "RAMCODE"')
+lines.append(f"OUTSIDE_HUB = {OUTSIDE_HUB}")
+lines.append(f"HUB = {HUB}")
+lines.append(f"TOG_GAP = {TOG_GAP}")
+lines.append(f"TGLYPH = {LIFTG}   ; (v70) the waiting heroes' glyphs in a together room's character set (the lifts' codes)")
+assert LIFTG + 24 <= 116
 lines.append(f"SHUT = {SHUT}   ; (v68) a shut back door's character")
 lines.append(f"JAM_Y = {JAM_Y}   ; the jammer's light glyphs: yellow, white-grey")
 lines.append(f"JAM_W = {JAM_W}")
@@ -1317,7 +1332,7 @@ lines.append("st_heart: .byte " + ",".join(
     f"${sum(1 << (7 - c) for c, on in enumerate(_clocks(r)) if on):02X}" for r in _HEART))
 lines.append(".segment \"RODATA\"")
 lines.append("st_hpos: .byte " + ",".join(str(48 + 4 * k) for k in _hearts) + ", 48   ; HPOSP0-3")
-lines.append(f"ST_ROW = {32 + 192 + 4}         ; its first line's row in player memory (VOFF + y; 4 blank lines first, v54)")
+lines.append(f"ST_ROW = {VOFF + 192 + 4}         ; its first line's row in player memory (VOFF + y; 4 blank lines first, v54)")
 lines.append("COL_STATBG = $90       ; status line: deep blue...")
 lines.append("COL_STATFG = $0C       ; ...light text")
 lines.append("COL_STHEART = $40      ; hearts' sprites: red (the icon: red hue, the text's brightness)")

@@ -21,8 +21,9 @@ numbered, linear instructions whenever something is needed from him.
   `python3 -m unittest discover -s tests -v`. Tests drive the real cartridge
   on a headless 800XL through `tools/bin/a8run` (atari800 as a library,
   built by `tools/setup_toolchain.sh`; see `tools/harness/a8.py`).
-- **Verified hardware facts:** with a display list starting with 3 × $70,
-  single-line player memory row = 32 + y; HPOS = 48 + x (x in mode-4 pixels).
+- **Verified hardware facts:** with a display list starting with 2 × $70
+  (v70; was 3 × $70 and row 32 + y), single-line player memory row = 24 + y;
+  HPOS = 48 + x (x in mode-4 pixels).
   Checked by screenshot in `tests/test_citadel_physics.py`.
 - **Movement model:** `tools/citadel/physics_model.py` is an exact Python
   copy of Jake's 6502 movement code; `tests/test_physics_model.py` proves it

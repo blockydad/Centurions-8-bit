@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "tools", "citadel"))
 from a8 import Atari as _Atari  # noqa: E402
 import physics_model as pm  # noqa: E402
 import reach  # noqa: E402
-from rooms import ROOMS, START, TEST_START, CAVE_START, JAM_START  # noqa: E402
+from rooms import ROOMS, START, TEST_START, CAVE_START, JAM_START, HUB_START, OUTSIDE_HUB, HUB, TOG_GAP  # noqa: E402
 
 
 def Atari(*args, heroes=TEST_START, **kw):
@@ -33,16 +33,16 @@ L, R, U, D, K, F = pm.LEFT, pm.RIGHT, pm.UP, pm.DOWN, pm.KEY, pm.FIRE
 # the combat block ('cs' in page 6), in order
 CFIELDS = ["locked", "d_hp", "d_x", "d_y", "d_wp", "d_flash", "d_boom",
            "e_on", "e_x", "e_y", "e_vx", "e_vy", "e_cd", "s_on", "s_x", "s_y", "s_dir",
-           "fprev", "fedge", "hp", "inv", "hhp0", "hhp1", "hhp2"] + [f"rsolved{i}" for i in range(8)] + [
+           "fprev", "fedge", "hp", "inv", "hhp0", "hhp1", "hhp2"] + [f"rsolved{i}" for i in range(16)] + [
            "aiming", "aim_t", "pend", "upedge", "oof", "bar_d",
            "slam", "slam_t", "wv_l", "wv_r", "wl_on", "wr_on", "wv_y", "wv_t",
            "sn_on", "sn_x", "sn_dir", "sn_boom", "sn_leg", "sn_wait", "kick", "kdir",
-           "charge", "cdir", "mback", "mwin", "mprev", "bcol", "bpush"] + [f"rbroke{i}" for i in range(8)] + [
-           f"rcoff{i}" for i in range(8)] + [f"hroom{i}" for i in range(3)] + [f"rsnap{i}" for i in range(8)] \
+           "charge", "cdir", "mback", "mwin", "mprev", "bcol", "bpush"] + [f"rbroke{i}" for i in range(16)] + [
+           f"rcoff{i}" for i in range(16)] + [f"hroom{i}" for i in range(3)] + [f"rsnap{i}" for i in range(16)] \
     + [f"{f}{i}" for f in ("hsh", "hlv", "hph", "hst") for i in range(3)] + ["afr", "shf", "shd", "rng",
                                                                      "s2_on", "s2_x", "s2_y", "s2_dir",
-                                                                     "jm_hp"] + [f"rjd{i}" for i in range(8)] \
-    + [f"rdone{i}" for i in range(8)]
+                                                                     "jm_hp"] + [f"rjd{i}" for i in range(16)] \
+    + [f"rdone{i}" for i in range(16)]
 LEDGE_D_TOP = 72
 
 
@@ -1256,6 +1256,43 @@ class ModelMatchesCartridge(unittest.TestCase):
         p.press(0, 4)
         real = self.check(p.seq, "the crate stays put")
         self.assertEqual((real.bcol, real.rcoff5), (12, 0))
+
+    def test_v70_outside_the_hub_switching_needs_no_shield(self):
+        """v70 (Dominion step 5): outside the hub all three stand together;
+        no enemies there, so a switch is at once - no shield forms, none is
+        used, and no away timer runs for the one left waiting."""
+        p = Planner(HUB_START)
+        self.assertEqual((p.s.room, p.s.act), (OUTSIDE_HUB, 0))
+        p.press(K)
+        self.assertEqual(p.s.shf, 0)                       # no shield forming
+        p.press(0, 10)
+        self.assertEqual(p.s.act, 1)
+        p.press(0, 60 * 40)                                # (longer than a shield holds)
+        self.assertEqual((p.s.hsh0, p.s.hph0, p.s.hst0, p.s.hlv0), (pm.SHIELDS, 0, 0, pm.LIVES))
+        self.check(p.seq[:400], "outside the hub: switch", layout=HUB_START)
+
+    def test_v70_max_breaches_the_hub_and_all_three_go_in(self):
+        """v70: switched to Max, his charge breaks the hub's cracked wall;
+        through it, all three come into the hub together - the other two
+        TOG_GAP px apart behind him."""
+        p = Planner(HUB_START)
+        p.press(K)
+        p.press(0, 10)
+        p.press(K)
+        p.press(0, 10)
+        self.assertEqual(p.s.act, 2)                       # Max
+        p.until(lambda s: s.px > 100 and s.vx == 0, R, 400)   # (up against the cracked wall,
+        p.press(L, 12)                                     #  then a step back: a run-up)
+        p.press(0, 20)
+        self.assertEqual((p.s.room, p.s.rbroke8), (OUTSIDE_HUB, 0))
+        charge(p, R)
+        p.until(lambda s: s.room == HUB and not s.xfer, R, 300)
+        p.press(0, 5)
+        self.assertEqual([getattr(p.s, f"hroom{k}") for k in range(3)], [HUB] * 3)
+        self.assertEqual((p.s.hx0, p.s.hx1), (18 + TOG_GAP, 18 + 2 * TOG_GAP))   # Jake, then Ace
+        self.assertEqual(p.s.hy0, 156)
+        real = self.check(p.seq + random_inputs(70, 300), "the breach into the hub + seed 70", layout=HUB_START)
+        self.assertEqual(real.room, HUB)
 
     def test_max_charge_needs_back_then_forward(self):
         """Forward alone, or back then forward too late (past CHARGE_WIN

@@ -20,10 +20,11 @@
 
 .segment "RAMCODE"
 
-; The display list (copied from dlist; 3 x 8 blank lines, 24 rows of mode
-; 4, 4 blank lines, the status line's two lines). Row r's instruction: dlram + 5 + r
+; The display list (copied from dlist; 2 x 8 blank lines (v70: was 3), 24 rows of mode
+; 4, 4 blank lines, the status line's two lines). Row r's instruction: DLROW + r
 ; (r = 1..23). It mustn't cross a 1 KB boundary (ANTIC).
-dlram:  .byte $70, $70, $70
+dlram:  .byte $70, $70
+DLROW = dlram + 4           ; (v70) row r's instruction: DLROW + r (r >= 1)
         .byte $44, <SCREEN, >SCREEN
         .repeat 22
         .byte $04
@@ -83,20 +84,21 @@ HallEnter:
         lda rm_pf2,x
         sta COLOR2
         ldx #21                         ; rows 1..22: no DLI
-@c:     lda dlram + 6,x
+@c:     lda DLROW + 1,x
         and #$7F
-        sta dlram + 6,x
+        sta DLROW + 1,x
         dex
         bpl @c
         jsr JamEnter                    ; (v66, jam.s: a jammer room's set-up)
+        jsr TogEnter                    ; (v70, tog.s: a together room's characters)
         ldx room                        ; (v65: the halls)
         lda rm_hall,x
         beq @x
         lda #$84
         ldx band_dlrow
-        sta dlram + 5,x
+        sta DLROW,x
         ldx band_dlrow + 1
-        sta dlram + 5,x
+        sta DLROW,x
         ldx #NGUNS - 1
 @g:     lda #$FF
         sta g_x,x
@@ -374,8 +376,11 @@ HallKey:
         lda CH
         and #$3F
         cmp #$01                        ; (J: the jammer hall, v65)
-        bne @nj
+        bne @nh
         jmp JamKey
+@nh:    cmp #$39                        ; (H: outside the hub, v70)
+        bne @nj
+        jmp HubKey
 @nj:    cmp #$2D                        ; (T)
         bne @x
         lda #$FF

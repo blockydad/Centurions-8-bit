@@ -58,6 +58,9 @@ shbt:   .res 1
 
 ; SwitchGo: with a shield left, it forms first (Forming); else at once
 SwitchGo:
+        ldy room                        ; (v70: a together room - no enemies:
+        lda rm_tog,y                    ;  no shield needed)
+        bne SwitchNow
         ldx act
         lda hsh,x
         beq SwitchNow
@@ -85,6 +88,9 @@ SwitchNow:
         sta hface0,x
         lda hp
         sta hhp0,x
+        ldy room                        ; (v70: a together room - he waits
+        lda rm_tog,y                    ;  there unshielded, no timer: no
+        bne @tog                        ;  enemies)
         lda hsh,x
         beq @bare
         dec hsh,x
@@ -96,7 +102,11 @@ SwitchNow:
         sta hph,x
         lda #EXPOSE_S * 2
 @set:   sta hst,x
-        jsr NextHero
+        jmp @nx
+@tog:   lda #0
+        sta hph,x
+        beq @set
+@nx:    jsr NextHero
         stx act
         lda #0
         sta shd
@@ -218,13 +228,14 @@ SNAP_ZP = * - snap_a
 SNAP_N = * - snap_a
 .assert SNAP_N <= 16, error, "a room keeps at most 16 bytes"
 .assert >locked = 6 && >d_hp = 6 && >bar_d = 6 && >sn_on = 6, error, "snap_a: page 6 assumed"
-.assert NROOMS <= 8, error, "SNAP holds 8 rooms"
+.assert NROOMS <= MAXROOMS && MAXROOMS * 16 <= $100, error, "SNAP holds 16 rooms"
 
 ; GoRoom: A = the room the hero in control goes to. The room he leaves is
 ; kept (rsnap) if another hero waits in it; the new one is set up - as it
 ; was kept, its enemies put back, if it was - and drawn over the next 6
 ; frames with the picture off, play paused (Transfer).
-GoRoom: pha
+GoRoom: jsr TogFollow                   ; (v70: from a together room, the
+        pha                             ;  other two come along; A kept)
         ldx act
         jsr NextHero
         lda hroom,x
@@ -396,7 +407,7 @@ Gap:    lda (ptr),y
 ; Place (tests: 'warp' set): the heroes anew where hroom, hx, hy, hface
 ; say - Jake in control, shields and lives full, no room kept, his room set
 ; up and drawn afresh.
-Place:  ldx #7
+Place:  ldx #MAXROOMS - 1                ; (v70: 16 room slots)
         lda #0
         sta warp
 @r:     sta rsnap,x
