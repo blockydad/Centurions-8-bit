@@ -405,6 +405,18 @@ tentative - details to tinker with):**
   life/energy by collecting energy cells. Bake them into **every phase**
   (hero missions, Dominion Descent, solo paths) so they can enter the
   final battle with a healthy cushion. Open: how energy relates to lives.
+  Correction (Josh): a drone or sentry hit doesn't kill outright - a hero
+  takes two (HERO_HP = 2), the next zaps him. (The Gemini document in the
+  repo, "centurions game.pdf", is the FastBasic debugging chat; its only
+  trace of cells is a "CELLS 0/3" counter in that attempt's status line.)
+  **Josh: energy meters, one per Centurion, with energy cells** (agreed).
+  Status-line mock-ups (status0-2): (1) one line, a 3-character bar after
+  each name - the line is then full, bars in the text colour; (2) a second
+  status line of 6-character bars in each hero's colour (sprites under
+  them, as under the hearts today) - 8 more screen lines at the bottom
+  (228 -> 236 lines; within what ANTIC can show, but near the edge of
+  what a TV shows). Both: a tick at the normal maximum (8 in the mock-ups),
+  cells padding past it (to 12). Josh to pick; numbers still open.
 - Shields last a limited time; near expiry a warning along the top or
   bottom of the screen says another Centurion is about to be exposed and
   should be switched to.
