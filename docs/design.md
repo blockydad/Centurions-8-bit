@@ -4,7 +4,8 @@
 after its final mission - more its own concept than the show's slogan.
 (Was "Centurions: Power Xtreme". "Power Xtreme!" stays the heroes' call,
 as in the beam-in.) Open: the title screen's "POWER XTREME" subtitle
-becomes "DOMINION DESCENT" (Claude's reading, for Josh to confirm).
+probably becomes "DOMINION DESCENT" (Josh: likely, but he's thinking
+about how it should look first - not settled).
 
 A 64 KB game for the Atari 8-bit family. **Minimum machine: stock Atari 800XL**
 (64 KB RAM, NTSC primary, PAL should still run). Distributed as a 64 KB
