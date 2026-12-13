@@ -423,6 +423,12 @@ tentative - details to tinker with):**
   box). The red hearts are the only colour on the status bar besides
   shades of blue - except the countdown, which keeps flashing red in its
   last minute (Josh: it stays).
+  **Energy numbers (Josh, 2026-12-12; to retune once the whole game
+  plays):** normal maximum 8 units; a drone or sentry hit -2, a boss hit
+  -4 (Centurions twice as tough as before: four drone hits, not two);
+  each energy cell +2, padding up to 12. Bar empty = a life lost (as the
+  zap today); other deaths (long falls, the shut barrier, lift crushes)
+  stay instant.
 - Shields last a limited time; near expiry a warning along the top or
   bottom of the screen says another Centurion is about to be exposed and
   should be switched to.
