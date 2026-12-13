@@ -1657,7 +1657,8 @@ third time, escalating per encounter) is retired.
      Housekeeping: per-room arrays 16 slots (were 8; the model's fields
      too); page 6 was full - the variables after the model's block moved to
      BSS2 ($6800); the waiting heroes' drawing code moved from the fixed
-     bank to bank 0 (play only) to make room.
+     bank to bank 0 (play only) to make room. Josh (800XL, Sony TV): the
+     status bar is fully visible now.
    - **v69: the two-line status bar and energy** (`dist/citadel_room_test_v69.car`).
      (1) The status line gets a second line (display list: one more mode 2
      line, STATUS2 = STATUS + 40; 228 -> 236 screen lines, to check on
