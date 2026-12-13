@@ -393,8 +393,18 @@ tentative - details to tinker with):**
   whole width of his 3 rows).
   Notes: lunges and the flying fist move in 4-px steps (fine at those
   speeds); each pose (claw spin, hammer swing) is another 4 x 3
-  character drawing (12 characters each). Still open: what a boss's hit
-  costs a Centurion; the timing and tells (telegraphing) of each attack.
+  character drawing (12 characters each).
+  **Tells (Josh, 2026-12-12):** before each Doc Terror attack, one of his
+  eyes flashes briefly, with a sound (cyborg). Before each Hacker attack,
+  he vibrates in place briefly.
+  **Boss hits cost a Centurion double a drone's or sentry's** (Josh).
+  Open: today a drone bomb or sentry hit kills outright (one life), and
+  there is no energy meter - so "double" needs one (see Energy cells).
+- **Energy cells (Josh, 2026-12-12; an early idea, not in these notes
+  until now):** throughout the game the Centurions can pad their
+  life/energy by collecting energy cells. Bake them into **every phase**
+  (hero missions, Dominion Descent, solo paths) so they can enter the
+  final battle with a healthy cushion. Open: how energy relates to lives.
 - Shields last a limited time; near expiry a warning along the top or
   bottom of the screen says another Centurion is about to be exposed and
   should be switched to.
