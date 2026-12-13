@@ -283,6 +283,19 @@ tentative - details to tinker with):**
   reused band by band: all three Centurions in full colour. Mock-ups
   first - but **before them (Josh): talk through Crystal Kane's briefing**
   (what it involves, how it flows into this cut scene).
+- **Dominion Descent's briefing (Josh, 2026-12-13):** no set length. Text
+  "typed" onto the screen, with a portrait of Crystal Kane whose mouth
+  moves; ideally music. She tells them: Sky Vault delivered an EMP to
+  Dominion's entrance that disabled all perimeter defences - the chance to
+  breach the fortress and infiltrate it; the perimeter is down but the
+  interior defences are expected to be intact - expect danger and
+  difficulty (wording TBD). Their mission: fight through Doc Terror's
+  interior defences to his inner citadel (word not settled) and take him
+  out, with Hacker. **Nothing about the self-destruct:** they learn it in
+  the breach-and-hub cut scene, which raises the urgency. Open: how the
+  pages advance (fire, or on their own) and whether it can be skipped;
+  how it hands over to the cut scene; the script's wording (Claude can
+  draft).
 - **The hub, decided (Josh, 2026-12-12, before step 5):** its third
   door is up top, reached by a lift (the other two in the side walls).
   The doors are theatre: any Centurion may take any door, one each (a
