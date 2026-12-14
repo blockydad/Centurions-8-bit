@@ -147,25 +147,24 @@ if SUBTITLE == "dominion":
     # fire-engine-red-to-maroon with a thin yellow outline (1 px at the
     # sides, 2 rows above and below - it looks even at the 2:1 pixel);
     # letter counters stay background. The big X as before, yellow.
-    # bold block letters, 14 rows tall: verticals 2 px, horizontals 3 rows
-    # (even at the 2:1 pixel); each letter a list of rectangles
-    # (x0, x1, y0, y1), inclusive
+    # bold block letters, 12 rows tall (v11, Josh: smaller): verticals 2 px,
+    # horizontals 2 rows; each letter a list of rectangles (x0, x1, y0, y1),
+    # inclusive. D and O 7 px wide: a 3 px counter, lined in yellow inside.
+    LH = 12
     GLYPH = {
-        "D": (7, [(0, 1, 0, 13), (0, 4, 0, 2), (0, 4, 11, 13), (5, 6, 2, 11), (4, 5, 1, 12)]),
-        "O": (7, [(1, 5, 0, 2), (1, 5, 11, 13), (0, 1, 1, 12), (5, 6, 1, 12)]),
-        "M": (9, [(0, 1, 0, 13), (7, 8, 0, 13), (2, 2, 1, 5), (3, 3, 3, 7), (4, 4, 5, 9),
-                  (5, 5, 3, 7), (6, 6, 1, 5)]),
-        "I": (4, [(0, 3, 0, 2), (0, 3, 11, 13), (1, 2, 0, 13)]),
-        "N": (8, [(0, 1, 0, 13), (6, 7, 0, 13), (2, 2, 1, 5), (3, 3, 3, 8), (4, 4, 6, 11),
-                  (5, 5, 9, 12)]),
-        "E": (7, [(0, 1, 0, 13), (0, 6, 0, 2), (0, 5, 6, 8), (0, 6, 11, 13)]),
-        "S": (7, [(1, 6, 0, 2), (0, 1, 1, 7), (1, 5, 6, 8), (5, 6, 6, 12), (0, 5, 11, 13)]),
-        "C": (7, [(1, 6, 0, 2), (0, 1, 1, 12), (1, 6, 11, 13)]),
-        "T": (6, [(0, 5, 0, 2), (2, 3, 0, 13)]),
+        "D": (7, [(0, 1, 0, 11), (0, 4, 0, 1), (0, 4, 10, 11), (5, 6, 2, 9), (4, 5, 1, 10)]),
+        "O": (7, [(1, 5, 0, 1), (1, 5, 10, 11), (0, 1, 1, 10), (5, 6, 1, 10)]),
+        "M": (7, [(0, 1, 0, 11), (5, 6, 0, 11), (2, 2, 1, 4), (3, 3, 3, 6), (4, 4, 1, 4)]),
+        "I": (4, [(0, 3, 0, 1), (0, 3, 10, 11), (1, 2, 0, 11)]),
+        "N": (6, [(0, 1, 0, 11), (4, 5, 0, 11), (2, 2, 1, 6), (3, 3, 5, 10)]),
+        "E": (5, [(0, 1, 0, 11), (0, 4, 0, 1), (0, 3, 5, 6), (0, 4, 10, 11)]),
+        "S": (5, [(1, 4, 0, 1), (0, 1, 1, 6), (1, 3, 5, 6), (3, 4, 5, 10), (0, 3, 10, 11)]),
+        "C": (5, [(1, 4, 0, 1), (0, 1, 1, 10), (1, 4, 10, 11)]),
+        "T": (6, [(0, 5, 0, 1), (2, 3, 0, 11)]),
     }
     def _pix(word):
         width = sum(GLYPH[c][0] for c in word) + len(word) - 1
-        out = np.zeros((14, width), bool)
+        out = np.zeros((LH, width), bool)
         x = 0
         for ch in word:
             w, rects = GLYPH[ch]
@@ -173,29 +172,40 @@ if SUBTITLE == "dominion":
                 out[c:d + 1, x + a:x + b + 1] = True
             x += w + 1                                    # 1 px between letters
         return out
-    WROW = 57                                             # the words' top row
+    # (v11, Josh: even space between the logo and Max's head) the logo's
+    # lowest row over the middle is 50, Max's head starts at row 80: the
+    # subtitle is centred on row 65
+    MIDROW = 65
+    WROW = MIDROW - LH // 2                               # the words' top row
+    XH = 9                                                # the X: rows MIDROW - XH .. MIDROW + XH - 1
     _xc = W / 2
     wd, wc = _pix("DOMINION"), _pix("DESCENT")
     xpx = 80                                              # the X's centre column
-    GAP = 4                                               # px between a word and the X's centre stroke ends
+    GAP = 3                                               # px between a word and the X's centre stroke ends
     at = np.zeros((192, 160), bool)
-    x0 = xpx - 6 - GAP - wd.shape[1]
-    at[WROW:WROW + 14, x0:x0 + wd.shape[1]] = wd
-    x1 = xpx + 6 + GAP
-    at[WROW:WROW + 14, x1:x1 + wc.shape[1]] = wc
+    x0 = xpx - 4 - GAP - wd.shape[1]
+    at[WROW:WROW + LH, x0:x0 + wd.shape[1]] = wd
+    x1 = xpx + 4 + GAP
+    at[WROW:WROW + LH, x1:x1 + wc.shape[1]] = wc
     # outline: only on the outside of the letters (counters stay background)
     from scipy import ndimage as _nd
     near = np.zeros_like(at)
     for dy in (-2, -1, 0, 1, 2):
         for dx in (-1, 0, 1):
             near |= np.roll(np.roll(at, dy, 0), dx, 1)
+    # (v11, Josh) the counters (inside the Ds and Os) lined in yellow too:
+    # 1 px at the sides, 1 row at the top and bottom
+    inner = np.zeros_like(at)
+    for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)):
+        inner |= np.roll(np.roll(at, dy, 0), dx, 1)
     lab, _n = _nd.label(~at)
     outside = lab == lab[0, 0]
-    edge = near & ~at & outside
+    edge = (near & ~at & outside) | (inner & ~at & ~outside)
     _x = Image.new("L", (W, H), 0)
     _d = ImageDraw.Draw(_x)
-    _d.line([(_xc - 20, 140 + SUB_DY), (_xc + 20, 188 + SUB_DY)], fill=255, width=14)   # big X, two strokes
-    _d.line([(_xc + 20, 140 + SUB_DY), (_xc - 20, 188 + SUB_DY)], fill=255, width=14)
+    _yt, _yb = (MIDROW - XH) * SY, (MIDROW + XH) * SY - 1
+    _d.line([(_xc - 15, _yt), (_xc + 15, _yb)], fill=255, width=10)   # big X, two strokes (v11: smaller)
+    _d.line([(_xc + 15, _yt), (_xc - 15, _yb)], fill=255, width=10)
     bigx = np.asarray(_x) > 127
     for y, x in zip(*np.nonzero(edge)):
         cls[y * SY:(y + 1) * SY, x * SX:(x + 1) * SX] = SUB

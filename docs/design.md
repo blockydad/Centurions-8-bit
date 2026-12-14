@@ -619,6 +619,11 @@ switching banks the same way. To verify on the emulator and decide.
   `LOGO_FROM=previews/title_redraw_poster_v9.png python3 tools/title/title_redraw.py
   poster <any bold font> <out.png> docs/reference/heroes_reference.png`
   (TITLE_SUB=power: the old subtitle). First iteration - Josh to judge.
+- **v11 (Josh):** `previews/title_redraw_poster_v11.png`. The subtitle
+  smaller, the X too (letters 12 rows, the X 18; were 14 and 24), centred
+  on row 65 - even space between the logo's bottom over the middle (row
+  50) and the top of Max's head (row 80); the counters inside the Ds and
+  Os lined in yellow as well.
 - Final-art pass still to do: small cleanup of suit noise.
 - Hardware model: ANTIC mode 4 characters, 160×192, background + 4 colors
   per scanline (each 4-pixel cell uses PF2 or PF3), colors rewritten every
