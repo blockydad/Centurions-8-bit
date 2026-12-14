@@ -172,29 +172,30 @@ if SUBTITLE == "dominion":
                 out[c:d + 1, x + a:x + b + 1] = True
             x += w + 1                                    # 1 px between letters
         return out
-    # (v11, Josh: even space between the logo and Max's head) the logo's
-    # lowest row over the middle is 50, Max's head starts at row 80: the
-    # subtitle is centred on row 65
-    MIDROW = 65
-    WROW = MIDROW - LH // 2                               # the words' top row
-    XH = 9                                                # the X: rows MIDROW - XH .. MIDROW + XH - 1
-    _xc = W / 2
+    # (v12, Josh: the words stacked, the X between them, all centred - the
+    # two words' different lengths unbalanced the line):
+    #     DOMINION
+    #        X
+    #     DESCENT
+    # Rows: the logo's lowest row over the middle is 50; 4 rows of space;
+    # DOMINION's outline from row 55 (letters 57-68), the X rows 71-86
+    # (taller than the letters, upright), DESCENT's letters 89-100 (outline
+    # to 102); 4 rows of space; the heroes from row 107 (moved down
+    # HERO_SHIFT rows, their feet cut by as much).
+    # Painted into the Atari picture after the heroes (SUBPAINT).
+    WROWS = (57, 89)
+    XROWS = (71, 87)                                      # the X: rows 71-86
     wd, wc = _pix("DOMINION"), _pix("DESCENT")
-    xpx = 80                                              # the X's centre column
-    GAP = 3                                               # px between a word and the X's centre stroke ends
     at = np.zeros((192, 160), bool)
-    x0 = xpx - 4 - GAP - wd.shape[1]
-    at[WROW:WROW + LH, x0:x0 + wd.shape[1]] = wd
-    x1 = xpx + 4 + GAP
-    at[WROW:WROW + LH, x1:x1 + wc.shape[1]] = wc
-    # outline: only on the outside of the letters (counters stay background)
+    for wm, wr in ((wd, WROWS[0]), (wc, WROWS[1])):
+        x0 = 80 - wm.shape[1] // 2
+        at[wr:wr + LH, x0:x0 + wm.shape[1]] = wm
+    # outline: on the outside of the letters, and (v11) lining the counters
     from scipy import ndimage as _nd
     near = np.zeros_like(at)
     for dy in (-2, -1, 0, 1, 2):
         for dx in (-1, 0, 1):
             near |= np.roll(np.roll(at, dy, 0), dx, 1)
-    # (v11, Josh) the counters (inside the Ds and Os) lined in yellow too:
-    # 1 px at the sides, 1 row at the top and bottom
     inner = np.zeros_like(at)
     for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)):
         inner |= np.roll(np.roll(at, dy, 0), dx, 1)
@@ -203,15 +204,12 @@ if SUBTITLE == "dominion":
     edge = (near & ~at & outside) | (inner & ~at & ~outside)
     _x = Image.new("L", (W, H), 0)
     _d = ImageDraw.Draw(_x)
-    _yt, _yb = (MIDROW - XH) * SY, (MIDROW + XH) * SY - 1
-    _d.line([(_xc - 15, _yt), (_xc + 15, _yb)], fill=255, width=10)   # big X, two strokes (v11: smaller)
-    _d.line([(_xc + 15, _yt), (_xc - 15, _yb)], fill=255, width=10)
-    bigx = np.asarray(_x) > 127
-    for y, x in zip(*np.nonzero(edge)):
-        cls[y * SY:(y + 1) * SY, x * SX:(x + 1) * SX] = SUB
-    for y, x in zip(*np.nonzero(at)):
-        cls[y * SY:(y + 1) * SY, x * SX:(x + 1) * SX] = WORD
-    cls[bigx] = SUB
+    _xc = W / 2
+    _yt, _yb = XROWS[0] * SY, XROWS[1] * SY - 1
+    _d.line([(_xc - 15, _yt), (_xc + 15, _yb)], fill=255, width=12)   # the X, two strokes
+    _d.line([(_xc + 15, _yt), (_xc - 15, _yb)], fill=255, width=12)
+    _xa = (np.asarray(_x) > 127).reshape(192, SY, 160, SX).mean((1, 3)) >= 0.5
+    SUBPAINT = [(edge, SUB), (at, WORD), (_xa, SUB)]
     sub = None
 else:
   sub = arch_place(text_mask("POWER", 80, track=8), W / 2 - 100,
@@ -264,6 +262,7 @@ HEROES = [((0, 58), [(8, 8, 8), (240, 128, 5), (5, 60, 70)]),       # Jake: blac
           ((58, 102), [(8, 8, 8), (90, 160, 5), (60, 80, 95)]),     # Max: black / green / slate
           ((102, 160), [(8, 8, 8), (30, 80, 190), (190, 185, 215)])]  # Ace: black / blue / lavender
 HERO_TOP = 80
+HERO_SHIFT = 27 if (POSTER and SUBTITLE == "dominion") else 0   # (v12: room for the stacked subtitle)
 HAIRCOL = [(80, 50, 25), (14, 10, 10), (235, 200, 90)]   # Jake brown, Max black, Ace blond
 HEROREF = sys.argv[5] if len(sys.argv) > 5 else "docs/reference/heroes_reference.png"
 
@@ -393,6 +392,12 @@ if POSTER:
     base[BG] = snap((36, 36, 128))
 
 
+if HERO_SHIFT:
+    # the heroes HERO_SHIFT rows lower (drawn as before; their feet run off
+    # the bottom of the screen by as much)
+    A[HERO_TOP + HERO_SHIFT:] = A[HERO_TOP:192 - HERO_SHIFT].copy()
+    A[HERO_TOP:HERO_TOP + HERO_SHIFT] = BG
+
 if LOGO_FROM:
     # the locked logo, pixel for pixel, from the earlier preview (its lower
     # 384 rows hold the 640 x 384 preview)
@@ -408,6 +413,10 @@ if LOGO_FROM:
                 A[y, x] = FACE
             elif (np.abs(_old[y, x] - _side) < 1).all():
                 A[y, x] = SIDE
+
+if SUBTITLE == "dominion":
+    for _m, _c in SUBPAINT:
+        A[_m] = _c
 
 img = np.zeros((192, 160, 3))
 violations = 0

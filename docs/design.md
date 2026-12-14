@@ -624,6 +624,15 @@ switching banks the same way. To verify on the emulator and decide.
   on row 65 - even space between the logo's bottom over the middle (row
   50) and the top of Max's head (row 80); the counters inside the Ds and
   Os lined in yellow as well.
+- **v12 (Josh: the two words' different lengths unbalanced the line):**
+  `previews/title_redraw_poster_v12.png`. DOMINION, the X and DESCENT
+  stacked, each centred: DOMINION rows 57-68, the X rows 71-86 (taller
+  than the letters, upright), DESCENT rows 89-100 (outlines 2 rows around
+  each word); 4 rows of space above (below the logo's middle) and below.
+  For the room the heroes moved down 27 rows, drawn exactly as before:
+  their legs now run off the bottom of the screen at about the knee.
+  (The alternative: shrink the heroes to fit whole - a re-trace, the
+  v8/v9 face fixes redone.)
 - Final-art pass still to do: small cleanup of suit noise.
 - Hardware model: ANTIC mode 4 characters, 160×192, background + 4 colors
   per scanline (each 4-pixel cell uses PF2 or PF3), colors rewritten every
