@@ -12,6 +12,7 @@ Usage: python3 tools/title/title_redraw.py <globe|poster> <font.ttf> <out_previe
   poster: logo + rays + subtitle + Ace / Max / Jake traced from the poster
           art and re-colored with a chosen 3-tone palette per hero
 """
+import os
 import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -50,8 +51,17 @@ W, H = 160 * SX, 192 * SY       # 640 x 384 working canvas, square units
 VP = (W // 2, 250) if POSTER else (W // 2, 290)              # vanishing point = globe center
 
 (BG, FACE, SIDE, RAY_R, RAY_B, SUB, SUB_INK, RIM, GLOBE_D, GLOBE_L, FIG, GLINT,
- H_DARK, H_MID, H_LIGHT, SKIN, HAIRC) = range(17)
-NCLS = 17
+ H_DARK, H_MID, H_LIGHT, SKIN, HAIRC, WORD) = range(18)
+NCLS = 18
+# (2026-12-13, Josh: the game is "Centurions: Dominion Descent")
+# TITLE_SUB=power: the old "POWER X TREME" subtitle (v9); =dominion (default):
+# "DOMINION X DESCENT" - the big X in its yellow, the words between
+# fire-engine red and maroon with a thin yellow outline matching the X.
+SUBTITLE = os.environ.get("TITLE_SUB", "dominion")
+# LOGO_FROM=<preview.png>: take "CENTURIONS" (faces and sides) pixel for
+# pixel from an earlier preview sheet - the font v9 was drawn with is no
+# longer on this machine, and the logo is locked.
+LOGO_FROM = os.environ.get("LOGO_FROM")
 cls = np.zeros((H, W), np.uint8)
 
 
@@ -130,22 +140,86 @@ cls[logo] = FACE
 
 SUB_DY = -36 if POSTER else 0     # poster: compact banner, subtitle higher
 # Subtitle: POWER XTREME, gently arched, yellow with a dark outline
-sub = arch_place(text_mask("POWER", 80, track=8), W / 2 - 100,
-                 top_mid=148 + SUB_DY, top_end=150 + SUB_DY, bot_mid=180 + SUB_DY, bot_end=182 + SUB_DY, width=168)
-_x = Image.new("L", (W, H), 0)
-_d = ImageDraw.Draw(_x)
-_xc = W / 2 + 6
-_d.line([(_xc - 20, 140 + SUB_DY), (_xc + 20, 188 + SUB_DY)], fill=255, width=14)   # big X, drawn as two strokes
-_d.line([(_xc + 20, 140 + SUB_DY), (_xc - 20, 188 + SUB_DY)], fill=255, width=14)
-sub |= np.asarray(_x) > 127
-sub |= arch_place(text_mask("TREME", 80, track=8), W / 2 + 112,
-                 top_mid=148 + SUB_DY, top_end=150 + SUB_DY, bot_mid=180 + SUB_DY, bot_end=182 + SUB_DY, width=168)
-ink = np.zeros_like(sub)
-for dy in range(-2, 3):
-    for dx in range(-4, 5):
-        ink |= np.roll(np.roll(sub, dy, 0), dx, 1)
-cls[ink & ~sub] = SUB_INK
-cls[sub] = SUB
+if SUBTITLE == "dominion":
+    # DOMINION X DESCENT (Josh, 2026-12-13): the words in a blocky pixel font
+    # drawn straight at Atari resolution (5 px x 7 rows, each row doubled -
+    # at this size a squeezed outline font loses strokes and counters),
+    # fire-engine-red-to-maroon with a thin yellow outline (1 px at the
+    # sides, 2 rows above and below - it looks even at the 2:1 pixel);
+    # letter counters stay background. The big X as before, yellow.
+    # bold block letters, 14 rows tall: verticals 2 px, horizontals 3 rows
+    # (even at the 2:1 pixel); each letter a list of rectangles
+    # (x0, x1, y0, y1), inclusive
+    GLYPH = {
+        "D": (7, [(0, 1, 0, 13), (0, 4, 0, 2), (0, 4, 11, 13), (5, 6, 2, 11), (4, 5, 1, 12)]),
+        "O": (7, [(1, 5, 0, 2), (1, 5, 11, 13), (0, 1, 1, 12), (5, 6, 1, 12)]),
+        "M": (9, [(0, 1, 0, 13), (7, 8, 0, 13), (2, 2, 1, 5), (3, 3, 3, 7), (4, 4, 5, 9),
+                  (5, 5, 3, 7), (6, 6, 1, 5)]),
+        "I": (4, [(0, 3, 0, 2), (0, 3, 11, 13), (1, 2, 0, 13)]),
+        "N": (8, [(0, 1, 0, 13), (6, 7, 0, 13), (2, 2, 1, 5), (3, 3, 3, 8), (4, 4, 6, 11),
+                  (5, 5, 9, 12)]),
+        "E": (7, [(0, 1, 0, 13), (0, 6, 0, 2), (0, 5, 6, 8), (0, 6, 11, 13)]),
+        "S": (7, [(1, 6, 0, 2), (0, 1, 1, 7), (1, 5, 6, 8), (5, 6, 6, 12), (0, 5, 11, 13)]),
+        "C": (7, [(1, 6, 0, 2), (0, 1, 1, 12), (1, 6, 11, 13)]),
+        "T": (6, [(0, 5, 0, 2), (2, 3, 0, 13)]),
+    }
+    def _pix(word):
+        width = sum(GLYPH[c][0] for c in word) + len(word) - 1
+        out = np.zeros((14, width), bool)
+        x = 0
+        for ch in word:
+            w, rects = GLYPH[ch]
+            for (a, b, c, d) in rects:
+                out[c:d + 1, x + a:x + b + 1] = True
+            x += w + 1                                    # 1 px between letters
+        return out
+    WROW = 57                                             # the words' top row
+    _xc = W / 2
+    wd, wc = _pix("DOMINION"), _pix("DESCENT")
+    xpx = 80                                              # the X's centre column
+    GAP = 4                                               # px between a word and the X's centre stroke ends
+    at = np.zeros((192, 160), bool)
+    x0 = xpx - 6 - GAP - wd.shape[1]
+    at[WROW:WROW + 14, x0:x0 + wd.shape[1]] = wd
+    x1 = xpx + 6 + GAP
+    at[WROW:WROW + 14, x1:x1 + wc.shape[1]] = wc
+    # outline: only on the outside of the letters (counters stay background)
+    from scipy import ndimage as _nd
+    near = np.zeros_like(at)
+    for dy in (-2, -1, 0, 1, 2):
+        for dx in (-1, 0, 1):
+            near |= np.roll(np.roll(at, dy, 0), dx, 1)
+    lab, _n = _nd.label(~at)
+    outside = lab == lab[0, 0]
+    edge = near & ~at & outside
+    _x = Image.new("L", (W, H), 0)
+    _d = ImageDraw.Draw(_x)
+    _d.line([(_xc - 20, 140 + SUB_DY), (_xc + 20, 188 + SUB_DY)], fill=255, width=14)   # big X, two strokes
+    _d.line([(_xc + 20, 140 + SUB_DY), (_xc - 20, 188 + SUB_DY)], fill=255, width=14)
+    bigx = np.asarray(_x) > 127
+    for y, x in zip(*np.nonzero(edge)):
+        cls[y * SY:(y + 1) * SY, x * SX:(x + 1) * SX] = SUB
+    for y, x in zip(*np.nonzero(at)):
+        cls[y * SY:(y + 1) * SY, x * SX:(x + 1) * SX] = WORD
+    cls[bigx] = SUB
+    sub = None
+else:
+  sub = arch_place(text_mask("POWER", 80, track=8), W / 2 - 100,
+                   top_mid=148 + SUB_DY, top_end=150 + SUB_DY, bot_mid=180 + SUB_DY, bot_end=182 + SUB_DY, width=168)
+  _x = Image.new("L", (W, H), 0)
+  _d = ImageDraw.Draw(_x)
+  _xc = W / 2 + 6
+  _d.line([(_xc - 20, 140 + SUB_DY), (_xc + 20, 188 + SUB_DY)], fill=255, width=14)   # big X, drawn as two strokes
+  _d.line([(_xc + 20, 140 + SUB_DY), (_xc - 20, 188 + SUB_DY)], fill=255, width=14)
+  sub |= np.asarray(_x) > 127
+  sub |= arch_place(text_mask("TREME", 80, track=8), W / 2 + 112,
+                   top_mid=148 + SUB_DY, top_end=150 + SUB_DY, bot_mid=180 + SUB_DY, bot_end=182 + SUB_DY, width=168)
+  ink = np.zeros_like(sub)
+  for dy in range(-2, 3):
+      for dx in range(-4, 5):
+          ink |= np.roll(np.roll(sub, dy, 0), dx, 1)
+  cls[ink & ~sub] = SUB_INK
+  cls[sub] = SUB
 
 if not POSTER:
     # Globe with rim, two-tone shading, and the glowing X-pose figure
@@ -277,6 +351,15 @@ if POSTER:
                   (98, 133)]                           # Ace: mouth (1 px, low)
     for (fy, fx) in FACE_MARKS:
         A[fy, fx] = H_DARK
+    # Ace's trunk (Josh, 2026-12-13: the light pixels there read as "IF"):
+    # blue briefs with one light V down the middle, as in the cel art.
+    tr = A[124:133, 126:136]
+    tr[tr == H_LIGHT] = H_MID
+    for vy, (va, vb) in zip(range(124, 136), [(128, 134)] * 2 + [(129, 133)] * 3 + [(130, 132)] * 7):
+        for vx in range(va, vb):
+            if A[vy, vx] == H_MID:
+                A[vy, vx] = H_LIGHT
+
 
 # ---- colors per class (face gradient follows the letter height) ---------
 face_top, face_bot = (4, 64) if POSTER else (9, 98)          # Atari rows spanned by letter faces
@@ -293,10 +376,28 @@ def face_color(y):
 
 base = {BG: snap((16, 20, 80)), SIDE: snap((110, 14, 40)), RAY_R: snap((150, 30, 60)),
         RAY_B: snap((60, 70, 170)), SUB: snap((255, 236, 70)), SUB_INK: snap((30, 10, 20)),
+        WORD: snap((155, 2, 0)),        # (GTIA $42: fire-engine red to maroon)
         RIM: snap((120, 130, 150)), GLOBE_D: snap((30, 90, 200)), GLOBE_L: snap((90, 200, 250)),
         FIG: snap((255, 110, 30)), GLINT: snap((255, 255, 255)), SKIN: snap((235, 170, 130))}
 if POSTER:
     base[BG] = snap((36, 36, 128))
+
+
+if LOGO_FROM:
+    # the locked logo, pixel for pixel, from the earlier preview (its lower
+    # 384 rows hold the 640 x 384 preview)
+    _old = np.asarray(Image.open(LOGO_FROM).convert("RGB")).astype(int)
+    _old = _old[-384:, :][::2, 1::4]
+    _side = snap((110, 14, 40))
+    A[:HERO_TOP][np.isin(A[:HERO_TOP], (FACE, SIDE))] = BG
+    for y in range(HERO_TOP):
+        for x in range(160):
+            if A[y, x] != BG:
+                continue
+            if (np.abs(_old[y, x] - face_color(y)) < 1).all():
+                A[y, x] = FACE
+            elif (np.abs(_old[y, x] - _side) < 1).all():
+                A[y, x] = SIDE
 
 img = np.zeros((192, 160, 3))
 violations = 0

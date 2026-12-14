@@ -608,6 +608,17 @@ switching banks the same way. To verify on the emulator and decide.
   Ace a 1-pixel mouth set low; Max's face left as traced (no mouth slit);
   green strip dangling from Max's right elbow removed. **Direction locked.**. The globe redraw
   (`title_redraw_v1.png`) is kept for reference.
+- **v10 (Josh, 2026-12-13, for the new name):** `previews/title_redraw_poster_v10.png`.
+  Subtitle "DOMINION X DESCENT": the big X as before (yellow, larger than
+  the words); the words in bold block letters (14 rows, drawn at Atari
+  resolution), red between fire-engine red and maroon (GTIA $42), with a
+  thin yellow outline matching the X; counters stay background. Ace's
+  trunk: the light pixels that read as "IF" replaced by one light V down
+  the middle of blue briefs, as in the cel art. The logo is copied pixel
+  for pixel from v9 (its font isn't on this machine). Render:
+  `LOGO_FROM=previews/title_redraw_poster_v9.png python3 tools/title/title_redraw.py
+  poster <any bold font> <out.png> docs/reference/heroes_reference.png`
+  (TITLE_SUB=power: the old subtitle). First iteration - Josh to judge.
 - Final-art pass still to do: small cleanup of suit noise.
 - Hardware model: ANTIC mode 4 characters, 160×192, background + 4 colors
   per scanline (each 4-pixel cell uses PF2 or PF3), colors rewritten every
