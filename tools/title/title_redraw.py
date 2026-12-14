@@ -172,24 +172,21 @@ if SUBTITLE == "dominion":
                 out[c:d + 1, x + a:x + b + 1] = True
             x += w + 1                                    # 1 px between letters
         return out
-    # (v12, Josh: the words stacked, the X between them, all centred - the
-    # two words' different lengths unbalanced the line):
-    #     DOMINION
-    #        X
-    #     DESCENT
-    # Rows: the logo's lowest row over the middle is 50; 4 rows of space;
-    # DOMINION's outline from row 55 (letters 57-68), the X rows 71-86
-    # (taller than the letters, upright), DESCENT's letters 89-100 (outline
-    # to 102); 4 rows of space; the heroes from row 107 (moved down
-    # HERO_SHIFT rows, their feet cut by as much).
-    # Painted into the Atari picture after the heroes (SUBPAINT).
-    WROWS = (57, 89)
-    XROWS = (71, 87)                                      # the X: rows 71-86
+    # (v13, Josh: the stack would crop the heroes at the knees - back to
+    # one line, and no X): DOMINION DESCENT, centred as a whole, 5 px
+    # between the words; centred on row 65 - the logo's lowest row over the
+    # middle is 50, Max's head starts at row 80 (v11's even spacing).
+    # (v12's stack - DOMINION / X / DESCENT, the heroes 27 rows lower - is
+    # in git history.) Painted into the Atari picture after the heroes
+    # (SUBPAINT).
+    WROW = 65 - LH // 2                                   # the words' top row
+    WGAP = 5                                              # px between the words
     wd, wc = _pix("DOMINION"), _pix("DESCENT")
     at = np.zeros((192, 160), bool)
-    for wm, wr in ((wd, WROWS[0]), (wc, WROWS[1])):
-        x0 = 80 - wm.shape[1] // 2
-        at[wr:wr + LH, x0:x0 + wm.shape[1]] = wm
+    x0 = 80 - (wd.shape[1] + WGAP + wc.shape[1]) // 2
+    at[WROW:WROW + LH, x0:x0 + wd.shape[1]] = wd
+    x1 = x0 + wd.shape[1] + WGAP
+    at[WROW:WROW + LH, x1:x1 + wc.shape[1]] = wc
     # outline: on the outside of the letters, and (v11) lining the counters
     from scipy import ndimage as _nd
     near = np.zeros_like(at)
@@ -202,14 +199,7 @@ if SUBTITLE == "dominion":
     lab, _n = _nd.label(~at)
     outside = lab == lab[0, 0]
     edge = (near & ~at & outside) | (inner & ~at & ~outside)
-    _x = Image.new("L", (W, H), 0)
-    _d = ImageDraw.Draw(_x)
-    _xc = W / 2
-    _yt, _yb = XROWS[0] * SY, XROWS[1] * SY - 1
-    _d.line([(_xc - 15, _yt), (_xc + 15, _yb)], fill=255, width=12)   # the X, two strokes
-    _d.line([(_xc + 15, _yt), (_xc - 15, _yb)], fill=255, width=12)
-    _xa = (np.asarray(_x) > 127).reshape(192, SY, 160, SX).mean((1, 3)) >= 0.5
-    SUBPAINT = [(edge, SUB), (at, WORD), (_xa, SUB)]
+    SUBPAINT = [(edge, SUB), (at, WORD)]
     sub = None
 else:
   sub = arch_place(text_mask("POWER", 80, track=8), W / 2 - 100,
@@ -262,7 +252,7 @@ HEROES = [((0, 58), [(8, 8, 8), (240, 128, 5), (5, 60, 70)]),       # Jake: blac
           ((58, 102), [(8, 8, 8), (90, 160, 5), (60, 80, 95)]),     # Max: black / green / slate
           ((102, 160), [(8, 8, 8), (30, 80, 190), (190, 185, 215)])]  # Ace: black / blue / lavender
 HERO_TOP = 80
-HERO_SHIFT = 27 if (POSTER and SUBTITLE == "dominion") else 0   # (v12: room for the stacked subtitle)
+HERO_SHIFT = 0     # (v12 moved the heroes down 27 rows for a stacked subtitle; v13: not)
 HAIRCOL = [(80, 50, 25), (14, 10, 10), (235, 200, 90)]   # Jake brown, Max black, Ace blond
 HEROREF = sys.argv[5] if len(sys.argv) > 5 else "docs/reference/heroes_reference.png"
 

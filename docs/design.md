@@ -633,6 +633,11 @@ switching banks the same way. To verify on the emulator and decide.
   their legs now run off the bottom of the screen at about the knee.
   (The alternative: shrink the heroes to fit whole - a re-trace, the
   v8/v9 face fixes redone.)
+- **v13 (Josh: no cropping the Centurions at the knees - back to one
+  line, and no X):** `previews/title_redraw_poster_v13.png`. "DOMINION
+  DESCENT" on one line, centred as a whole (5 px between the words),
+  v11's letters and spacing (centred on row 65, even between the logo and
+  Max's head); the heroes back where they were, whole.
 - Final-art pass still to do: small cleanup of suit noise.
 - Hardware model: ANTIC mode 4 characters, 160×192, background + 4 colors
   per scanline (each 4-pixel cell uses PF2 or PF3), colors rewritten every
