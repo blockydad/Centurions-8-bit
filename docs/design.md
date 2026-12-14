@@ -3,9 +3,8 @@
 **The game's name (Josh, 2026-12-13): "Centurions: Dominion Descent"**,
 after its final mission - more its own concept than the show's slogan.
 (Was "Centurions: Power Xtreme". "Power Xtreme!" stays the heroes' call,
-as in the beam-in.) Open: the title screen's "POWER XTREME" subtitle
-probably becomes "DOMINION DESCENT" (Josh: likely, but he's thinking
-about how it should look first - not settled).
+as in the beam-in.) The title screen's subtitle is "DOMINION DESCENT"
+(booked, Josh 2026-12-13: `previews/title_redraw_poster_v13.png`).
 
 A 64 KB game for the Atari 8-bit family. **Minimum machine: stock Atari 800XL**
 (64 KB RAM, NTSC primary, PAL should still run). Distributed as a 64 KB
@@ -18,7 +17,7 @@ Status of each item: **Decided**, **TBD** (open design question), or
 ## Flow
 
 1. **Title screen** (Decided) — closely evokes `docs/reference/title_reference.png`:
-   gradient "CENTURIONS" logo, "POWER XTREME" subtitle, Ace / Max / Jake in
+   gradient "CENTURIONS" logo, "DOMINION DESCENT" subtitle (v13, booked), Ace / Max / Jake in
    their X-pose. Theme music plays until the player presses fire on a CX40
    joystick. No demo/attract mode (dropped to save space).
 2. **Start screen** (Decided) — simple text: game size, author, year, and a
@@ -637,7 +636,8 @@ switching banks the same way. To verify on the emulator and decide.
   line, and no X):** `previews/title_redraw_poster_v13.png`. "DOMINION
   DESCENT" on one line, centred as a whole (5 px between the words),
   v11's letters and spacing (centred on row 65, even between the logo and
-  Max's head); the heroes back where they were, whole.
+  Max's head); the heroes back where they were, whole. **Booked (Josh,
+  2026-12-13): the title screen.**
 - Final-art pass still to do: small cleanup of suit noise.
 - Hardware model: ANTIC mode 4 characters, 160×192, background + 4 colors
   per scanline (each 4-pixel cell uses PF2 or PF3), colors rewritten every
