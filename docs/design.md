@@ -333,6 +333,12 @@ tentative - details to tinker with):**
   (Straight apostrophes and "..." - the Atari's font has no curly quotes
   or ellipsis character.) "Central bunker" settles the "inner citadel"
   wording.
+- **Crystal Kane's look (Josh, 2026-12-19):** reference images
+  `docs/reference/crystal_kane_1.png` - `_3.png` (from the show): long
+  red-auburn hair swept to one side, blue eyes, red lips; a navy uniform
+  with white/light-grey shoulder armour; seen on a Sky Vault comm screen
+  (a light-blue framed monitor, consoles behind her) - a natural frame for
+  the briefing's portrait.
 - **The breach-and-hub cut scene, beat by beat (Josh, 2026-12-18):** the
   beam-in; the Centurions breach the outer hub; then a visual and audible
   alarm - the self-destruct sequence has started. Max works out what has
