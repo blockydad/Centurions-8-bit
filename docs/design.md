@@ -307,9 +307,9 @@ tentative - details to tinker with):**
   **"POWER XTREME!" beam-in** (Kane's transporter puts the three at
   Dominion's entrance; the breach-and-hub cut scene follows). The script:
   Josh is still thinking it over.
-- **The briefing script (Josh, 2026-12-18; typos fixed by Claude, marked
-  [..] - Josh to confirm):**
-  > Alright, boys, you've neutralized every attack Doc Terror has launched
+- **The briefing script (Josh, 2026-12-18; Claude's fixes marked [..],
+  approved by Josh - "Alright boys" stays without a comma, informal):**
+  > Alright boys, you've neutralized every attack Doc Terror has launched
   > so far. But we can't settle for neutralization. It turns out a doom
   > drone that was damaged by Ace [led] our satellites straight to Doc
   > Terror's Arctic fortress, Dominion. You have an opportunity now to
@@ -327,7 +327,7 @@ tentative - details to tinker with):**
   > if our EMP had an effect beyond Dominion's outer walls, so there's no
   > telling what you'll find inside. Each of your exo-frames [has] been
   > equipped with a limited number of energy shields. They don't last
-  > long, so use them wisely.
+  > long, so use them wisely; replenish them if you can.
   >
   > Good luck[...]
   (Straight apostrophes and "..." - the Atari's font has no curly quotes
@@ -351,6 +351,17 @@ tentative - details to tinker with):**
   after, found by trial and error or by reading the game manual (to be
   written, included when Josh puts the game online; players read it or
   struggle through).
+- **Cut scene dialogue (Josh, 2026-12-18):** caption text.
+- **The switch order (Josh, 2026-12-18): Ace, then Jake, then Max** - the
+  order play takes after the hub (Ace first through a door), and the order
+  Space switches through all of Dominion (Ace -> Jake -> Max -> Ace; the
+  code today goes Jake -> Ace -> Max). To change when Dominion's play is
+  built.
+- **Open (Josh, 2026-12-18): what energy cells give.** Recorded so far
+  (Josh, 2026-12-12): cells pad the energy bar (+2, up to 12). But Kane's
+  "replenish them if you can" is about the shields - so something must
+  refill shields: the cells too, a separate pickup, or both. Extra lives
+  from cells: not decided either.
 - **The hub, decided (Josh, 2026-12-12, before step 5):** its third
   door is up top, reached by a lift (the other two in the side walls).
   The doors are theatre: any Centurion may take any door, one each (a
