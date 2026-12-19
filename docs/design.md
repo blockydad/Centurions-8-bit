@@ -309,8 +309,8 @@ tentative - details to tinker with):**
   Josh is still thinking it over.
 - **The briefing script (Josh, 2026-12-18; Claude's fixes marked [..],
   approved by Josh - "Alright boys" stays without a comma, informal):**
-  > Alright boys, you've neutralized every attack Doc Terror has launched
-  > so far. But we can't settle for neutralization. It turns out a doom
+  > Alright boys, Crystal here. You've neutralized every attack Doc
+  > Terror has launched so far. But we can't settle for neutralization. It turns out a doom
   > drone that was damaged by Ace [led] our satellites straight to Doc
   > Terror's Arctic fortress, Dominion. You have an opportunity now to
   > eliminate the Doc Terror threat once and for all.
@@ -337,6 +337,23 @@ tentative - details to tinker with):**
   scene.** Lives, energy cells, the shield pickup: decided later, once
   something close to the whole game is in place and Josh has played it -
   the weak spots show where boosts belong.
+- **Briefing mock-up 1 feedback (Josh, 2026-12-19):** recognizable - keep
+  the direction; clean the pixels (face, the stray hair pixels right of
+  her head, a neater contour down the right side of her hair). The whole
+  background black, the comm screen and Crystal as they are; the text on
+  black, in the screen frame's light blue (no text-window colour). The
+  heading: "SKY VAULT: MISSION BRIEFING". Her opening: "Alright boys,
+  Crystal here." (script updated).
+- **Cut scene mock-ups 1-4 feedback (Josh, 2026-12-19):** outside: add
+  debris - broken sentries and drones scattered about, damage done to the
+  area. The beam-in: squiggly beams from the top of the screen down to
+  where each lands, shrinking down to their level and vanishing as they
+  appear - and more colourful (Claude: yes - the beams are sprites, which
+  run the screen's full height; their colours change down the screen).
+  The hub: smaller doors, less symmetrically placed, drawn cleanly against
+  the floor (no oddly angled frames); more texture. (The white blob by
+  Ace in frame 4 was a stand-in "waving hand" sprite - replaced by a
+  waving pose.)
 - **Crystal Kane's look (Josh, 2026-12-19):** reference images
   `docs/reference/crystal_kane_1.png` - `_3.png` (from the show): long
   red-auburn hair swept to one side, blue eyes, red lips; a navy uniform

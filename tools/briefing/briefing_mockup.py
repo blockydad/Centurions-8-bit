@@ -36,11 +36,11 @@ CROP = (500, 50, 1180, 720)            # her head and shoulders
 PW, PH = 72, 112                       # portrait size: px x rows (2:1 pixels)
 # role: (reference colour it's matched by, Atari colour, layer)
 ROLES = {
-    "bg":      ((12, 12, 24), None, "pf"),         # the comm screen's interior: BAK
-    "panel":   ((60, 80, 140), None, "pf"),        # consoles behind her: BAK too
-    "panel2":  ((150, 175, 210), None, "pf"),      #  (kept plain, so she stands out)
-    "consolo": ((230, 120, 50), None, "pf"),
-    "consolp": ((200, 70, 80), None, "pf"),
+    "bg":      ((12, 12, 24), 0x80, "pf"),         # the comm screen's interior: navy
+    "panel":   ((60, 80, 140), 0x80, "pf"),        # consoles behind her: BAK too
+    "panel2":  ((150, 175, 210), 0x80, "pf"),      #  (kept plain, so she stands out)
+    "consolo": ((230, 120, 50), 0x80, "pf"),
+    "consolp": ((200, 70, 80), 0x80, "pf"),
     "outline": ((40, 20, 20), None, "pf"),         # line work: BAK (dark)
     "skin":    ((235, 200, 160), 0x2C, "pf"),
     "hair":    ((200, 80, 35), 0x24, "pf"),       # auburn (this palette has no
@@ -51,7 +51,9 @@ ROLES = {
     "eye":     ((110, 110, 190), 0x88, "eyes"),    # sprite 1
     "lips":    ((215, 75, 85), 0x36, "lips"),      # sprite 2
 }
-BAK = 0x80                             # dark navy: background and line work
+BAK = 0x00                             # (mock-up 2, Josh) black: the background around the
+                                       #  screen, and line work
+NAVY = 0x80                            # the comm screen's interior (a playfield colour)
 FRAME = 0x98                           # the comm screen's light-blue frame
 
 
@@ -72,10 +74,57 @@ def portrait():
     role[upper & np.isin(role, ["armour", "armsh", "uniform", "panel2", "eye"]) & ((xx < 14) | (xx > 46))] = "bg"
     role[upper & (role == "skin") & ((xx < 12) | (xx > 48))] = "bg"
     role[yy < 4] = "bg"
+    face = (xx >= 14) & (xx <= 46) & (yy >= 40) & (yy <= 75)
+    role[face & (role == "consolp")] = "lips"             # (her lips match the console pink)
+    role[(xx >= 12) & (xx <= 48) & upper & (role == "armsh")] = "skin"   # (grey specks on her face)
+    role[upper & (role == "outline") & ((xx > 48) | (xx < 10))] = "bg"    # (console edges)
+    role[(role == "outline") & (yy >= 78) & (xx >= 38) & (xx <= 60)] = "hairdk"   # (her hair's shadow)
     role[(role == "eye") & ((xx < 14) | (xx > 46) | (yy < 30) | (yy > 52))] = "bg"
     role[(role == "lips") & ((xx < 14) | (xx > 46) | (yy < 40) | (yy > 75))] = "bg"   # (console pink)
     role[np.isin(role, ["hair", "hairdk"]) & (xx > 58) & (yy > 28) & upper] = "bg"   # (the orange console)
-    return role
+    return clean(role)
+
+
+def clean(role):
+    """(mock-up 2, Josh: pixel clean-up) The hair: one piece (stray bits
+    dropped), its outline smoothed, and a clean contour down the right side
+    of her head (the rightmost hair per row smoothed over 7 rows). Then
+    single stray pixels anywhere take their neighbours' colour."""
+    from scipy import ndimage as nd
+    yy, xx = np.mgrid[:PH, :PW]
+    hair = np.isin(role, ["hair", "hairdk"])
+    lab, n = nd.label(hair)
+    if n:
+        big = np.argmax(nd.sum(hair, lab, range(1, n + 1))) + 1
+        role[hair & (lab != big)] = "bg"
+    hair = np.isin(role, ["hair", "hairdk"])
+    sm = nd.binary_closing(nd.binary_opening(hair, np.ones((3, 2))), np.ones((3, 3)))
+    # the right edge, row by row, smoothed
+    right = np.array([np.nonzero(sm[y])[0].max() if sm[y].any() else -1 for y in range(PH)])
+    rs = right.copy()
+    for y in range(PH):
+        win = right[max(0, y - 3):y + 4]
+        win = win[win >= 0]
+        if len(win):
+            rs[y] = int(np.median(win))
+    for y in range(PH):
+        for x in range(PW):
+            if sm[y, x] and x > rs[y]:
+                sm[y, x] = False
+    role[hair & ~sm] = "bg"
+    grow = sm & ~hair & (role == "bg")
+    role[grow] = "hair"
+    # single stray pixels: take the commonest neighbour's role
+    out = role.copy()
+    for y in range(1, PH - 1):
+        for x in range(1, PW - 1):
+            nb = list(role[y - 1:y + 2, x - 1:x + 2].ravel())
+            me = nb.pop(4)
+            if role[y, x] in ("eye", "lips"):
+                continue
+            if nb.count(me) == 0:
+                out[y, x] = max(set(nb), key=nb.count)
+    return out
 
 
 def layout():
@@ -84,11 +133,17 @@ def layout():
     frame's light blue and two more playfield colours - plus a third in
     cells drawn with inverse characters (PF3 in place of the second)."""
     role = portrait()
-    scr = np.full((192, 160), BAK, int)            # the Sky Vault wall behind: BAK too
+    scr = np.full((192, 160), BAK, int)            # black all round (mock-up 2)
     sprite = {}                                    # (y, x) -> colour, drawn over
     FX0, FY0 = 44, 10                              # the portrait's top-left
-    scr[FY0 - 6:FY0 + PH + 6, FX0 - 4:FX0 + PW + 4] = FRAME
-    scr[FY0:FY0 + PH, FX0:FX0 + PW] = BAK
+    # the frame: its top and bottom bars playfield (rows of their own); its
+    # sides two missiles (double width, 4 px), in the frame's colour - so on
+    # the portrait's rows the frame costs no playfield colour
+    scr[FY0 - 6:FY0, FX0 - 4:FX0 + PW + 4] = FRAME
+    scr[FY0 + PH:FY0 + PH + 6, FX0 - 4:FX0 + PW + 4] = FRAME
+    for y in range(FY0, FY0 + PH):
+        for x in list(range(FX0 - 4, FX0)) + list(range(FX0 + PW, FX0 + PW + 4)):
+            sprite[(y, x)] = FRAME
     for y in range(PH):
         for x in range(PW):
             r = role[y, x]
@@ -105,9 +160,11 @@ def layout():
     for band in range(0, 136, 8):
         rows = scr[band:band + 8]
         vals, cnt = np.unique(rows[:, FX0:FX0 + PW], return_counts=True)
-        extra = [v for v, n in sorted(zip(vals, cnt), key=lambda t: -t[1]) if v not in (BAK, FRAME)]
+        extra = [v for v, n in sorted(zip(vals, cnt), key=lambda t: -t[1]) if v not in (BAK, FRAME, NAVY)]
         A, B, C = (extra + [None, None, None])[:3]
-        base = [v for v in (BAK, FRAME, A) if v is not None]
+        base = [v for v in (BAK, NAVY, A) if v is not None]
+        if FRAME in vals:                              # the frame's top / bottom bar rows
+            base.append(FRAME)
         for cx in range(0, 160, 4):                # each character cell
             cell = rows[:, cx:cx + 4]
             have = set(np.unique(cell)) - set(base)
@@ -123,7 +180,12 @@ def layout():
     return scr, sprite, report
 
 
-def render(scr, sprite, text_lines, name):
+def render(scr, sprite, text_lines, name, big=False):
+    """big=False: ANTIC mode 2 - 40 columns, mixed case; on a black
+    background its letters can only be white/grey (in that mode the
+    letters take their hue from the background colour). big=True: mode 6 -
+    20 columns, capitals only, any of four colours on black: here the
+    frame's light blue."""
     S = 4                                          # image px per Atari pixel width
     im = Image.new("RGB", (160 * S, 192 * 2))
     px = im.load()
@@ -134,26 +196,25 @@ def render(scr, sprite, text_lines, name):
             for dy in range(2):
                 for dx in range(S):
                     px[x * S + dx, y * 2 + dy] = (r, g, b)
-    # the text window: mode 2, 40 columns of 8 hi-res px (2 image px each)
     from a8 import Atari
     a = Atari()
     a.run(120)
     font = list(bytes(a.mem(0x2400, 1024)))
-    TBG, TFG = rgb(0x90), rgb(0x0E)
-    ty0 = 136
+    TFG = rgb(FRAME) if big else rgb(0x0C)
+    ty0 = 138
     d = ImageDraw.Draw(im)
-    d.rectangle([0, ty0 * 2, 160 * S - 1, 192 * 2 - 1], fill=TBG)
+    cw = 2 * (2 if big else 1)                     # image px per font pixel (width)
     for ln, txt in enumerate(text_lines):
-        for col, ch in enumerate(txt[:40]):
+        for col, ch in enumerate(txt[:20 if big else 40]):
             o = ord(ch)
             code = o - 32 if 32 <= o < 96 else o
             g = font[code * 8:code * 8 + 8]
             for yy in range(8):
                 for k in range(8):
                     if g[yy] & (0x80 >> k):
-                        x0 = (col * 8 + k) * 2
+                        x0 = (col * 8 + k) * cw
                         y0 = (ty0 + ln * 8 + yy) * 2
-                        d.rectangle([x0, y0, x0 + 1, y0 + 1], fill=TFG)
+                        d.rectangle([x0, y0, x0 + cw - 1, y0 + 1], fill=TFG)
     out = os.path.join(ROOT, "docs", "mockups", name)
     im.save(out)
     return out
@@ -162,10 +223,17 @@ def render(scr, sprite, text_lines, name):
 if __name__ == "__main__":
     scr, sprite, report = layout()
     print("cells with a colour folded to fit:", report)
-    page1 = ["CRYSTAL KANE - SKY VAULT",
+    small = ["SKY VAULT: MISSION BRIEFING",
              "",
-             "Alright boys, you've neutralized every",
-             "attack Doc Terror has launched so far.",
-             "But we can't settle for neutralization.",
-             "It turns out a doom drone that was_"]
-    print(render(scr, sprite, page1, "brief1_portrait.png"))
+             "Alright boys, Crystal here. You've",
+             "neutralized every attack Doc Terror has",
+             "launched so far. But we can't settle for",
+             "neutralization. It turns out a doom_"]
+    print(render(scr, sprite, small, "brief2_small_text.png"))
+    big = ["SKY VAULT:",
+           "MISSION BRIEFING",
+           "",
+           "ALRIGHT BOYS,",
+           "CRYSTAL HERE. YOU'VE",
+           "NEUTRALIZED EVERY_"]
+    print(render(scr, sprite, big, "brief2_big_text.png", big=True))

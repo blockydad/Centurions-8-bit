@@ -22,7 +22,15 @@ import numpy as np
 from PIL import Image, ImageDraw
 import boss_mockups_render as R
 
-rgb, FRAMES, HC = R.rgb, R.FRAMES, R.HC
+rgb, FRAMES, HC = R.rgb, dict(R.FRAMES), R.HC
+# (mock-up 2) Ace's wave: the idle frame, his far arm raised
+_w = [list(r) for r in FRAMES["idle"]]
+for y in (7, 8, 9):
+    _w[y][7] = "."
+for y in (2, 3, 4, 5):
+    _w[y][7] = "o"
+_w[1][7] = "g"
+FRAMES["wave"] = ["".join(r) for r in _w]
 W, H = 160, 192
 CAP_ROW = 176                            # the captions: two mode 2 lines, rows 176-191
 
@@ -157,6 +165,20 @@ def outside(s, broken=False):
     s.rect(0, 72, W - 1, CAP_ROW - 1, SNOW)
     for y in (80, 92, 108, 128, 152):
         s.rect(0, y, W - 1, y + (1 if y < 100 else 2), SNOW_D)
+    # (mock-up 2, Josh) wreckage of the perimeter defences the EMP downed:
+    # drones crashed in the snow, sentries toppled
+    for (x, y) in ((14, 98), (54, 140), (92, 160)):            # a crashed drone: a saucer
+        s.d.ellipse([x, y, x + 12, y + 4], fill=STEEL)             #  half sunk, a broken fin
+        s.rect(x + 2, y + 1, x + 9, y + 2, STEEL_D)
+        s.d.line([(x + 9, y), (x + 13, y - 4)], fill=STEEL_D)
+    for (x, y) in ((40, 120), (6, 150), (70, 100)):            # a toppled sentry: its body
+        s.rect(x, y, x + 13, y + 4, STEEL_D)                      #  lying, base snapped off
+        s.rect(x + 11, y - 1, x + 14, y + 5, STEEL)
+        s.rect(x + 2, y + 1, x + 3, y + 2, STEEL)                 # (its dead lens)
+        s.rect(x - 4, y + 3, x - 1, y + 4, STEEL)
+    for (x, y) in ((28, 132), (82, 118), (64, 170), (20, 110), (100, 142)):   # scattered scrap
+        s.rect(x, y, x + 1, y, STEEL_D)
+        s.rect(x + 3, y + 1, x + 4, y + 1, STEEL)
     # the hub's outer wall: a face at an angle - far edge at x 78, near edge
     # at x 159; its top slopes up toward us
     s.poly([(78, 40), (159, 14), (159, 150), (78, 104)], STEEL)
@@ -185,16 +207,40 @@ def outside(s, broken=False):
             s.rect(x, y, x + 2, y + 1, STEEL_D)
 
 
+RAINBOW = (0x36, 0x46, 0x56, 0x66, 0x86, 0x96, 0xA6, 0xC6, 0xE6, 0x16)
+
+
+def beam(s, x, top, bottom, phase=0):
+    """A beam-in column: a squiggle 6 px wide from row top down to bottom
+    (the ground where he lands). It's a sprite - sprites run the screen's
+    full height - its colour changed every character row (a rainbow that
+    scrolls down as phase steps)."""
+    for y in range(top, bottom):
+        k = (y + phase) % 6
+        row = ["o.o...", ".o.o..", "..o.o.", "...o.o", "..o.o.", ".o.o.."][k]
+        col = RAINBOW[((y + phase * 4) // 8) % len(RAINBOW)]
+        s.sprites.append((x + 1, y, [row], col))
+
+
 def frame_beam_in():
     s = Scene()
     outside(s)
-    # the beam-in: three shimmering columns where they materialise (sprites
-    # in the real scene - here drawn as light bars) - Jake already solid
-    s.hero(28, 70, "Jake")
-    for (x, y) in ((44, 96), (60, 124)):
-        for k in range(0, 24, 2):
-            s.sprites.append((x + (k % 4 == 0), y + k - 2, ["..o.o..."[:8]], 0x9E))
+    # the beams reach down from the top of the screen to where each lands
+    for (x, y) in ((28, 70), (44, 96), (60, 124)):
+        beam(s, x, 0, y + 20)
     s.caption = "POWER XTREME!"
+    return s
+
+
+def frame_beam_in2():
+    s = Scene()
+    outside(s)
+    # moments later: the beams shrink down to them as they appear - Jake
+    # solid, Ace's beam down to his height, Max's still halfway
+    s.hero(28, 70, "Jake")
+    beam(s, 44, 94, 116, phase=3)
+    s.hero(44, 96, "Ace", "blank")
+    beam(s, 60, 60, 144, phase=3)
     return s
 
 
@@ -214,34 +260,54 @@ def frame_breach():
 
 HUB_W, HUB_WD, HUB_F, HUB_FD = 0x04, 0x02, 0x06, 0x02
 DOOR, DOOR_L = 0x08, 0x0C
-ALARM = (0x34, 0x44)
+ALARM = (0x34, 0x36)
 
 
 def hub(s, alarm=0):
+    """(mock-up 2, Josh: doors smaller, less symmetric, drawn cleanly on
+    the floor; more texture) A round chamber: the back wall curves away,
+    meeting the floor along an arc (farthest in the middle); three doors set
+    upright in the wall, their sills on that arc - left near (biggest), one
+    off-centre at the back (smallest), right a little nearer; panel seams,
+    a pipe run, floor plates."""
+    import math
     wall = (HUB_W, 0x32)[alarm]                   # the alarm tints the walls red
-    s.rect(0, 0, W - 1, CAP_ROW - 1, HUB_WD)          # (the dark around: one colour fewer than black)
-    s.poly([(0, 20), (40, 8), (120, 8), (159, 20), (159, 118), (0, 118)], wall)
-    s.poly([(0, 20), (40, 8), (120, 8), (159, 20), (159, 26), (120, 14), (40, 14), (0, 26)], HUB_WD)
-    # the floor: an ellipse running toward us
-    s.d.ellipse([-20, 100, 179, 200], fill=HUB_F)
-    s.d.ellipse([20, 112, 139, 160], outline=HUB_FD)
-    # three doors: far left (deep), back centre (deepest, smallest), right
-    # (near) - each a recessed frame
-    for (x0, y0, x1, y1) in ((10, 50, 34, 108), (70, 40, 90, 92), (126, 46, 152, 112)):
-        s.rect(x0 - 2, y0 - 3, x1 + 2, y1, DOOR_L)
-        s.rect(x0, y0, x1, y1, DOOR)
-        s.rect(x0 + (x1 - x0) // 2, y0, x0 + (x1 - x0) // 2, y1, HUB_WD)
-    # alarm lights over each door
-    for (x, y) in ((22, 42), (80, 32), (139, 38)):
-        s.rect(x - 2, y, x + 2, y + 3, ALARM[alarm] if alarm else HUB_WD)
+    s.rect(0, 0, W - 1, CAP_ROW - 1, HUB_WD)
+    edge = lambda x: int(124 - 30 * math.sqrt(max(0.0, 1 - ((x - 80) / 100) ** 2)))   # wall meets floor
+    for x in range(W):
+        s.rect(x, 14, x, edge(x), wall)
+        s.rect(x, edge(x) + 1, x, CAP_ROW - 1, HUB_F)
+    s.rect(0, 14, W - 1, 17, HUB_WD)              # the ceiling's lip
+    for x in range(6, W, 13):                     # wall panel seams (closer together toward the middle)
+        s.rect(x, 18, x, edge(x), HUB_WD)
+    for x in range(W):                            # a pipe run along the wall
+        s.rect(x, 30, x, 31, HUB_WD)
+    for k, y0 in enumerate((116, 126, 140, 158)):  # floor plates: arcs toward us, and radial joins
+        for x in range(W):
+            y = y0 + int((1 - math.sqrt(max(0.0, 1 - ((x - 80) / 120) ** 2))) * -6 * (k + 1))
+            if y < CAP_ROW and y > edge(x):
+                s.rect(x, y, x, y, HUB_FD)
+    for x0 in (20, 52, 80, 108, 140):
+        for y in range(edge(x0) + 2, CAP_ROW):
+            x = x0 + (x0 - 80) * (y - 104) // 90
+            if 0 <= x < W:
+                s.rect(x, y, x, y, HUB_FD)
+    # the doors: upright, their sills on the wall's foot
+    for (cx, w, h) in ((26, 14, 34), (92, 10, 26), (134, 12, 30)):
+        x0, x1 = cx - w // 2, cx + w // 2
+        sill = max(edge(x0), edge(x1))
+        s.rect(x0 - 2, sill - h - 2, x1 + 2, sill, DOOR_L)     # the frame
+        s.rect(x0, sill - h, x1, sill, DOOR)
+        s.rect(cx, sill - h, cx, sill, HUB_WD)                  # its two leaves
+        s.rect(cx - 1, sill - h - 7, cx + 1, sill - h - 5, ALARM[alarm] if alarm else HUB_WD)   # its alarm light
 
 
 def frame_alarm():
     s = Scene()
     hub(s, alarm=1)
-    s.hero(76, 94, "Jake")
-    s.hero(52, 120, "Ace")
-    s.hero(96, 146, "Max", "idle", mirror=True)
+    s.hero(84, 106, "Jake")
+    s.hero(52, 128, "Ace")
+    s.hero(100, 152, "Max", "idle", mirror=True)
     s.caption = "MAX: The fortress was set to self-destruct!"
     s.timer = "15:00"
     return s
@@ -250,17 +316,17 @@ def frame_alarm():
 def frame_ace_door():
     s = Scene()
     hub(s, alarm=1)
-    s.hero(18, 88, "Ace", "idle", mirror=True)      # at the far-left door, turned back
-    s.sprites.append((15, 86, [".o", "oo", ".o"], HC["Ace"][1]))   # his raised hand (a wave)
-    s.hero(80, 118, "Jake")
-    s.hero(98, 146, "Max", "idle", mirror=True)
+    s.hero(22, 92, "Ace", "wave")                  # at the left door, turned back, waving
+    s.hero(84, 120, "Jake")
+    s.hero(100, 152, "Max", "idle", mirror=True)
     s.caption = "ACE: See you guys when this is all over!"
     s.timer = "14:52"
     return s
 
 
 if __name__ == "__main__":
-    shots = [("cut1_beam_in.png", frame_beam_in(), "1. The beam-in outside Dominion's outer hub (POWER XTREME!)"),
+    shots = [("cut1_beam_in.png", frame_beam_in(), "1a. The beam-in: beams from the sky down to where they land"),
+             ("cut1b_beam_in.png", frame_beam_in2(), "1b. ...shrinking down to them as they appear"),
              ("cut2_breach.png", frame_breach(), "2. Max's charge breaks the hub's cracked wall"),
              ("cut3_alarm.png", frame_alarm(), "3. Inside: the alarm, the countdown - Max works it out"),
              ("cut4_ace_door.png", frame_ace_door(), "4. Ace at his door, waving back - then through it")]
