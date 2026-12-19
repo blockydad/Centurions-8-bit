@@ -362,6 +362,9 @@ tentative - details to tinker with):**
   "replenish them if you can" is about the shields - so something must
   refill shields: the cells too, a separate pickup, or both. Extra lives
   from cells: not decided either.
+  **Josh (2026-12-19): leaning to option 1** - cells pad the energy bar
+  only; shields come back from a separate, rarer pickup (what it is: Josh
+  thinking). Extra lives: Josh has competing thoughts - open.
 - **The hub, decided (Josh, 2026-12-12, before step 5):** its third
   door is up top, reached by a lift (the other two in the side walls).
   The doors are theatre: any Centurion may take any door, one each (a
