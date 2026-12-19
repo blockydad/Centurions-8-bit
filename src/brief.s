@@ -21,7 +21,7 @@
 
 BR_ROWS_TXT = 8             ; text lines (row 0 the heading)
 .export DliR, P0MEM
-.export br_pg, br_done, br_row, br_col, br_dn, br_trg, BR_TXT_RAM, BR_DL_RAM, BR_SCR_RAM, BR_CS_RAM, BrDli, BR_NPAGES
+.export br_pg, br_done, br_row, br_col, br_dn, br_trg, BR_TXT_RAM, BR_DL_RAM, BR_SCR_RAM, BR_CS_RAM, BrDli, BR_NPAGES, br_snd
 
 .segment "BSS2"
 br_dn:   .res 1             ; (BrDli) the band it sets up next (1-16)
@@ -360,11 +360,11 @@ BrType:
         beq @sp                         ; (a space: no click)
         lda #1
         sta br_typ
-        lda #$18                        ; a click: short, high, soft
-        sta AUDF1
-        lda #$A4
+        lda #$05                        ; (v72, Josh: dry, not a beep) a tick:
+        sta AUDF1                       ;  one frame of noise (distortion 0),
+        lda #$04                        ;  quiet
         sta AUDC1
-        lda #2
+        lda #1
         sta br_snd
 @sp:    inc br_col
         lda #$3F
@@ -403,12 +403,15 @@ BrAt:
         ldy br_col
         rts
 
-; BrMouth: her lips - moving while letters are typed (open, half, shut,
-; half), shut otherwise
+; BrMouth: her lips - moving while a page is typed (open, half, shut,
+; half), shut once it is out. (v72: it went by br_typ, set only on the
+; frames a letter comes - every second one - so the lips snapped shut
+; between: a flicker that looked twice too fast)
 BrMouth:
-        lda br_typ
-        beq @shut
-        lda RTCLOK2
+        lda br_done
+        bne @shut
+        lda RTCLOK2                     ; (v72, Josh: half as fast - a new
+        lsr                             ;  mouth every 8 frames)
         lsr
         lsr
         and #3
@@ -444,6 +447,10 @@ br_dlt: .byte $70, $70
         .repeat 15
         .byte $84                                 ; bands 1-15 (each: a DLI)
         .endrepeat
+        .byte $10                                 ; (v72) 2 blank lines: band 15's DLI
+                                                  ;  sets the text's colours and font
+                                                  ;  there - landing in the heading's
+                                                  ;  first lines, it cut its top off
         .byte $42, <BR_TXT_RAM, >BR_TXT_RAM       ; the text: the heading...
         .repeat BR_ROWS_TXT - 1
         .byte $02                                 ; ...and the page's lines

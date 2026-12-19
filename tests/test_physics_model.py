@@ -42,7 +42,7 @@ CFIELDS = ["locked", "d_hp", "d_x", "d_y", "d_wp", "d_flash", "d_boom",
     + [f"{f}{i}" for f in ("hsh", "hlv", "hph", "hst") for i in range(3)] + ["afr", "shf", "shd", "rng",
                                                                      "s2_on", "s2_x", "s2_y", "s2_dir",
                                                                      "jm_hp"] + [f"rjd{i}" for i in range(16)] \
-    + [f"rdone{i}" for i in range(16)]
+    + [f"rdone{i}" for i in range(16)] + ["pushed"]
 LEDGE_D_TOP = 72
 
 
@@ -1226,6 +1226,30 @@ class ModelMatchesCartridge(unittest.TestCase):
         self.assertEqual((real.act, real.room, real.rbroke5, real.bcol), (2, 5, 1, 24))
         cross_breach(p)
         real = self.check(p.seq + random_inputs(51, 300), "Max: through the breach + seed 51")
+
+    def test_no_shot_after_a_push(self):
+        """v72 (Josh): letting go of fire after a push fires no shot; a
+        press with no push still does. The cartridge does the same."""
+        p = Planner()
+        to_room_4(p)
+        cross_live_floor(p)
+        take_over(p, 2)
+        charge(p, R)
+        p.press(0, 30)
+        p.until(lambda s: s.vx == 0 and s.grounded, R, 200)
+        p.press(0, 2)
+        p.press(F)
+        p.until(lambda s: s.bcol == 13, F | R, 400)
+        p.press(F, 3)
+        n = len(p.seq)
+        p.press(0, 6)                                     # let go
+        self.assertEqual((p.s.s_on, p.s.s2_on, p.s.pushed), (0, 0, 0))
+        p.press(L, 8)                                     # (turned away from the crate)
+        p.press(0, 4)
+        p.press(F, 8)                                     # a plain press: a shot
+        p.press(0, 1)
+        self.assertTrue(p.s.s_on or p.s.s2_on)
+        self.check(p.seq + [0] * 10, "Max: push, let go, then a shot")
 
     def test_crate_stays_where_max_left_it(self):
         """Josh, after v47: the crate stays where Max left it (v68: no going

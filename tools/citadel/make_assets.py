@@ -627,28 +627,29 @@ FRAMES["shootdiag"] = _H2[:2] + ["gssss..g",
                                  "oggo...."] + [r[2:] + ".." for r in FRAMES["idle"][12:]]
 # Jake's melee (Josh, 2026-12-02; after v34 only from a jump): dive - down
 # + fire in the air: feet first, fists raised to hammer down; the strike
-# as he lands - down on one knee, fists driven into the floor.
-FRAMES["slam2"] = [
+# as he lands - a punch into the floor (v72; was down on one knee, both
+# fists down - Josh: it read as a squat).
+FRAMES["slam2"] = [        # (v72, Josh: a punch into the ground, not a squat:
+    "........",            #  crouched forward, the front fist driven straight
+    "........",            #  down into the floor, the other cocked back)
     "........",
     "........",
     "........",
-    "........",
-    "...ggg..",
-    "..ggggg.",
-    "..gssss.",
-    "..gssgs.",
-    "...sss..",
-    "..oggo..",
-    ".oooooo.",
-    "oooggoo.",
-    "o.oooo.o",
-    "o.oggo.o",
-    "o.oooo.o",
-    "oooooooo",
-    "oo.ooo.o",
-    "g..g.oog",
-    "gg.gg.gg",
-    "gg..ggg.",
+    "gg......",
+    "go..ggg.",
+    ".o.ggggg",
+    ".oogssss",
+    "..ogssgs",
+    "..o.sss.",
+    "..ooggoo",
+    "..oooooo",
+    "..oggo.o",
+    ".ooooo.o",
+    "oooooo.o",
+    "oo..oo.o",
+    "oo..oo.o",
+    "go..oogg",
+    "gg..gggg",
 ]
 FRAMES["dive"] = [
     "g..ggg.g",

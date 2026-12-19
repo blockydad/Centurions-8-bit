@@ -118,6 +118,7 @@ def clean(role):
     yy, xx = np.mgrid[:PH, :PW]
     role[(yy <= 8) & (xx >= 34) & (xx <= 54) & ~np.isin(role, ["hair", "hairdk"])] = "bg"   # the streak above her hair
     role[(yy <= 7) & (xx >= 36)] = "bg"
+    role[(yy <= 8) & (xx >= 18) & (xx <= 42) & ~np.isin(role, ["hair", "hairdk"])] = "bg"   # (v72, Josh: blue streaks on her head)
     # her left cheek (Josh: smooth the whole contour - it bulged): one
     # straight edge from the temple (row 46, x 15) to the jaw (row 72, x 21)
     for y in range(46, 73):
@@ -130,6 +131,25 @@ def clean(role):
     role[(xx > 51) & (yy >= 34) & (yy <= 78) & np.isin(role, ["hair", "hairdk"])] = "bg"   # the hair block sticking out
     specks = (yy >= 74) & (yy <= 83) & (xx >= 57) & (xx <= 72)                 # specks on her shoulders' top
     role[specks & ~np.isin(role, ["armour", "hair", "hairdk"])] = "bg"
+    # (v72, Josh) her hair's swept end: it ran down over her suit, where its
+    # band has no register left for brown, so it came out in the suit's
+    # colours - now it narrows to a curved point over her shoulder (the
+    # right edge holding, then curling in; the left edge drawing in
+    # faster), the suit under it. The tip ends in row 87: the band below
+    # (rows 88-95) has its three colours taken by the suit
+    Y0T, YT, XT = 74, 87, 45
+    for y in range(Y0T, PH):
+        t = min(1.0, (y - Y0T) / (YT - Y0T))
+        left = 37 + (XT - 37) * t ** 1.3
+        right = 51 - (51 - XT) * t ** 2.2
+        for x in range(30, 56):
+            if y <= YT and left <= x <= right:
+                if role[y, x] not in ("hair", "hairdk"):
+                    role[y, x] = "hair"
+                if x == int(np.ceil(left)) or x == int(right):
+                    role[y, x] = "hairdk"           # (its edge)
+            elif role[y, x] in ("hair", "hairdk"):
+                role[y, x] = "uniform" if x < left else "armsh"
     # single stray pixels: take the commonest neighbour's role
     out = role.copy()
     for y in range(1, PH - 1):

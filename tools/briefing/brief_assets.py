@@ -128,6 +128,10 @@ def bands():
         full[:, 4:76] = blk
         vals, cnt = np.unique(blk, return_counts=True)
         extra = [v for v, n in sorted(zip(vals, cnt), key=lambda t: -t[1]) if v not in (BAK, NAVY)]
+        HAIR = BM.ROLES["hair"][1]                     # (v72: her hair's swept end
+        if HAIR in extra[3:] and (blk == HAIR).sum() >= 6:   # reaches into a suit
+            extra.remove(HAIR)                         #  band: it keeps its brown)
+            extra.insert(2, HAIR)
         top = (extra + [0, 0, 0])[:3]
         # (the hardware: a band's colours are set by its DLI, which can only
         # land after its first line has begun - so keep each colour in the

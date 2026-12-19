@@ -187,6 +187,7 @@ vk:         .res 1          ; VBI: pipe fill of the current cell
 .export s_on, s_x, s_y, s_dir, fprev, fedge, hp, inv, hhp0, hhp1, hhp2, rsolved, dtype, dpy, bar_t
 .export slam, slam_t, wv_l, wv_r, wl_on, wr_on, wv_y, wv_t, sn_on, sn_x, sn_dir, sn_boom, sn_leg, sn_wait, kick, kdir, charge, cdir, mback, mwin, mprev, bcol, bpush, rbroke, rcoff, hroom, rsnap, warp
 .export s2_on, s2_x, s2_y, s2_dir, sk, o2_on, cr_t, pushv, CRUMBLE, jam_on, jam_off, JAM_Y, JAM_W, j_fl
+.export pushed
 .export jm_hp, rjd, CHARRAM2, JSH, JPX, JPOLE, rdone, shut_t, SHUT, MAPRAM
 .export hsh, hlv, hph, hst, afr, shf, shd, rng, SNAP, snap_a, sh_on, shv, shdrawn, Status, MMEM
 .export aiming, aim_t, pend, upedge, oof, bar_d, doff, jake_frames, FRAMERAM, zap_seq, tmin, tsec, tfr, STATUS
@@ -292,6 +293,8 @@ s2_dir:     .res 1
 jm_hp:      .res 1          ; (v66) the jammer: shots left in it (0: none / destroyed)
 rjd:        .res MAXROOMS          ; per room: its jammer destroyed
 rdone:      .res MAXROOMS          ; (v68) per room: its challenge done (rm_chal; way.s)
+pushed:     .res 1          ; (v72) Max pushed his crate during this press of fire:
+                            ;  letting go then fires no shot (Josh)
 CS_LEN = * - cs
 .segment "BSS2"            ; (v70: page 6 is full) - cleared at power-on too
 shut_t:     .res 1          ; (v68) frames till the back door slams shut (the look)
@@ -1381,6 +1384,8 @@ FireStep:
         sta mwin
         lda dir                         ; (a side already held doesn't count)
         sta mprev
+        lda #0
+        sta pushed
 @aim:   lda act                         ; Jake: fire held + down in the air:
         bne @nd                         ; the dive (Josh, after v45: the same
         lda grounded                    ; order as Ace's hop - jump, fire, then
@@ -1475,11 +1480,15 @@ FireStep:
         sta pend
         ldx aiming
         sta aiming
+        lda pushed                      ; (v72: a push this press - no shot)
+        bne @np2
         dex
         bne @x
         jsr ShotFree                    ; (v63: two shots at a time)
         bne @x
         jmp ShootOut
+@np2:   lda #0
+        sta pushed
 @x:     rts
 
 ; PlayOof: Josh's recorded "oof" (assets/audio/oof.nib, bank 2) through
@@ -2210,6 +2219,7 @@ Push:
         bne @reset
         lda #4                          ; (his push pose)
         sta pushv
+        sta pushed                      ; (v72: no shot when he lets go)
         inc bpush
         lda bpush
         cmp #PUSH_FR

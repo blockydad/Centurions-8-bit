@@ -184,6 +184,7 @@ class S:
     mprev: int = 0       #  ...and the stick's side last frame)
     bcol: int = 0xFF     # the room's crate: its left column ($FF: no crate)
     bpush: int = 0       # ...frames Max has pushed it towards the next cell
+    pushed: int = 0      # (v72) Max pushed during this press: no shot on release
     rbroke0: int = 0     # per room: its cracked plates are broken
     rbroke1: int = 0
     rbroke2: int = 0
@@ -1007,6 +1008,7 @@ def _push(room, s, rawdir):
     if not (s.bcol != 0xFF and rawdir and side and ((s.py + 20) & 0xFF) == (c["row"] + 2) * 8):
         s.bpush = 0
         return
+    s.pushed = 4                                 # (v72: the push pose's value, as the 6502)
     s.bpush += 1
     if s.bpush < PUSH_FR:
         return
@@ -1067,6 +1069,7 @@ def _fire(room, s):
             return
         s.aiming, s.aim_t, s.pend = 1, 0, 0
         s.mprev, s.mwin = s.dir, 0               # (a side already held doesn't count)
+        s.pushed = 0
     if s.act == 0 and not s.grounded and s.aiming == 1 and s.down_held:
         s.slam, s.vy = 2, MAX_FALL               # Jake: fire held + down in the air:
         s.aiming = s.pend = 0                    # the dive (Josh, after v45: like Ace's)
@@ -1117,8 +1120,11 @@ def _fire(room, s):
         s.pend = 1
         if s.aim_t < AIM_MIN:
             return
-    shoot = s.aiming == 1
+    shoot = s.aiming == 1 and not s.pushed       # (v72: not after a push)
     s.aiming = s.pend = 0                        # (after shooting up: arm down)
+    if s.pushed:
+        s.pushed = 0
+        return
     h = _shot_free(room, s) if shoot else None  # (v63: two at a time)
     if not h:
         return

@@ -2564,7 +2564,8 @@ class Breach(RoomBase):
         runs = [len(list(g)) for _, g in __import__("itertools").groupby(pushing)]
         self.assertTrue(all(r <= 4 for r in runs), runs)            # a pose at most 4 frames
         self.a.run(2)
-        self.assertIn("scrape", heard)
+        self.assertEqual((self.a.peek("s_on"), self.a.peek("s2_on")), (0, 0))   # v72: let go -
+        self.assertIn("scrape", heard)                              #  no shot after a push
         crate = self.a.lbl["CRATE"]
         self.assertEqual(self.a.peek("bcol"), 14)
         self.assertEqual([self.cell(r, c) for r in (20, 21) for c in (14, 15)],
@@ -2999,4 +3000,41 @@ class Briefing(RoomBase):
         a = bytes(self.a.mem(rows, 192))
         self.a.run(9)
         self.assertEqual(bytes(self.a.mem(rows, 192)), a)             # still: shut
+
+    def test_lips_change_every_8_frames(self):
+        """v72 (Josh: too quick - half as fast): a new mouth every 8 frames."""
+        self.open()
+        rows = self.a.lbl["P0MEM"] + 0x100 + VOFF
+        seq = []
+        for _ in range(40):
+            self.a.run(1)
+            seq.append(bytes(self.a.mem(rows, 192)))
+        runs = [len(list(g)) for _, g in __import__("itertools").groupby(seq)][1:-1]
+        self.assertTrue(runs and all(r == 8 for r in runs), runs)
+
+    def test_typing_is_a_dry_tick(self):
+        """v72 (Josh: the beeping was hard on the ears): each letter a
+        single frame of quiet noise (distortion 0), not a tone."""
+        self.open()
+        seen = []
+        for _ in range(40):
+            self.a.run(1)
+            seen.append(self.a.peek("br_snd"))
+        self.assertEqual(set(seen), {0, 1}, seen)                     # a frame long at most
+        d = os.path.dirname(os.path.abspath(__file__))
+        src = open(os.path.join(d, "..", "src", "brief.s")).read()
+        self.assertIn("lda #$04                        ;  quiet", src)   # AUDC1: noise, volume 4
+
+    def test_heading_whole(self):
+        """v72 (Josh: SKY VAULT's tops cut off): blank lines between the
+        portrait and the text, so its colours and font change there."""
+        self.open()
+        dl = self.a.mem(self.a.lbl["BR_DL_RAM"], 30)
+        i = bytes(dl).index(0x42)
+        self.assertEqual(dl[i - 1], 0x10)
+        self.a.run(30)
+        im = self.a.screen().astype(int)
+        lit = [y for y in range(Y0 + 120, Y0 + 150) if (im[y, 32:352].sum(axis=1) > 400).any()]
+        top = lit[0]
+        self.assertTrue((im[top - 1, 32:352].sum(axis=1) < 100).all())   # black just above
 

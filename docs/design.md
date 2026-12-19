@@ -638,7 +638,8 @@ push (large objects).~~ Superseded 2026-12-03 (Josh): two moves, two inputs:
    tune: the forward push must come within 12 frames of the back one.
 2. **Power push:** fire held + the stick towards a movable object he's
    up against: he pushes it. In open space the same input only turns him
-   (as aiming does now).
+   (as aiming does now). Letting go of fire after a push fires no shot
+   (Josh, after v71; a press with no push still shoots on release).
 
 **Ace's melee (Josh, 2026-12-03): the jet hop kick.** In the air, fire
 held + stick left or right; when he lands, he boosts off the floor
@@ -1494,8 +1495,10 @@ third time, escalating per encounter) is retired.
        on (the right door) and two small ledges under the hole to climb
        back out (crawl under the lower one to reach its far side).
      - **The slam (down + fire, Jake only for now):** on the ground - fists
-       up 8 frames, then the strike: he drops to one knee, fists into the
-       floor; a shockwave runs out both ways along the floor (missiles 1
+       up 8 frames, then the strike: a punch into the ground - crouched
+       forward, the front fist driven straight down into the floor, the
+       other cocked back (Josh, after v71: one knee and both fists read as
+       a squat); a shockwave runs out both ways along the floor (missiles 1
        and 2, 2 px a frame for 12 frames, 24 px each way; stops at a wall
        or an edge); planted 20 frames in all. In the air - a dive, feet
        first at full speed; the strike on landing, a longer wave (36 px).
@@ -1798,6 +1801,19 @@ third time, escalating per encounter) is retired.
      VBI off; the comm screen's side bars are missiles 2 and 3. Colours keep
      their register from row to row where they can (a row's DLI lands after
      its first line has begun). Tests: Briefing (6).
+   - **v72: briefing fixes, Jake's ground punch, Max's push** (Josh, after
+     v71). Her lips half as fast - a new mouth every 8 frames; they had
+     been snapping shut on every frame without a letter, a flicker. The
+     typing sound a dry tick: one frame of quiet noise per letter, not a
+     tone. 2 blank lines between the portrait and the text, so the text's
+     colours and font change there ("SKY VAULT" had its tops cut off).
+     The blue streaks above her hair cleared. Her hair's swept end: it
+     ran down over her suit, where its character row had no colour
+     register left for brown, so it showed in the suit's colours - now it
+     narrows to a curved point over her shoulder, ending in the last row
+     that can hold brown (portrait row 87; the suit's colours fill the
+     row below), and that row keeps brown over the shoulder's white. Jake's slam strike: a punch
+     into the ground. Max: no shot when fire is let go after a push.
    - **v70: the picture 8 lines higher; outside the hub; Max's breach**
      (`dist/citadel_room_test_v70.car`). Josh (after v69, on his 800XL and
      Sony TV): the status bar's second line was cut off at the bottom
