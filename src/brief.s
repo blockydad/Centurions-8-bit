@@ -1,0 +1,486 @@
+; brief.s - Dominion Descent's briefing (v71; design.md "Dominion
+; Descent's briefing"): Crystal Kane on a Sky Vault comm screen, her
+; message typed out below, page by page. Fire speeds the typing up and,
+; once a page is out, moves to the next; it can't be skipped as a whole.
+; B on the keyboard shows it (for now - in the game it comes before the
+; breach-and-hub cut scene, by the POWER XTREME beam-in).
+;
+; The screen (tools/briefing/brief_assets.py makes its data):
+;   2 x 8 blank lines; 16 mode 4 rows - the comm screen's top bar, the
+;   portrait (14 rows), its bottom bar - each with a display-list
+;   interrupt that sets the next row's colours (BrDli; br_pf0-3, br_ch);
+;   then 8 mode 2 lines: the heading and the page's lines.
+;   Sprites: missiles 2 and 3 the screen's side bars (double width, light
+;   blue: players 2 and 3's colour); player 1 her lips (three mouth frames).
+; Its data sits in bank 7; BrCopy (fixed bank: it swaps bank 0 out) copies
+; it to RAM ($6900-$7FFF), and the briefing runs with bank 0 in. The
+; game's deferred VBI is off meanwhile (the OS still copies the shadow
+; registers each frame: band 0's colours come from them).
+
+.include "brief_assets.inc"
+
+BR_ROWS_TXT = 8             ; text lines (row 0 the heading)
+.export DliR, P0MEM
+.export br_pg, br_done, br_row, br_col, br_dn, br_trg, BR_TXT_RAM, BR_DL_RAM, BR_SCR_RAM, BR_CS_RAM, BrDli, BR_NPAGES
+
+.segment "BSS2"
+br_dn:   .res 1             ; (BrDli) the band it sets up next (1-16)
+br_pg:   .res 1             ; the page being typed
+br_row:  .res 1             ; the cursor: text row (1-7)...
+br_col:  .res 1             ; ...and column
+br_done: .res 1             ; 1: the page is out, waiting for fire
+br_trg:  .res 1             ; fire last frame (1 = pressed)
+br_clk:  .res 1             ; RTCLOK2 last seen
+br_snd:  .res 1             ; frames left of the typing click
+br_typ:  .res 1             ; 1: a letter typed this frame (the mouth moves)
+br_t3:   .res 1             ; (BrDli) scratch
+br_sv:   .res 16            ; the game's shadows, put back after
+
+.segment "CODE"
+; BrCopy: the briefing's data from bank 7 to RAM (no interrupts while bank
+; 0 is out)
+BrCopy:
+        lda #0
+        sta NMIEN
+        sei
+        lda #7
+        sta CARTBANK
+        lda #<br_cs
+        sta ptr
+        lda #>br_cs
+        sta ptr+1
+        lda #<BR_CS_RAM
+        sta dst
+        lda #>BR_CS_RAM
+        sta dst+1
+        ldx #BR_NCS * 4
+        jsr CopyPages
+        lda #<br_scr                    ; the portrait screen (640 bytes)
+        sta ptr
+        lda #>br_scr
+        sta ptr+1
+        lda #<BR_SCR_RAM
+        sta dst
+        lda #>BR_SCR_RAM
+        sta dst+1
+        ldx #3
+        jsr CopyPages
+        lda #<br_pages                  ; the pages
+        sta ptr
+        lda #>br_pages
+        sta ptr+1
+        lda #<BR_PAGES_RAM
+        sta dst
+        lda #>BR_PAGES_RAM
+        sta dst+1
+        ldx #>(BR_PAGE_BYTES + 255)
+        jsr CopyPages
+        lda #BANK_PLAY
+        sta CARTBANK
+        cli
+        lda #$40                        ; the VBI back (the DLIs: once the
+        sta NMIEN                       ;  briefing's display list is up)
+        rts
+
+.segment "BANK0"
+; BriefKey (B, HallKey): the briefing, then back to the game as it was
+BriefKey:
+        lda #$FF
+        sta CH
+        jsr Briefing
+        lda #$FF
+        sta CH
+        rts
+
+Briefing:
+        jsr BrFrame                     ; (just after a vertical blank)
+        ldx #4                          ; the game's shadows, kept
+@sv:    lda COLOR0,x
+        sta br_sv,x
+        dex
+        bpl @sv
+        ldx #3
+@sp:    lda PCOLR0,x
+        sta br_sv + 5,x
+        dex
+        bpl @sp
+        lda CHBAS
+        sta br_sv + 9
+        lda GPRIOR
+        sta br_sv + 10
+        lda SDLSTL
+        sta br_sv + 11
+        lda SDLSTL+1
+        sta br_sv + 12
+        lda #0                          ; silence
+        sta AUDC1
+        sta AUDC1 + 2
+        sta AUDC1 + 4
+        sta AUDC1 + 6
+        lda #7                          ; the game's VBI off
+        ldx #>XITVBV
+        ldy #<XITVBV
+        jsr SETVBV
+        jsr BrCopy                      ; (leaves the DLIs off)
+        jsr BrClearPM
+        ; the display list
+        ldx #BR_DLT_LEN - 1
+@dl:    lda br_dlt,x
+        sta BR_DL_RAM,x
+        dex
+        bpl @dl
+        ; the text window: blank, the heading on row 0
+        lda #0
+        ldx #159
+@tx:    sta BR_TXT_RAM,x
+        sta BR_TXT_RAM + 160,x
+        dex
+        bne @tx
+        sta BR_TXT_RAM
+        sta BR_TXT_RAM + 160
+        ldx #BR_HEAD_LEN - 1
+@hd:    lda br_head,x
+        sta BR_TXT_RAM,x
+        dex
+        bpl @hd
+        ; the comm screen's sides: missiles 2 and 3 on the portrait's rows
+        ldx #BR_SIDE_ROWS - 1
+@sd:    lda #$F0
+        sta MMEM + VOFF + BR_SIDE_ROW0,x
+        dex
+        bpl @sd
+        lda #BR_FRAME_X0
+        sta HPOSM2
+        lda #BR_FRAME_X1
+        sta HPOSM3
+        lda #$50                        ; missiles 2 and 3 double width
+        sta SIZEM
+        lda #BR_MOUTH_X
+        sta HPOSP1
+        lda #0
+        sta SIZEP1
+        ; band 0 and the sprites' colours, through the shadows
+        lda #BR_FRAME
+        sta COLOR0
+        sta PCOLR2
+        sta PCOLR3
+        lda #0
+        sta COLOR1
+        sta COLOR2
+        sta COLOR3
+        sta COLOR4
+        sta PCOLR0
+        lda #BR_LIPS
+        sta PCOLR1
+        lda #>BR_CS_RAM
+        sta CHBAS
+        lda #1                          ; players over the playfield; missiles
+        sta GPRIOR                      ;  in their players' colours
+        lda #<BrDli
+        sta VDSLST
+        lda #>BrDli
+        sta VDSLST+1
+        lda #<BR_DL_RAM
+        sta SDLSTL
+        lda #>BR_DL_RAM
+        sta SDLSTL+1
+        jsr BrFrame                     ; (the new display list from here)
+        lda #1
+        sta br_dn
+        lda #$C0
+        sta NMIEN
+        lda #0
+        sta br_pg
+        sta br_snd
+        lda #1                          ; (fire must be let go first)
+        sta br_trg
+        jsr BrPage
+; one frame at a time
+@loop:  jsr BrFrame
+        lda br_snd                      ; the typing click
+        beq @ns
+        dec br_snd
+        bne @ns
+        lda #0
+        sta AUDC1
+@ns:    lda #0
+        sta br_typ
+        ldx STRIG0                      ; fire: 0 = pressed
+        lda br_done
+        bne @wait
+        txa                             ; typing: one letter every second
+        beq @fast                       ;  frame, four a frame with fire held
+        lda RTCLOK2
+        and #1
+        beq @mo
+        jsr BrType
+        jmp @mo
+@fast:  jsr BrType
+        jsr BrType
+        jsr BrType
+        jsr BrType
+@mo:    jsr BrMouth
+        jmp @tr
+@wait:  jsr BrMouth                     ; the page is out: mouth shut, the
+        lda RTCLOK2                     ;  cursor blinks
+        and #16
+        beq @c0
+        lda #$3F                        ; ("_")
+        bne @c1
+@c0:    lda #0
+@c1:    jsr BrCursor
+        ldx STRIG0                      ; a new press of fire: the next page
+        cpx #0
+        bne @tr
+        lda br_trg
+        bne @tr
+        inc br_pg
+        lda br_pg
+        cmp #BR_NPAGES
+        beq @end
+        jsr BrPage
+@tr:    lda STRIG0
+        eor #1
+        sta br_trg
+        jmp @loop
+@end:   lda STRIG0                      ; let go of fire before the game
+        beq @rel
+        jmp BrExit
+@rel:   jsr BrFrame
+        jmp @end
+
+; BrExit: the game's screen and VBI back
+BrExit:
+        lda #$40                        ; no DLIs while the display lists swap
+        sta NMIEN
+        lda #0
+        sta AUDC1
+        jsr BrClearPM
+        ldx #7                          ; the status line's hearts again
+@ht:    lda st_heart,x                  ;  (Status redraws them only each second)
+        sta P0MEM + ST_ROW,x
+        sta P0MEM + $100 + ST_ROW,x
+        sta P0MEM + $200 + ST_ROW,x
+        dex
+        bpl @ht
+        ldx #4
+@sv:    lda br_sv,x
+        sta COLOR0,x
+        dex
+        bpl @sv
+        ldx #3
+@sp:    lda br_sv + 5,x
+        sta PCOLR0,x
+        dex
+        bpl @sp
+        lda br_sv + 9
+        sta CHBAS
+        lda br_sv + 10
+        sta GPRIOR
+        lda br_sv + 11
+        sta SDLSTL
+        lda br_sv + 12
+        sta SDLSTL+1
+        lda #<DliR
+        sta VDSLST
+        lda #>DliR
+        sta VDSLST+1
+        lda #0
+        sta SIZEM
+        jsr BrFrame
+        lda #7
+        ldx #>Vbi
+        ldy #<Vbi
+        jsr SETVBV
+        lda #$C0
+        sta NMIEN
+        rts
+
+; BrFrame: wait for the next vertical blank
+BrFrame:
+        lda RTCLOK2
+@w:     cmp RTCLOK2
+        beq @w
+        rts
+
+; BrClearPM: the players and missiles blank, all the way down (the
+; status line's hearts and clock too: BrExit draws them again - StatusPM)
+BrClearPM:
+        lda #0
+        tax
+@c:     sta MMEM,x
+        sta P0MEM,x
+        sta P0MEM + $100,x
+        sta P0MEM + $200,x
+        sta P0MEM + $300,x
+        inx
+        bne @c
+        rts
+
+; BrPage: the text rows cleared, page br_pg from its start
+BrPage:
+        lda #0                          ; (rows 1-7: 280 bytes, in two halves)
+        ldx #139
+@cl:    sta BR_TXT_RAM + 40,x
+        sta BR_TXT_RAM + 180,x
+        dex
+        bne @cl
+        sta BR_TXT_RAM + 40
+        sta BR_TXT_RAM + 180
+        ldx br_pg
+        lda br_pg_lo,x
+        sta ptr
+        lda br_pg_hi,x
+        sta ptr+1
+        lda #1
+        sta br_row
+        lda #0
+        sta br_col
+        sta br_done
+        lda #$3F
+        jmp BrCursor
+
+; BrType: the next letter of the page (or the next line, or the page's end)
+BrType:
+        lda br_done
+        bne @x
+        ldy #0
+        lda (ptr),y
+        inc ptr
+        bne @p
+        inc ptr+1
+@p:     cmp #$FF
+        beq @end
+        cmp #$FE
+        beq @nl
+        pha
+        jsr BrAt
+        pla
+        sta (dst),y
+        beq @sp                         ; (a space: no click)
+        lda #1
+        sta br_typ
+        lda #$18                        ; a click: short, high, soft
+        sta AUDF1
+        lda #$A4
+        sta AUDC1
+        lda #2
+        sta br_snd
+@sp:    inc br_col
+        lda #$3F
+        jmp BrCursor
+@nl:    lda #0
+        jsr BrCursor                    ; (the cursor off this line)
+        inc br_row
+        lda #0
+        sta br_col
+        lda #$3F
+        jmp BrCursor
+@end:   lda #0
+        jsr BrCursor
+        lda #1
+        sta br_done
+@x:     rts
+
+; BrCursor: A (a character) at the cursor - if it's on the line
+BrCursor:
+        ldy br_col
+        cpy #40
+        bcs @x
+        pha
+        jsr BrAt
+        pla
+        sta (dst),y
+@x:     rts
+
+; BrAt: dst = the cursor's text row, Y = its column
+BrAt:
+        ldx br_row
+        lda br_row_lo,x
+        sta dst
+        lda br_row_hi,x
+        sta dst+1
+        ldy br_col
+        rts
+
+; BrMouth: her lips - moving while letters are typed (open, half, shut,
+; half), shut otherwise
+BrMouth:
+        lda br_typ
+        beq @shut
+        lda RTCLOK2
+        lsr
+        lsr
+        and #3
+        tax
+        lda br_mf_lo,x
+        sta bptr                        ; (the standby drawing's pointer: free here)
+        lda br_mf_hi,x
+        sta bptr+1
+        jmp @draw
+@shut:  lda #<br_m_shut
+        sta bptr
+        lda #>br_m_shut
+        sta bptr+1
+@draw:  ldy #BR_MOUTH_H - 1
+@d:     lda (bptr),y
+        sta P0MEM + $100 + VOFF + BR_MOUTH_ROW,y
+        dey
+        bpl @d
+        rts
+
+br_mf_lo: .byte <br_m_open, <br_m_half, <br_m_shut, <br_m_half
+br_mf_hi: .byte >br_m_open, >br_m_half, >br_m_shut, >br_m_half
+br_row_lo: .repeat BR_ROWS_TXT, i
+        .byte <(BR_TXT_RAM + i * 40)
+        .endrepeat
+br_row_hi: .repeat BR_ROWS_TXT, i
+        .byte >(BR_TXT_RAM + i * 40)
+        .endrepeat
+
+; the display list (copied to BR_DL_RAM)
+br_dlt: .byte $70, $70
+        .byte $C4, <BR_SCR_RAM, >BR_SCR_RAM       ; band 0 (DLI: sets band 1)
+        .repeat 15
+        .byte $84                                 ; bands 1-15 (each: a DLI)
+        .endrepeat
+        .byte $42, <BR_TXT_RAM, >BR_TXT_RAM       ; the text: the heading...
+        .repeat BR_ROWS_TXT - 1
+        .byte $02                                 ; ...and the page's lines
+        .endrepeat
+        .byte $41, <BR_DL_RAM, >BR_DL_RAM
+BR_DLT_LEN = * - br_dlt
+
+; BrDli: on each band's last line, the next band's colours and character
+; set (index 16: the text window's)
+BrDli:  pha
+        txa
+        pha
+        tya
+        pha
+        ldx br_dn                       ; (the three colours that change band
+        ldy br_pf2,x                    ;  to band loaded first, so they're
+        lda br_pf3,x                    ;  stored at once after WSYNC - before
+        sta br_t3                       ;  the beam reaches the portrait)
+        lda br_pf1,x
+        ldx br_t3
+        sta WSYNC
+        sta COLPF1
+        sty COLPF2
+        stx COLPF3
+        ldx br_dn
+        lda br_pf0,x                    ; (navy all through the portrait; the
+        sta COLPF0                      ;  frame's bars, the text: their rows)
+        lda br_ch,x
+        sta CHBASE
+        inx
+        cpx #17
+        bcc @s
+        ldx #1
+@s:     stx br_dn
+        pla
+        tay
+        pla
+        tax
+        pla
+        rti

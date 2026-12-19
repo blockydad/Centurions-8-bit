@@ -2886,3 +2886,117 @@ class NotTogether(RoomBase):
         self.a.run(20)
         self.assertEqual((self.a.peek("room"), list(self.a.mem(self.a.lbl["hroom"], 3))),
                          (OUTSIDE_HUB, [OUTSIDE_HUB] * 3))
+
+
+class Briefing(RoomBase):
+    """v71 (Josh; design.md "Dominion Descent's briefing"): B shows Crystal
+    Kane's briefing - her portrait on a Sky Vault comm screen (mode 4, its
+    colours set row by row), her message typed below (mode 2, white on
+    black), page by page: one letter every second frame, four a frame with
+    fire held; a page out, a new press of fire turns it; after the last,
+    back to the game as it was. Her lips (player 1) move while letters are
+    typed."""
+
+    def open(self):
+        self.a.run(1, key="b")
+        for _ in range(10):
+            self.a.run(1)
+            if self.a.mem(0x230, 2) == bytes([self.a.lbl["BR_DL_RAM"] & 0xFF, self.a.lbl["BR_DL_RAM"] >> 8]):
+                break
+
+    def text_rows(self):
+        t = self.a.mem(self.a.lbl["BR_TXT_RAM"], 320)
+        return ["".join(chr(c + 32) if c < 64 else chr(c) for c in t[r * 40:(r + 1) * 40]).rstrip("_ ")
+                for r in range(8)]
+
+    def typed(self):
+        return sum(len(r.replace(" ", "")) for r in self.text_rows()[1:])
+
+    def test_b_opens_it_with_the_heading(self):
+        self.open()
+        self.assertEqual(self.a.mem(0x230, 2), bytes([self.a.lbl["BR_DL_RAM"] & 0xFF, self.a.lbl["BR_DL_RAM"] >> 8]))
+        self.assertEqual(self.text_rows()[0], "SKY VAULT: MISSION BRIEFING")
+        self.assertEqual(self.a.peek("br_pg"), 0)
+
+    def test_a_letter_every_second_frame_four_with_fire(self):
+        self.open()
+        self.a.run(5)
+        n0 = self.typed()
+        self.a.run(40)
+        slow = self.typed() - n0
+        self.a.run(10, fire=True)
+        fast = self.typed() - n0 - slow
+        self.assertTrue(12 <= slow <= 20, slow)                      # ~20 letters (spaces don't count)
+        self.assertGreater(fast, 2 * slow / 4 * 1.5)                  # far faster than 10 frames' worth
+        self.assertTrue(self.text_rows()[1].startswith("Alright boys, Crystal"), self.text_rows()[1])
+
+    def test_a_page_turns_only_on_a_new_press(self):
+        self.open()
+        for _ in range(200):
+            self.a.run(1, fire=True)
+            if self.a.peek("br_done"):
+                break
+        self.assertEqual(self.a.peek("br_done"), 1)
+        self.assertIn("settle for", " ".join(self.text_rows()))
+        self.a.run(30, fire=True)                                     # held: no turn
+        self.assertEqual(self.a.peek("br_pg"), 0)
+        self.a.run(2)
+        self.a.run(1, fire=True)
+        self.a.run(1)
+        self.assertEqual((self.a.peek("br_pg"), self.a.peek("br_done")), (1, 0))
+        self.assertEqual(self.text_rows()[0], "SKY VAULT: MISSION BRIEFING")
+        self.assertLess(self.typed(), 10)                             # the new page from its start
+
+    def test_all_pages_then_back_to_the_game(self):
+        room, hx = self.a.peek("room"), self.a.peek("px")
+        dl = self.a.mem(0x230, 2)
+        self.open()
+        pages = self.a.lbl["BR_NPAGES"]
+        for p in range(pages):
+            for _ in range(300):
+                self.a.run(1, fire=True)
+                if self.a.peek("br_done"):
+                    break
+            self.a.run(2)
+            self.a.run(1, fire=True)
+        for _ in range(20):
+            self.a.run(1)
+        self.assertEqual(self.a.mem(0x230, 2), dl)                    # the game's display list
+        self.assertEqual(self.a.mem(0x200, 2), bytes([self.a.lbl["DliR"] & 0xFF, self.a.lbl["DliR"] >> 8]))
+        self.assertEqual((self.a.peek("room"), self.a.peek("px")), (room, hx))
+        self.assertTrue(any(self.a.mem(self.a.lbl["P0MEM"] + ST_ROW, 8)))   # the hearts back
+        f = self.a.peek("frames")
+        self.a.run(10, right=True)
+        self.assertGreater(self.a.peek("frames"), f)                  # the game running
+        self.assertGreater(self.a.peek("px"), hx)
+
+    def test_the_portrait_on_screen(self):
+        self.open()
+        self.a.run(20)
+        im = self.a.screen().astype(int)
+        bar = im[Y0 + 3, 160:220]                                     # the comm screen's top bar
+        self.assertTrue((bar.std(axis=0) < 2).all() and bar[:, 2].mean() > bar[:, 0].mean() + 40)
+        inside = im[Y0 + 20:Y0 + 110, 130:260]
+        self.assertGreater(len({tuple(c) for c in inside.reshape(-1, 3)}), 6)   # many colours
+        outside = im[Y0 + 20:Y0 + 110, 40:100]
+        self.assertLess(outside.max(), 20)                            # black round it
+        text = im[Y0 + 130:Y0 + 140, 32:352]
+        self.assertGreater((text.sum(axis=2) > 400).sum(), 50)        # white letters
+
+    def test_her_lips_move_while_typing_and_shut_after(self):
+        self.open()
+        rows = self.a.lbl["P0MEM"] + 0x100 + VOFF
+        seen = set()
+        for _ in range(24):
+            self.a.run(1)
+            seen.add(bytes(self.a.mem(rows, 192)))
+        self.assertGreaterEqual(len(seen), 2)
+        for _ in range(200):
+            self.a.run(1, fire=True)
+            if self.a.peek("br_done"):
+                break
+        self.a.run(3)
+        a = bytes(self.a.mem(rows, 192))
+        self.a.run(9)
+        self.assertEqual(bytes(self.a.mem(rows, 192)), a)             # still: shut
+

@@ -40,6 +40,7 @@ COLPM0   = $D012
 COLPM1   = $D013
 COLPM2   = $D014
 COLPM3   = $D015
+COLPF0   = $D016
 COLPF1   = $D017    ; (mode 2 text: its luminance)
 COLPF2   = $D018    ; (mode 2 text: its background)
 COLPF3   = $D019

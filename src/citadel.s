@@ -4918,3 +4918,4 @@ init:   rts
 .include "jam.s"
 .include "way.s"
 .include "tog.s"
+.include "brief.s"

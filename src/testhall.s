@@ -379,8 +379,11 @@ HallKey:
         bne @nh
         jmp JamKey
 @nh:    cmp #$39                        ; (H: outside the hub, v70)
-        bne @nj
+        bne @nb
         jmp HubKey
+@nb:    cmp #$15                        ; (B: the briefing, v71)
+        bne @nj
+        jmp BriefKey
 @nj:    cmp #$2D                        ; (T)
         bne @x
         lda #$FF

@@ -1781,6 +1781,23 @@ third time, escalating per encounter) is retired.
      thirds of a v54 draft's 1% came just from drawing the text line).
      Josh to judge by ear; fallback: v53's blank bar.
      Barrier moved to bank 0 (fixed bank full again).
+   - **v71: Crystal Kane's briefing** (`dist/citadel_room_test_v71.car`).
+     B on the keyboard shows it (in the game it will come before the
+     beam-in and the breach-and-hub cut scene; for now it returns to the
+     game). The portrait as in the approved mock-up (brief2/3), on a Sky
+     Vault comm screen on black; the heading "SKY VAULT: MISSION
+     BRIEFING", the script in 6 pages broken between sentences (40
+     columns, white on black, up to 7 lines). Fire speeds the typing (one
+     letter every second frame, four a frame held) and, a page out, a new
+     press turns it; no skipping the whole. Her lips (player 1: open, half,
+     shut) move while letters are typed; a soft click per letter. No music
+     yet (to come with the music engine). How: tools/briefing/brief_assets.py
+     makes the data (2 character sets, per-row colours, the pages) into bank
+     7; src/brief.s copies it to RAM ($6900-$7FFF) and runs its own display
+     list (16 mode-4 rows, a DLI each, then 8 mode-2 lines) with the game's
+     VBI off; the comm screen's side bars are missiles 2 and 3. Colours keep
+     their register from row to row where they can (a row's DLI lands after
+     its first line has begun). Tests: Briefing (6).
    - **v70: the picture 8 lines higher; outside the hub; Max's breach**
      (`dist/citadel_room_test_v70.car`). Josh (after v69, on his 800XL and
      Sony TV): the status bar's second line was cut off at the bottom
