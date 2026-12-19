@@ -351,6 +351,11 @@ tentative - details to tinker with):**
   after, found by trial and error or by reading the game manual (to be
   written, included when Josh puts the game online; players read it or
   struggle through).
+- **Crystal Kane reference (Josh, 2026-12-19):** `docs/reference/
+  crystal_kane_1-3.png` (stills from the show; 3 is her on a Sky Vault
+  monitor - the briefing's framing). Long orange-red hair, swept over one
+  shoulder; fair skin, blue eyes, red lips; navy uniform with a high
+  collar under white/light-grey shoulder armour.
 - **Cut scene dialogue (Josh, 2026-12-18):** caption text.
 - **The switch order (Josh, 2026-12-18): Ace, then Jake, then Max** - the
   order play takes after the hub (Ace first through a door), and the order
