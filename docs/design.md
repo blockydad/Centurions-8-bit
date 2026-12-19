@@ -333,6 +333,10 @@ tentative - details to tinker with):**
   (Straight apostrophes and "..." - the Atari's font has no curly quotes
   or ellipsis character.) "Central bunker" settles the "inner citadel"
   wording.
+- **Josh (2026-12-19): go - build the briefing and the breach-and-hub cut
+  scene.** Lives, energy cells, the shield pickup: decided later, once
+  something close to the whole game is in place and Josh has played it -
+  the weak spots show where boosts belong.
 - **Crystal Kane's look (Josh, 2026-12-19):** reference images
   `docs/reference/crystal_kane_1.png` - `_3.png` (from the show): long
   red-auburn hair swept to one side, blue eyes, red lips; a navy uniform
