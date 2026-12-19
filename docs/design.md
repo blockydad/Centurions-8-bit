@@ -354,6 +354,12 @@ tentative - details to tinker with):**
   the floor (no oddly angled frames); more texture. (The white blob by
   Ace in frame 4 was a stand-in "waving hand" sprite - replaced by a
   waving pose.)
+- **Mock-ups round 2 (Josh, 2026-12-19):** the briefing's text: the
+  40-column white-on-black option (5 pages, mixed case). Crystal much
+  better - a few spots still to clean (Josh marking them). The beam-in and
+  the whole outside scene: great. The hub: arrangement and proportions
+  right; the floor back to mock-up 1's plain floor with its ring, the
+  walls' grid kept.
 - **Crystal Kane's look (Josh, 2026-12-19):** reference images
   `docs/reference/crystal_kane_1.png` - `_3.png` (from the show): long
   red-auburn hair swept to one side, blue eyes, red lips; a navy uniform

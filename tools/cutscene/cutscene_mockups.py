@@ -282,16 +282,8 @@ def hub(s, alarm=0):
         s.rect(x, 18, x, edge(x), HUB_WD)
     for x in range(W):                            # a pipe run along the wall
         s.rect(x, 30, x, 31, HUB_WD)
-    for k, y0 in enumerate((116, 126, 140, 158)):  # floor plates: arcs toward us, and radial joins
-        for x in range(W):
-            y = y0 + int((1 - math.sqrt(max(0.0, 1 - ((x - 80) / 120) ** 2))) * -6 * (k + 1))
-            if y < CAP_ROW and y > edge(x):
-                s.rect(x, y, x, y, HUB_FD)
-    for x0 in (20, 52, 80, 108, 140):
-        for y in range(edge(x0) + 2, CAP_ROW):
-            x = x0 + (x0 - 80) * (y - 104) // 90
-            if 0 <= x < W:
-                s.rect(x, y, x, y, HUB_FD)
+    # (mock-up 3, Josh) the floor as in mock-up 1: plain, with its ring
+    s.d.ellipse([20, 126, 139, 172], outline=HUB_FD)
     # the doors: upright, their sills on the wall's foot
     for (cx, w, h) in ((26, 14, 34), (92, 10, 26), (134, 12, 30)):
         x0, x1 = cx - w // 2, cx + w // 2
