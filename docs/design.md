@@ -356,7 +356,10 @@ tentative - details to tinker with):**
   waving pose.)
 - **Mock-ups round 2 (Josh, 2026-12-19):** the briefing's text: the
   40-column white-on-black option (5 pages, mixed case). Crystal much
-  better - a few spots still to clean (Josh marking them). The beam-in and
+  better - a few spots still to clean: Josh marked them (the streak
+  above her hair, the notch at her left cheek, the hair block sticking out
+  on the right, specks on her shoulders) - cleaned (mock-up 3). The hub
+  with its ringed floor: good (Josh). The beam-in and
   the whole outside scene: great. The hub: arrangement and proportions
   right; the floor back to mock-up 1's plain floor with its ring, the
   walls' grid kept.

@@ -114,6 +114,15 @@ def clean(role):
     role[hair & ~sm] = "bg"
     grow = sm & ~hair & (role == "bg")
     role[grow] = "hair"
+    # (mock-up 3, Josh's marked spots) hand fixes:
+    yy, xx = np.mgrid[:PH, :PW]
+    role[(yy <= 8) & (xx >= 34) & (xx <= 54) & ~np.isin(role, ["hair", "hairdk"])] = "bg"   # the streak above her hair
+    role[(yy <= 7) & (xx >= 36)] = "bg"
+    left = (xx >= 15) & (xx <= 18) & (yy >= 45) & (yy <= 59)                 # the notch at her left cheek
+    role[left & np.isin(role, ["bg", "outline", "panel", "panel2", "eye"])] = "skin"
+    role[(xx > 51) & (yy >= 34) & (yy <= 78) & np.isin(role, ["hair", "hairdk"])] = "bg"   # the hair block sticking out
+    specks = (yy >= 74) & (yy <= 83) & (xx >= 57) & (xx <= 72)                 # specks on her shoulders' top
+    role[specks & ~np.isin(role, ["armour", "hair", "hairdk"])] = "bg"
     # single stray pixels: take the commonest neighbour's role
     out = role.copy()
     for y in range(1, PH - 1):
