@@ -307,6 +307,50 @@ tentative - details to tinker with):**
   **"POWER XTREME!" beam-in** (Kane's transporter puts the three at
   Dominion's entrance; the breach-and-hub cut scene follows). The script:
   Josh is still thinking it over.
+- **The briefing script (Josh, 2026-12-18; typos fixed by Claude, marked
+  [..] - Josh to confirm):**
+  > Alright, boys, you've neutralized every attack Doc Terror has launched
+  > so far. But we can't settle for neutralization. It turns out a doom
+  > drone that was damaged by Ace [led] our satellites straight to Doc
+  > Terror's Arctic fortress, Dominion. You have an opportunity now to
+  > eliminate the Doc Terror threat once and for all.
+  >
+  > Sky Vault has already beamed an EMP to the ground outside the
+  > entrance, taking out the entirety of Terror's perimeter defenses. The
+  > three of you will follow together shortly. Your mission will be to
+  > breach the outer hub and then find your way to Dominion's central
+  > bunker, where Doc Terror and his dimwitted sidekick Hacker will likely
+  > be waiting.
+  >
+  > I'd recommend taking branching paths once you're inside to [keep] all
+  > three of you [from] hitting a dead end. But be careful. We don't know
+  > if our EMP had an effect beyond Dominion's outer walls, so there's no
+  > telling what you'll find inside. Each of your exo-frames [has] been
+  > equipped with a limited number of energy shields. They don't last
+  > long, so use them wisely.
+  >
+  > Good luck[...]
+  (Straight apostrophes and "..." - the Atari's font has no curly quotes
+  or ellipsis character.) "Central bunker" settles the "inner citadel"
+  wording.
+- **The breach-and-hub cut scene, beat by beat (Josh, 2026-12-18):** the
+  beam-in; the Centurions breach the outer hub; then a visual and audible
+  alarm - the self-destruct sequence has started. Max works out what has
+  happened: "The fortress was set to self-destruct!" Jake: "It's a trap!"
+  Max: "We don't have a choice! We have to finish this. Let's find Doc
+  Terror before time runs out!" Ace runs to one of the doors, turns and
+  waves to the other two: "See you guys when this is all over!" - and
+  runs through. Max and Jake high-five, then run through the other two
+  doors. Dominion Descent's play then starts with **Ace** (the first
+  through a door): cutting to his first challenge begins with the door
+  slamming behind him. (Replaces the earlier hub door race: the order and
+  the doors are scripted.)
+- **The solo paths' first rooms (Josh, 2026-12-18, for later):** each
+  Centurion's first couple of challenges need no melee move - it should
+  seem it's all shooting down drones and sentries. Melee challenges come
+  after, found by trial and error or by reading the game manual (to be
+  written, included when Josh puts the game online; players read it or
+  struggle through).
 - **The hub, decided (Josh, 2026-12-12, before step 5):** its third
   door is up top, reached by a lift (the other two in the side walls).
   The doors are theatre: any Centurion may take any door, one each (a
