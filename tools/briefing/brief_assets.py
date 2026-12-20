@@ -87,10 +87,25 @@ def internal(ch):
     raise ValueError(ch)
 
 
+LOCKED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "crystal_locked.txt")
+LETTERS = {"H": "hair", "h": "hairdk", ".": "bg", "s": "skin", "A": "armour", "a": "armsh",
+           "u": "uniform", "o": "outline", "p": "panel", "q": "panel2", "e": "eye",
+           "l": "lips", "c": "consolp", "k": "consolo"}
+
+
+def locked_portrait():
+    """(v74, Josh: "lock her in") her approved roles, from crystal_locked.txt
+    - the trace's clean-up broke ties by Python's per-run hash order, so
+    rebuilding could move a few pixels; the file can't."""
+    rows = [ln.rstrip("\n") for ln in open(LOCKED) if not ln.startswith("#")]
+    assert len(rows) == PH and all(len(r) == PW for r in rows)
+    return np.array([[LETTERS[c] for c in r] for r in rows])
+
+
 def portrait_pixels():
     """The portrait as Atari colours (72 x 112), the mouth's lips taken out
     (a sprite), other pink line work folded to the hair's dark brown."""
-    role = BM.portrait()
+    role = locked_portrait()
     mx, my, mw, mh = MOUTH
     lips = np.zeros((PH, PW), bool)
     pix = np.zeros((PH, PW), int)

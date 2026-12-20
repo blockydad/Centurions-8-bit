@@ -1848,6 +1848,15 @@ third time, escalating per encounter) is retired.
      clean-up skips her eyes and brows (brief_assets.EYES), and black or
      navy there next to her hair becomes skin. Mock-up: brief7_portrait.png
      and brief7_eyes_zoom.png.
+   - **v74: Crystal's portrait LOCKED** (Josh: "Perfect. Lock her in"):
+     mock-up 7 exactly. Her pixels are stored in
+     tools/briefing/crystal_locked.txt and the briefing is built from that
+     file, not the trace (the trace's clean-up broke ties in Python's
+     per-run hash order, so a rebuild could move a few pixels).
+     tests/test_portrait_locked.py fails on any change, and checks the
+     cartridge's drawing against brief7_portrait.png. A change needs an
+     approved mock-up first. Also in v74: the portrait 2 rows down in its
+     bands; the v73 key click; Jake's ground punch (booked).
    - **v70: the picture 8 lines higher; outside the hub; Max's breach**
      (`dist/citadel_room_test_v70.car`). Josh (after v69, on his 800XL and
      Sony TV): the status bar's second line was cut off at the bottom
