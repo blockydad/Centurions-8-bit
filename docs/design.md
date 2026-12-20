@@ -1840,7 +1840,10 @@ third time, escalating per encounter) is retired.
      tools/briefing/portrait_preview.py now draws them), and stray black
      and navy pixels: cleaned (brief_assets.clean_specks: small black or
      navy patches inside her - not her eyes or mouth - take the colour
-     around them). Revised mock-up: brief5_portrait.png.
+     around them). Revised mock-up: brief5_portrait.png. Josh: close, but
+     her left eyebrow had faded to specks - both brows drawn the same
+     weight, either both hair-brown or both blue (brief6_brows.png, A or B;
+     awaiting his pick).
    - **v70: the picture 8 lines higher; outside the hub; Max's breach**
      (`dist/citadel_room_test_v70.car`). Josh (after v69, on his 800XL and
      Sony TV): the status bar's second line was cut off at the bottom
