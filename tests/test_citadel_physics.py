@@ -3012,19 +3012,43 @@ class Briefing(RoomBase):
         runs = [len(list(g)) for _, g in __import__("itertools").groupby(seq)][1:-1]
         self.assertTrue(runs and all(r == 8 for r in runs), runs)
 
-    def test_typing_clicks(self):
-        """v73 (Josh: the noise tick sounded like tearing paper): the
-        800XL's own key click, through the console speaker - at most one a
-        frame, and not on every letter (uneven, like fingers)."""
+    def test_typing_beeps_like_morse(self):
+        """v74 (Josh: back to the beep, but like Morse code, not every
+        letter): beeps of 3 or 7 frames with gaps, while a page types."""
         self.open()
-        n0, typed0 = self.a.peek("br_nclk"), self.a.peek("br_col")
-        self.a.run(60)
-        clicks = (self.a.peek("br_nclk") - n0) & 0xFF
-        self.assertGreater(clicks, 5)
-        self.assertLess(clicks, 30)                               # (30 letters, a few spaces)
+        n0 = self.a.peek("br_nclk")
+        lens, run = [], 0
+        for _ in range(150):
+            self.a.run(1)
+            if self.a.peek("br_snd"):
+                run += 1
+            elif run:
+                lens.append(run)
+                run = 0
+        beeps = (self.a.peek("br_nclk") - n0) & 0xFF
+        self.assertGreater(beeps, 5)
+        self.assertLess(beeps, 40)                            # (fewer than the letters)
+        self.assertTrue(set(lens) <= {2, 3, 6, 7}, lens)      # (as seen, a frame short)
         d = os.path.dirname(os.path.abspath(__file__))
         src = open(os.path.join(d, "..", "src", "brief.s")).read()
-        self.assertIn("@clk:   stx CONSOL", src)
+        self.assertNotIn("stx CONSOL", src)
+
+    def test_picture_steady_while_typing(self):
+        """v74 (Josh: lines along the frame and her shoulder blinked, as if
+        the screen shook): while text types, nothing in the picture changes
+        but her mouth."""
+        self.open()
+        self.a.run(20)
+        ims = []
+        for _ in range(60):
+            self.a.run(1)
+            ims.append(self.a.screen().astype(int))
+        first = ims[0]
+        rows = set()
+        for im in ims[1:]:
+            rows |= {y for y in range(Y0, Y0 + 130) if (im[y, 40:340] != first[y, 40:340]).any()}
+        m = Y0 + 2 + 8 + 60                                 # (her mouth: rows m..m+7)
+        self.assertEqual(sorted(r for r in rows if not m - 2 <= r <= m + 9), [])
 
     def test_heading_whole(self):
         """v72 (Josh: SKY VAULT's tops cut off): blank lines between the

@@ -31,8 +31,9 @@ br_col:  .res 1             ; ...and column
 br_done: .res 1             ; 1: the page is out, waiting for fire
 br_trg:  .res 1             ; fire last frame (1 = pressed)
 br_clk:  .res 1             ; RTCLOK2 last seen
-br_snd:  .res 1             ; 1: a click this frame already (one a frame at most)
-br_nclk: .res 1             ; (clicks so far: for the tests)
+br_snd:  .res 1             ; frames left of the beep sounding
+br_gap:  .res 1             ; frames left of the silence before the next
+br_nclk: .res 1             ; (beeps so far: for the tests)
 br_typ:  .res 1             ; 1: a letter typed this frame (the mouth moves)
 br_t3:   .res 1             ; (BrDli) scratch
 br_sv:   .res 16            ; the game's shadows, put back after
@@ -193,6 +194,7 @@ Briefing:
         lda #0
         sta br_pg
         sta br_snd
+        sta br_gap
         sta br_nclk
         lda #1                          ; (fire must be let go first)
         sta br_trg
@@ -200,11 +202,9 @@ Briefing:
 ; one frame at a time
 @loop:  jsr BrFrame
         lda #0
-        sta br_snd                      ; (a new frame: a click allowed)
         sta br_typ
-        jsr BrMouth                     ; (v73: first - the key click takes
-                                        ;  128 lines; after it, the lips could
-                                        ;  slip into the next frame)
+        jsr BrMouth
+        jsr BrBeep
         ldx STRIG0                      ; fire: 0 = pressed
         lda br_done
         bne @wait
@@ -356,21 +356,9 @@ BrType:
         jsr BrAt
         pla
         sta (dst),y
-        beq @sp                         ; (a space: no click)
+        beq @sp                         ; (a space)
         lda #1
         sta br_typ
-        lda br_snd                      ; (v73, Josh: a real key click - the
-        bne @sp                         ;  800XL's own, through the console
-        lda RANDOM                      ;  speaker: at most one a frame, and
-        cmp #$50                        ;  about 2 letters in 3, so it falls
-        bcc @sp                         ;  unevenly, like fingers)
-        inc br_snd
-        inc br_nclk
-        ldx #$7F                        ; (the OS's key click: the speaker bit
-@clk:   stx CONSOL                      ;  flipped every 8 scan lines, 128
-        stx WSYNC                       ;  lines - about 8 ms)
-        dex
-        bpl @clk
 @sp:    inc br_col
         lda #$3F
         jmp BrCursor
@@ -406,6 +394,50 @@ BrAt:
         lda br_row_hi,x
         sta dst+1
         ldy br_col
+        rts
+
+; BrBeep: the typing sound (v74, Josh): the old beep, but in a Morse-code
+; rhythm - dits and dahs with uneven gaps - while a page types, not one
+; for every letter. (v73's key click is gone: its 128 lines of WSYNC made
+; the colour changes between bands land a line late now and then - the
+; picture seemed to shake.)
+BrBeep: lda br_snd                      ; sounding?
+        beq @off
+        dec br_snd
+        bne @x
+        lda #0                          ; the beep ends: then a gap, mostly
+        sta AUDC1                       ;  3-6 frames, about 1 in 4 times
+        lda RANDOM                      ;  10-17 (between "words")
+        and #3
+        clc
+        adc #3
+        sta br_gap
+        lda RANDOM
+        cmp #$40
+        bcs @x
+        lda RANDOM
+        and #7
+        clc
+        adc #10
+        sta br_gap
+@x:     rts
+@off:   lda br_gap
+        beq @go
+        dec br_gap
+        rts
+@go:    lda br_done                     ; (only while a page types)
+        bne @x
+        lda #$18                        ; the old beep: high, soft
+        sta AUDF1
+        lda #$A4
+        sta AUDC1
+        inc br_nclk
+        lda RANDOM                      ; a dit (3 frames) or, 1 in 3, a
+        cmp #$55                        ;  dah (7)
+        lda #3
+        bcs @d
+        lda #7
+@d:     sta br_snd
         rts
 
 ; BrMouth: her lips - moving while a page is typed (open, half, shut,

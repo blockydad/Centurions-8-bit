@@ -1857,6 +1857,14 @@ third time, escalating per encounter) is retired.
      cartridge's drawing against brief7_portrait.png. A change needs an
      approved mock-up first. Also in v74: the portrait 2 rows down in its
      bands; the v73 key click; Jake's ground punch (booked).
+   - **v75** (Josh, after v74): the key click out - its 128 lines of
+     WSYNC made the colour changes between the portrait's bands land a
+     line late now and then, so lines along the frame and her shoulder
+     blinked, as if the screen shook. The typing sound is the old beep
+     (AUDF1 $18, AUDC1 $A4) in a Morse-code rhythm, not one per letter:
+     dits of 3 frames and, 1 in 3, dahs of 7; gaps of 3-6 frames and,
+     about 1 in 4, 10-17; only while a page types. Test: nothing in the
+     picture but her mouth changes while text types.
    - **v70: the picture 8 lines higher; outside the hub; Max's breach**
      (`dist/citadel_room_test_v70.car`). Josh (after v69, on his 800XL and
      Sony TV): the status bar's second line was cut off at the bottom
