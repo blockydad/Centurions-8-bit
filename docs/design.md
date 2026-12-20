@@ -1842,8 +1842,12 @@ third time, escalating per encounter) is retired.
      navy patches inside her - not her eyes or mouth - take the colour
      around them). Revised mock-up: brief5_portrait.png. Josh: close, but
      her left eyebrow had faded to specks - both brows drawn the same
-     weight, either both hair-brown or both blue (brief6_brows.png, A or B;
-     awaiting his pick).
+     weight, either both hair-brown or both blue (brief6_brows.png, A or B).
+     Josh instead: her eyes and brows as an earlier mock-up had them (the
+     trace's blue and brown), with no blue touching her hair - the speck
+     clean-up skips her eyes and brows (brief_assets.EYES), and black or
+     navy there next to her hair becomes skin. Mock-up: brief7_portrait.png
+     and brief7_eyes_zoom.png.
    - **v70: the picture 8 lines higher; outside the hub; Max's breach**
      (`dist/citadel_room_test_v70.car`). Josh (after v69, on his 800XL and
      Sony TV): the status bar's second line was cut off at the bottom

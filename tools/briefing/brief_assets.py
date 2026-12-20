@@ -35,6 +35,7 @@ FY0 = 8                                # its top row (band 1)
 BAK, NAVY, FRAME = 0x00, 0x80, BM.FRAME
 LIPS_COL = 0x36
 MOUTH = (21, 60, 8, 7)                 # the mouth: x, y (portrait), width, rows
+EYES = (36, 47, 15, 36)                # her eyes and brows: rows, columns (v74)
 SHIFT = 2                              # (v74, Josh) the portrait 2 rows down in its
                                        #  bands, as in the mock-up he approved (its
                                        #  character rows fell there): which colours
@@ -120,6 +121,17 @@ def clean_specks(pix, role, lips):
     read as specks."""
     from scipy import ndimage
     out = pix.copy()
+    # (v74, Josh) no blue touching her hair beside her eyes
+    hair = np.isin(role, ["hair", "hairdk"])
+    near_hair = np.zeros_like(hair)
+    near_hair[:, 1:] |= hair[:, :-1]
+    near_hair[:, :-1] |= hair[:, 1:]
+    near_hair[1:] |= hair[:-1]
+    near_hair[:-1] |= hair[1:]
+    y0, y1, x0, x1 = EYES
+    box = np.zeros_like(hair)
+    box[y0:y1 + 1, x0 - 2:x1 + 3] = True
+    out[box & near_hair & np.isin(pix, [BAK, NAVY]) & ~hair] = BM.ROLES["skin"][1]
     for col in (BAK, NAVY):
         lab, n = ndimage.label(pix == col)
         for i in range(1, n + 1):
@@ -129,6 +141,10 @@ def clean_specks(pix, role, lips):
                 continue                                  # (real shapes)
             if np.isin(role[m], ["eye"]).any() or lips[m].any():
                 continue                                  # her eyes, her mouth
+            if (EYES[0] <= ys).all() and (ys <= EYES[1]).all() and \
+               (EYES[2] <= xs).all() and (xs <= EYES[3]).all():
+                continue                                  # (v74, Josh: her eyes and
+                                                          #  brows as they were)
             if ys.min() == 0 or xs.min() == 0 or xs.max() == PW - 1:
                 continue                                  # (the background)
             ring = ndimage.binary_dilation(m, np.ones((3, 3), bool)) & ~m

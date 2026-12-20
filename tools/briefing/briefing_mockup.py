@@ -131,13 +131,6 @@ def clean(role):
     role[(xx > 51) & (yy >= 34) & (yy <= 78) & np.isin(role, ["hair", "hairdk"])] = "bg"   # the hair block sticking out
     specks = (yy >= 74) & (yy <= 83) & (xx >= 57) & (xx <= 72)                 # specks on her shoulders' top
     role[specks & ~np.isin(role, ["armour", "hair", "hairdk"])] = "bg"
-    # (v74, Josh) her eyebrows: both drawn, the same weight - the left one
-    # had faded to a few specks. BROWS picks their colour: hair's dark
-    # brown, or navy as before (role "eye": its navy is kept)
-    brow = "eye" if os.environ.get("BROWS") == "blue" else "hairdk"
-    for y, x0, x1 in ((39, 17, 22), (40, 15, 17),          # her right brow
-                      (39, 27, 33), (40, 33, 35)):         # her left
-        role[y, x0:x1 + 1] = brow
     # (v72, Josh) her hair's swept end: it ran down over her suit, where its
     # band has no register left for brown, so it came out in the suit's
     # colours - now it narrows to a curved point over her shoulder (the
