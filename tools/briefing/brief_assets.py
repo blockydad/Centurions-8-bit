@@ -107,9 +107,36 @@ def portrait_pixels():
             else:
                 c = BM.ROLES[r][1]
                 pix[y, x] = BAK if c is None else c
+    pix = clean_specks(pix, role, lips)
     pix = np.vstack([np.full((SHIFT, PW), NAVY), pix[:PH - SHIFT]])
     lips = np.vstack([np.zeros((SHIFT, PW), bool), lips[:PH - SHIFT]])
     return pix, lips
+
+
+def clean_specks(pix, role, lips):
+    """(v74, Josh) stray black and navy pixels inside her - small patches
+    of BAK or NAVY (not her eyes, not the background round her) - take the
+    commonest colour around them. Torso line work too: black dashes there
+    read as specks."""
+    from scipy import ndimage
+    out = pix.copy()
+    for col in (BAK, NAVY):
+        lab, n = ndimage.label(pix == col)
+        for i in range(1, n + 1):
+            m = lab == i
+            ys, xs = np.nonzero(m)
+            if m.sum() > (16 if ys.min() >= 74 else 6):
+                continue                                  # (real shapes)
+            if np.isin(role[m], ["eye"]).any() or lips[m].any():
+                continue                                  # her eyes, her mouth
+            if ys.min() == 0 or xs.min() == 0 or xs.max() == PW - 1:
+                continue                                  # (the background)
+            ring = ndimage.binary_dilation(m, np.ones((3, 3), bool)) & ~m
+            vals = [v for v in pix[ring] if v not in (BAK, NAVY)]
+            if not vals:
+                continue                                  # (inside the background)
+            out[m] = max(set(vals), key=vals.count)
+    return out
 
 
 def bands():

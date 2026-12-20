@@ -1835,6 +1835,12 @@ third time, escalating per encounter) is retired.
      decides the suit's look); her hair's tip down to row 93 (its band's
      end); under it the suit's texture from the other side of her neck,
      mirrored, where the mock-up had black.
+     Josh on that mock-up: lips lost their colour and black bars at the
+     frame's sides (both drawn by sprites, which that preview left out -
+     tools/briefing/portrait_preview.py now draws them), and stray black
+     and navy pixels: cleaned (brief_assets.clean_specks: small black or
+     navy patches inside her - not her eyes or mouth - take the colour
+     around them). Revised mock-up: brief5_portrait.png.
    - **v70: the picture 8 lines higher; outside the hub; Max's breach**
      (`dist/citadel_room_test_v70.car`). Josh (after v69, on his 800XL and
      Sony TV): the status bar's second line was cut off at the bottom
