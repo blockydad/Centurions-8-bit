@@ -35,6 +35,11 @@ FY0 = 8                                # its top row (band 1)
 BAK, NAVY, FRAME = 0x00, 0x80, BM.FRAME
 LIPS_COL = 0x36
 MOUTH = (21, 60, 8, 7)                 # the mouth: x, y (portrait), width, rows
+SHIFT = 2                              # (v74, Josh) the portrait 2 rows down in its
+                                       #  bands, as in the mock-up he approved (its
+                                       #  character rows fell there): which colours
+                                       #  share a cell, so how her suit looks, goes by
+                                       #  it. Her last 2 rows fall under the frame.
 
 # the script (design.md: Josh, 2026-12-18/19, Claude's fixes approved),
 # in pages that break between sentences; each page wrapped at 40 columns,
@@ -102,6 +107,8 @@ def portrait_pixels():
             else:
                 c = BM.ROLES[r][1]
                 pix[y, x] = BAK if c is None else c
+    pix = np.vstack([np.full((SHIFT, PW), NAVY), pix[:PH - SHIFT]])
+    lips = np.vstack([np.zeros((SHIFT, PW), bool), lips[:PH - SHIFT]])
     return pix, lips
 
 
@@ -181,7 +188,7 @@ def build():
     assert len(sets) <= 3, len(sets)
     # mouth frames (player 1, 8 px): open = the trace; half; closed
     mx, my, mw, mh = MOUTH
-    openf = [sum((0x80 >> k) for k in range(8) if lips[my + r, mx + k]) for r in range(mh)]
+    openf = [sum((0x80 >> k) for k in range(8) if lips[my + SHIFT + r, mx + k]) for r in range(mh)]
     half = [0x3C, 0x7E, 0x81, 0x7E, 0x3C, 0x00, 0x00]
     shut = [0x3E, 0x7F, 0xFF, 0x00, 0xFF, 0x7E, 0x3C]
     pg = pages()
@@ -213,7 +220,7 @@ def main(out_path):
          f"BR_NCS = {len(sets)}", f"BR_CS_RAM = ${CS_RAM:04X}", f"BR_SCR_RAM = ${SCR_RAM:04X}",
          f"BR_DL_RAM = ${DL_RAM:04X}", f"BR_TXT_RAM = ${TXT_RAM:04X}", f"BR_PAGES_RAM = ${PAGES_RAM:04X}",
          f"BR_PAGE_BYTES = {page_bytes}", f"BR_NPAGES = {len(txt_pages)}",
-         f"BR_MOUTH_X = {48 + FX0 + MOUTH[0]}", f"BR_MOUTH_ROW = {FY0 + MOUTH[1]}",
+         f"BR_MOUTH_X = {48 + FX0 + MOUTH[0]}", f"BR_MOUTH_ROW = {FY0 + SHIFT + MOUTH[1]}",
          f"BR_MOUTH_H = {MOUTH[3]}", f"BR_FRAME = ${FRAME:02X}", f"BR_LIPS = ${LIPS_COL:02X}",
          f"BR_FRAME_X0 = {48 + FX0 - 4}", f"BR_FRAME_X1 = {48 + FX0 + PW}",
          f"BR_SIDE_ROW0 = {FY0}", f"BR_SIDE_ROWS = {PH}",

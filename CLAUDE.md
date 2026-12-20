@@ -44,6 +44,9 @@ numbered, linear instructions whenever something is needed from him.
 - **One coordinate system:** sprites and collision derive from the same
   position values; ANTIC mode 4/E pixel = 1 color clock; normal playfield
   starts at HPOS 48.
+- **Mock-ups first (Josh, 2026-12-19):** any change to imagery (portraits,
+  sprites, rooms' look, screens) is shown to Josh as a mock-up and approved
+  before it goes into code or a cartridge.
 - **Small steps:** one change per deliverable; each deliverable states exactly
   what Josh should look for.
 - **No in-place regex patching of source.** Edit files whole, commit to git.

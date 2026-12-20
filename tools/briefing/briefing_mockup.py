@@ -131,60 +131,15 @@ def clean(role):
     role[(xx > 51) & (yy >= 34) & (yy <= 78) & np.isin(role, ["hair", "hairdk"])] = "bg"   # the hair block sticking out
     specks = (yy >= 74) & (yy <= 83) & (xx >= 57) & (xx <= 72)                 # specks on her shoulders' top
     role[specks & ~np.isin(role, ["armour", "hair", "hairdk"])] = "bg"
-    # (v73, Josh) her neck and shoulders redrawn, the same on both sides of
-    # her neck (the trace was lopsided: odd blocks and hard right angles on
-    # her right, a straight blue edge at the base of her neck): a high
-    # collar curving down to the neck, a light seam down the middle, the
-    # uniform's chest, and white shoulder pads with a grey rim, under a
-    # shoulder line that slopes away from the neck
-    C = 27                                      # (her neck's middle column)
-    for y in range(76, PH):
-        for x in range(PW):
-            d = abs(x - C)
-            r = role[y, x]
-            if y < 84 and r in ("skin", "outline", "lips") and d > 2:
-                continue                        # (her chin and jaw)
-            ctop = 83 - (min(d, 6) ** 2) / 12   # the collar's top: low at the neck
-            if d < 15:                          # the shoulders' top: down from the
-                stop = 85 + (d - 6) * 0.65      #  collar, then up over a round pad
-            else:
-                stop = 87 + 5 * ((d - 25) / 10) ** 2
-            vee = 6 + (y - 86) * 0.55           # (piping: a V down the chest)
-            if d <= 2 and y < ctop:
-                new = "skin"                    # her neck
-            elif d <= 6 and y < ctop + 1:
-                new = "outline"                 # the collar's edge
-            elif d <= 6 and y < 86:
-                new = "uniform"                 # the collar
-            elif y < stop:
-                new = "bg"
-            elif y < stop + 1:
-                new = "outline"                 # (the shoulder line)
-            elif d >= 15:                       # the pads:
-                if d < 17:
-                    new = "armsh"               #  a grey rim inside,
-                elif abs(y - (stop + 11)) < 0.5:
-                    new = "outline"             #  a seam across,
-                elif y > stop + 11:
-                    new = "armsh"               #  shaded below it,
-                else:
-                    new = "armour"              #  white above
-            elif d == 0 and y >= 86:
-                new = "armsh"                   # the seam down the middle
-            elif abs(d - vee) < 0.6 and y <= 100:
-                new = "armsh"                   # the V
-            elif 100 <= y <= 101 and d >= 4:
-                new = "armsh"                   # a strap across the chest
-            else:
-                new = "uniform"
-            role[y, x] = new
     # (v72, Josh) her hair's swept end: it ran down over her suit, where its
     # band has no register left for brown, so it came out in the suit's
     # colours - now it narrows to a curved point over her shoulder (the
     # right edge holding, then curling in; the left edge drawing in
-    # faster), the suit under it. The tip ends in row 87: the band below
-    # (rows 88-95) has its three colours taken by the suit
-    Y0T, YT, XT = 74, 87, 45
+    # faster), the suit under it. The tip ends in row 93 (v74; the end of
+    # its band, the portrait being 2 rows down on the screen); under it, the
+    # suit's texture from the other side of her neck, mirrored (v74, Josh:
+    # not a flat fill)
+    Y0T, YT, XT = 74, 93, 45
     for y in range(Y0T, PH):
         t = min(1.0, (y - Y0T) / (YT - Y0T))
         left = 37 + (XT - 37) * t ** 1.3
@@ -196,7 +151,8 @@ def clean(role):
                 if x == int(np.ceil(left)) or x == int(right):
                     role[y, x] = "hairdk"           # (its edge)
             elif role[y, x] in ("hair", "hairdk"):
-                role[y, x] = "uniform" if x < left else "armsh"
+                m = role[y, 54 - x]
+                role[y, x] = m if m in ("uniform", "armour", "armsh", "panel", "panel2", "outline") else "uniform"
     # single stray pixels: take the commonest neighbour's role
     out = role.copy()
     for y in range(1, PH - 1):

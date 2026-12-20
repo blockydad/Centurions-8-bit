@@ -1825,6 +1825,16 @@ third time, escalating per encounter) is retired.
      lines), at most one a frame and on about 2 letters in 3, unevenly;
      none on spaces. Josh's fallback if he doesn't like it: the old beep,
      but irregular, like Morse code.
+   - **Rule (Josh, after v73): mock-ups before code for any imagery
+     change.** The v73 shoulders were rejected: too plain, not evocative of
+     her look in the show. Josh wants the traced suit back as in the
+     approved mock-up (brief3_portrait_zoom.png). Proposed for v74
+     (brief4_shoulders_compare.png, awaiting approval): the v73 redraw
+     taken out; the portrait 2 rows down in its bands, as in that mock-up
+     (its character rows fell 2 rows lower, and which colours share a cell
+     decides the suit's look); her hair's tip down to row 93 (its band's
+     end); under it the suit's texture from the other side of her neck,
+     mirrored, where the mock-up had black.
    - **v70: the picture 8 lines higher; outside the hub; Max's breach**
      (`dist/citadel_room_test_v70.car`). Josh (after v69, on his 800XL and
      Sony TV): the status bar's second line was cut off at the bottom
