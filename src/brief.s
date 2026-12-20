@@ -21,7 +21,7 @@
 
 BR_ROWS_TXT = 8             ; text lines (row 0 the heading)
 .export DliR, P0MEM
-.export br_pg, br_done, br_row, br_col, br_dn, br_trg, BR_TXT_RAM, BR_DL_RAM, BR_SCR_RAM, BR_CS_RAM, BrDli, BR_NPAGES, br_snd
+.export br_pg, br_done, br_row, br_col, br_dn, br_trg, BR_TXT_RAM, BR_DL_RAM, BR_SCR_RAM, BR_CS_RAM, BrDli, BR_NPAGES, br_snd, br_nclk
 
 .segment "BSS2"
 br_dn:   .res 1             ; (BrDli) the band it sets up next (1-16)
@@ -31,7 +31,8 @@ br_col:  .res 1             ; ...and column
 br_done: .res 1             ; 1: the page is out, waiting for fire
 br_trg:  .res 1             ; fire last frame (1 = pressed)
 br_clk:  .res 1             ; RTCLOK2 last seen
-br_snd:  .res 1             ; frames left of the typing click
+br_snd:  .res 1             ; 1: a click this frame already (one a frame at most)
+br_nclk: .res 1             ; (clicks so far: for the tests)
 br_typ:  .res 1             ; 1: a letter typed this frame (the mouth moves)
 br_t3:   .res 1             ; (BrDli) scratch
 br_sv:   .res 16            ; the game's shadows, put back after
@@ -192,19 +193,18 @@ Briefing:
         lda #0
         sta br_pg
         sta br_snd
+        sta br_nclk
         lda #1                          ; (fire must be let go first)
         sta br_trg
         jsr BrPage
 ; one frame at a time
 @loop:  jsr BrFrame
-        lda br_snd                      ; the typing click
-        beq @ns
-        dec br_snd
-        bne @ns
         lda #0
-        sta AUDC1
-@ns:    lda #0
+        sta br_snd                      ; (a new frame: a click allowed)
         sta br_typ
+        jsr BrMouth                     ; (v73: first - the key click takes
+                                        ;  128 lines; after it, the lips could
+                                        ;  slip into the next frame)
         ldx STRIG0                      ; fire: 0 = pressed
         lda br_done
         bne @wait
@@ -219,10 +219,9 @@ Briefing:
         jsr BrType
         jsr BrType
         jsr BrType
-@mo:    jsr BrMouth
-        jmp @tr
-@wait:  jsr BrMouth                     ; the page is out: mouth shut, the
-        lda RTCLOK2                     ;  cursor blinks
+@mo:    jmp @tr
+@wait:  lda RTCLOK2                     ; the page is out: the cursor blinks
+
         and #16
         beq @c0
         lda #$3F                        ; ("_")
@@ -360,12 +359,18 @@ BrType:
         beq @sp                         ; (a space: no click)
         lda #1
         sta br_typ
-        lda #$05                        ; (v72, Josh: dry, not a beep) a tick:
-        sta AUDF1                       ;  one frame of noise (distortion 0),
-        lda #$04                        ;  quiet
-        sta AUDC1
-        lda #1
-        sta br_snd
+        lda br_snd                      ; (v73, Josh: a real key click - the
+        bne @sp                         ;  800XL's own, through the console
+        lda RANDOM                      ;  speaker: at most one a frame, and
+        cmp #$50                        ;  about 2 letters in 3, so it falls
+        bcc @sp                         ;  unevenly, like fingers)
+        inc br_snd
+        inc br_nclk
+        ldx #$7F                        ; (the OS's key click: the speaker bit
+@clk:   stx CONSOL                      ;  flipped every 8 scan lines, 128
+        stx WSYNC                       ;  lines - about 8 ms)
+        dex
+        bpl @clk
 @sp:    inc br_col
         lda #$3F
         jmp BrCursor

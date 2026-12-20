@@ -131,6 +131,53 @@ def clean(role):
     role[(xx > 51) & (yy >= 34) & (yy <= 78) & np.isin(role, ["hair", "hairdk"])] = "bg"   # the hair block sticking out
     specks = (yy >= 74) & (yy <= 83) & (xx >= 57) & (xx <= 72)                 # specks on her shoulders' top
     role[specks & ~np.isin(role, ["armour", "hair", "hairdk"])] = "bg"
+    # (v73, Josh) her neck and shoulders redrawn, the same on both sides of
+    # her neck (the trace was lopsided: odd blocks and hard right angles on
+    # her right, a straight blue edge at the base of her neck): a high
+    # collar curving down to the neck, a light seam down the middle, the
+    # uniform's chest, and white shoulder pads with a grey rim, under a
+    # shoulder line that slopes away from the neck
+    C = 27                                      # (her neck's middle column)
+    for y in range(76, PH):
+        for x in range(PW):
+            d = abs(x - C)
+            r = role[y, x]
+            if y < 84 and r in ("skin", "outline", "lips") and d > 2:
+                continue                        # (her chin and jaw)
+            ctop = 83 - (min(d, 6) ** 2) / 12   # the collar's top: low at the neck
+            if d < 15:                          # the shoulders' top: down from the
+                stop = 85 + (d - 6) * 0.65      #  collar, then up over a round pad
+            else:
+                stop = 87 + 5 * ((d - 25) / 10) ** 2
+            vee = 6 + (y - 86) * 0.55           # (piping: a V down the chest)
+            if d <= 2 and y < ctop:
+                new = "skin"                    # her neck
+            elif d <= 6 and y < ctop + 1:
+                new = "outline"                 # the collar's edge
+            elif d <= 6 and y < 86:
+                new = "uniform"                 # the collar
+            elif y < stop:
+                new = "bg"
+            elif y < stop + 1:
+                new = "outline"                 # (the shoulder line)
+            elif d >= 15:                       # the pads:
+                if d < 17:
+                    new = "armsh"               #  a grey rim inside,
+                elif abs(y - (stop + 11)) < 0.5:
+                    new = "outline"             #  a seam across,
+                elif y > stop + 11:
+                    new = "armsh"               #  shaded below it,
+                else:
+                    new = "armour"              #  white above
+            elif d == 0 and y >= 86:
+                new = "armsh"                   # the seam down the middle
+            elif abs(d - vee) < 0.6 and y <= 100:
+                new = "armsh"                   # the V
+            elif 100 <= y <= 101 and d >= 4:
+                new = "armsh"                   # a strap across the chest
+            else:
+                new = "uniform"
+            role[y, x] = new
     # (v72, Josh) her hair's swept end: it ran down over her suit, where its
     # band has no register left for brown, so it came out in the suit's
     # colours - now it narrows to a curved point over her shoulder (the

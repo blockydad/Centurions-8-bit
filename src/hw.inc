@@ -54,6 +54,7 @@ DLISTL   = $D402
 DLISTH   = $D403
 CHBASE   = $D409
 WSYNC    = $D40A
+CONSOL   = $D01F    ; (write) bit 3: the console speaker (the key click)
 VCOUNT   = $D40B    ; scanline / 2
 NMIEN    = $D40E
 

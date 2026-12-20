@@ -3012,18 +3012,19 @@ class Briefing(RoomBase):
         runs = [len(list(g)) for _, g in __import__("itertools").groupby(seq)][1:-1]
         self.assertTrue(runs and all(r == 8 for r in runs), runs)
 
-    def test_typing_is_a_dry_tick(self):
-        """v72 (Josh: the beeping was hard on the ears): each letter a
-        single frame of quiet noise (distortion 0), not a tone."""
+    def test_typing_clicks(self):
+        """v73 (Josh: the noise tick sounded like tearing paper): the
+        800XL's own key click, through the console speaker - at most one a
+        frame, and not on every letter (uneven, like fingers)."""
         self.open()
-        seen = []
-        for _ in range(40):
-            self.a.run(1)
-            seen.append(self.a.peek("br_snd"))
-        self.assertEqual(set(seen), {0, 1}, seen)                     # a frame long at most
+        n0, typed0 = self.a.peek("br_nclk"), self.a.peek("br_col")
+        self.a.run(60)
+        clicks = (self.a.peek("br_nclk") - n0) & 0xFF
+        self.assertGreater(clicks, 5)
+        self.assertLess(clicks, 30)                               # (30 letters, a few spaces)
         d = os.path.dirname(os.path.abspath(__file__))
         src = open(os.path.join(d, "..", "src", "brief.s")).read()
-        self.assertIn("lda #$04                        ;  quiet", src)   # AUDC1: noise, volume 4
+        self.assertIn("@clk:   stx CONSOL", src)
 
     def test_heading_whole(self):
         """v72 (Josh: SKY VAULT's tops cut off): blank lines between the

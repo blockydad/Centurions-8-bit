@@ -1814,6 +1814,17 @@ third time, escalating per encounter) is retired.
      that can hold brown (portrait row 87; the suit's colours fill the
      row below), and that row keeps brown over the shoulder's white. Jake's slam strike: a punch
      into the ground. Max: no shot when fire is let go after a push.
+   - **v73** (Josh, after v72): Jake's ground punch booked; Max's push,
+     her hair and her lips approved. Her neck and shoulders redrawn the
+     same on both sides of her neck (the trace was lopsided, with odd
+     blocks and hard right angles on her right and a straight blue edge at
+     the base of her neck): a high collar, a light seam and a V of piping
+     down the chest, a strap across it, and round white shoulder pads with
+     a grey rim and a seam. The typing sound: the 800XL's own key click
+     (the OS's: the console speaker bit flipped every 8 lines for 128
+     lines), at most one a frame and on about 2 letters in 3, unevenly;
+     none on spaces. Josh's fallback if he doesn't like it: the old beep,
+     but irregular, like Morse code.
    - **v70: the picture 8 lines higher; outside the hub; Max's breach**
      (`dist/citadel_room_test_v70.car`). Josh (after v69, on his 800XL and
      Sony TV): the status bar's second line was cut off at the bottom
