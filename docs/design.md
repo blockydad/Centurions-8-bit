@@ -1878,6 +1878,13 @@ third time, escalating per encounter) is retired.
      its band has no skin colour, so the skin there showed brown - made
      grey (armsh), as Josh asked (tools/briefing/crystal_v76_proposed.txt;
      it replaces crystal_locked.txt once approved).
+     Josh: all booked (2026-12-21). His final touch-up: a skin-coloured
+     strip in her hair left of her face, under her eye - v74's "no blue
+     next to her hair" rule reached 2 px left of her face and turned the
+     screen's navy there to skin; it now starts at her face's edge (3
+     pixels change). Portrait locked again from mock-up 9
+     (brief9_portrait.png; test_portrait_locked compares against it).
+     Josh: done touching up Crystal.
    - **v70: the picture 8 lines higher; outside the hub; Max's breach**
      (`dist/citadel_room_test_v70.car`). Josh (after v69, on his 800XL and
      Sony TV): the status bar's second line was cut off at the bottom

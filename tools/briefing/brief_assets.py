@@ -145,7 +145,9 @@ def clean_specks(pix, role, lips):
     near_hair[:-1] |= hair[1:]
     y0, y1, x0, x1 = EYES
     box = np.zeros_like(hair)
-    box[y0:y1 + 1, x0 - 2:x1 + 3] = True
+    box[y0:y1 + 1, x0:x1 + 3] = True                   # (v76: from her face's edge - from
+                                                      #  2 px left of it, it turned the
+                                                      #  screen's navy by her hair to skin)
     out[box & near_hair & np.isin(pix, [BAK, NAVY]) & ~hair] = BM.ROLES["skin"][1]
     for col in (BAK, NAVY):
         lab, n = ndimage.label(pix == col)
