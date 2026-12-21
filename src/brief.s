@@ -23,6 +23,15 @@ BR_ROWS_TXT = 8             ; text lines (row 0 the heading)
 .export DliR, P0MEM
 .export br_pg, br_done, br_row, br_col, br_dn, br_trg, BR_TXT_RAM, BR_DL_RAM, BR_SCR_RAM, BR_CS_RAM, BrDli, BR_NPAGES, br_snd, br_nclk
 
+.segment "ZEROPAGE"
+br_n0:   .res 1             ; (BrDli, v76) the next band's colours and font,
+br_n1:   .res 1             ;  staged by BrStage - in zero page, so the DLI's
+br_n2:   .res 1             ;  loads before WSYNC are quick
+br_n3:   .res 1
+br_nch:  .res 1
+br_zx:   .res 1             ; (BrDli: X and Y kept here, quicker than the stack)
+br_zy:   .res 1
+
 .segment "BSS2"
 br_dn:   .res 1             ; (BrDli) the band it sets up next (1-16)
 br_pg:   .res 1             ; the page being typed
@@ -35,7 +44,7 @@ br_snd:  .res 1             ; frames left of the beep sounding
 br_gap:  .res 1             ; frames left of the silence before the next
 br_nclk: .res 1             ; (beeps so far: for the tests)
 br_typ:  .res 1             ; 1: a letter typed this frame (the mouth moves)
-br_t3:   .res 1             ; (BrDli) scratch
+
 br_sv:   .res 16            ; the game's shadows, put back after
 
 .segment "CODE"
@@ -187,8 +196,9 @@ Briefing:
         lda #>BR_DL_RAM
         sta SDLSTL+1
         jsr BrFrame                     ; (the new display list from here)
-        lda #1
-        sta br_dn
+        ldx #1
+        stx br_dn
+        jsr BrStage                     ; (band 1's colours ready)
         lda #$C0
         sta NMIEN
         lda #0
@@ -396,6 +406,20 @@ BrAt:
         ldy br_col
         rts
 
+; BrStage: X = a band (1-16): its colours and font into br_n0..3, br_nch
+BrStage:
+        lda br_pf0,x
+        sta br_n0
+        lda br_pf1,x
+        sta br_n1
+        lda br_pf2,x
+        sta br_n2
+        lda br_pf3,x
+        sta br_n3
+        lda br_ch,x
+        sta br_nch
+        rts
+
 ; BrBeep: the typing sound (v74, Josh): the old beep, but in a Morse-code
 ; rhythm - dits and dahs with uneven gaps - while a page types, not one
 ; for every letter. (v73's key click is gone: its 128 lines of WSYNC made
@@ -497,34 +521,28 @@ BR_DLT_LEN = * - br_dlt
 
 ; BrDli: on each band's last line, the next band's colours and character
 ; set (index 16: the text window's)
-BrDli:  pha
-        txa
-        pha
-        tya
-        pha
-        ldx br_dn                       ; (the three colours that change band
-        ldy br_pf2,x                    ;  to band loaded first, so they're
-        lda br_pf3,x                    ;  stored at once after WSYNC - before
-        sta br_t3                       ;  the beam reaches the portrait)
-        lda br_pf1,x
-        ldx br_t3
-        sta WSYNC
-        sta COLPF1
-        sty COLPF2
-        stx COLPF3
-        ldx br_dn
-        lda br_pf0,x                    ; (navy all through the portrait; the
-        sta COLPF0                      ;  frame's bars, the text: their rows)
-        lda br_ch,x
+BrDli:  pha                             ; (v76) as little as can be before
+        stx br_zx                       ;  WSYNC: the DLI starts in the band's
+        lda br_n1                       ;  last line, but that line's DMA leaves
+        ldx br_n3                       ;  the CPU only about half of it - with
+        sta WSYNC                       ;  more here it missed the line's end,
+        sta COLPF1                      ;  and its colours came a line late:
+        stx COLPF3                      ;  stray brown lines on her suit, a
+        lda br_n2                       ;  navy line in the bottom bar. The
+        sta COLPF2                      ;  colours are staged in zero page
+        lda br_n0                       ;  by the DLI before.
+        sta COLPF0
+        lda br_nch
         sta CHBASE
+        sty br_zy
+        ldx br_dn                       ; the next band's, ready for its DLI
         inx
         cpx #17
         bcc @s
         ldx #1
 @s:     stx br_dn
-        pla
-        tay
-        pla
-        tax
+        jsr BrStage
+        ldy br_zy
+        ldx br_zx
         pla
         rti

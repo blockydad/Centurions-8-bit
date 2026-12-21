@@ -1865,6 +1865,19 @@ third time, escalating per encounter) is retired.
      dits of 3 frames and, 1 in 3, dahs of 7; gaps of 3-6 frames and,
      about 1 in 4, 10-17; only while a page types. Test: nothing in the
      picture but her mouth changes while text types.
+   - **Briefing booked** (Josh, 2026-12-21, after v75): look and sound.
+   - **v76 proposal** (mock-up brief8_cleanup.png, from the emulator;
+     awaiting Josh): (1) the stray brown lines on her chest and right
+     shoulder and the navy line through the bottom bar's corners were
+     not in her picture but timing: each band's DLI started in the band's
+     last line, whose DMA leaves the CPU about half of it, and with the
+     table lookups before WSYNC it missed the line's end - so its colours
+     came a line late and each band's first line showed the band above's.
+     Now the DLI only does three zero-page loads before WSYNC; the next
+     band's colours are staged by the DLI before (BrStage). (2) Her collar:
+     its band has no skin colour, so the skin there showed brown - made
+     grey (armsh), as Josh asked (tools/briefing/crystal_v76_proposed.txt;
+     it replaces crystal_locked.txt once approved).
    - **v70: the picture 8 lines higher; outside the hub; Max's breach**
      (`dist/citadel_room_test_v70.car`). Josh (after v69, on his 800XL and
      Sony TV): the status bar's second line was cut off at the bottom
