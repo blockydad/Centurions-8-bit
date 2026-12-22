@@ -155,6 +155,7 @@ t_bak:   .res 23
 t_s1:    .res 23            ; the registers changing into each row (0 CHBASE,
 t_s2:    .res 23            ;  1-4 PF0-PF3, 5 BAK): the DLI's quick writes
 t_s3:    .res 23
+t_cm3:   .res 23            ; (v79) P3's colour per row (outside: the wall in the border)
 t_q1l:   .res 23            ; (CutPrep) per row: the quick stores' addresses, values
 t_q1h:   .res 23
 t_q1v:   .res 23
@@ -235,6 +236,7 @@ CutMain:
         jsr CutSound
         jsr CutTimer
         jsr CutLamps
+        jsr CutBig
         inc c_t
         jmp @loop
 @end:   lda #$40
@@ -242,6 +244,7 @@ CutMain:
         lda #0
         sta AUDC1
         sta AUDC1+2
+        sta AUDC1+4
         ldx #7
 @hp:    sta HPOSP0,x
         dex
@@ -313,6 +316,7 @@ CutShot:
         sta c_t
         sta c_dstate
         sta AUDC1
+        sta AUDC1+4
         ; heroes who leave, move to another row or change players: their
         ; old rows cleared (the rest are drawn over where they are)
         ldx #0
@@ -363,7 +367,15 @@ CutShot:
         dey
         bpl @clr
         bmi @cdone
-@cap:   lda cut_cap_lo,x
+@cap:   lda c_scene                     ; outside: the big caption (ANTIC 7,
+        bne @small                      ;  20 columns, its own colours)
+        ldy #19
+@bg:    lda cut_big,y
+        sta cut_capbuf,y
+        dey
+        bpl @bg
+        bmi @cdone
+@small: lda cut_cap_lo,x
         sta c_s0
         lda cut_cap_hi,x
         sta c_s0+1
@@ -494,6 +506,7 @@ CutVariant:
 CutDoor:
         lda c_door
         bmi @x
+        jsr CutHiss
         lda c_t
         cmp #3 * DOOR_FRAMES + 2
         bne @nv
@@ -541,6 +554,26 @@ CutDoor:
         adc #CUT_VAR_DOOR
         jmp CutVariant
 @x:     rts
+
+; CutHiss: (v79, Josh) the door's own sound - a hiss while it slides
+; (channel 3: the siren keeps channel 1, the thud channel 2)
+CutHiss:
+        lda c_t
+        cmp #3 * DOOR_FRAMES            ; opening
+        bcc @on
+        cmp #5 * DOOR_FRAMES + 2        ; open
+        bcc @off
+        cmp #8 * DOOR_FRAMES + 2        ; shutting
+        bcs @off
+@on:    and #7
+        ora #$10
+        sta AUDF1+4
+        lda #$86
+        sta AUDC1+4
+        rts
+@off:   lda #0
+        sta AUDC1+4
+        rts
 
 ; ---------------------------------------------------------------------------
 ; CutHeroes: walk them (every second frame), take them where they're going,
@@ -598,7 +631,10 @@ CutHeroes:
         beq @x
         lda #0
         sta c_redraw
-        ldx #0
+        lda c_hide                      ; (v79) the rows' places and colours
+        bne @dr                         ;  first: a hero drawn into a row the
+        jsr CutTables                   ;  frame hasn't reached shows there
+@dr:    ldx #0                          ;  with his own place, not another's
 @d:     lda h_vis,x
         beq @dn
         jsr CutDraw
@@ -825,6 +861,11 @@ CutTables:
         bne @r
         ldx c_five                      ; the fifth player follows its hero
         bmi @cap
+        lda cut_col_o,x                 ; (its colour, P3's, in every row)
+        ldy #22
+@c3:    sta t_cm3,y
+        dey
+        bpl @c3
         lda h_vis,x
         beq @off5
         lda h_x,x
@@ -852,6 +893,48 @@ CutTables:
         sta t_hp1,x
         sta t_hp2,x
         rts
+
+; ---------------------------------------------------------------------------
+; CutBig: (v79, Josh) the big POWER XTREME!: its four colours run through
+; the beams' rainbow while they come down, then hold still
+CutBig:
+        lda c_scene
+        bne @x
+        lda c_flags
+        and #(F_GROW | F_SHRINK)
+        beq @hold
+        lda c_t
+        and #3
+        bne @x
+        inc c_bph
+@hold:  ldx c_ne                        ; (the captions' row: its PF0-PF3)
+        dex
+        lda c_bph
+        and #7
+        tay
+        lda cut_rainbow,y
+        sta t_pf0,x
+        iny
+        tya
+        and #7
+        tay
+        lda cut_rainbow,y
+        sta t_pf1,x
+        iny
+        tya
+        and #7
+        tay
+        lda cut_rainbow,y
+        sta t_pf2,x
+        iny
+        tya
+        and #7
+        tay
+        lda cut_rainbow,y
+        sta t_pf3,x
+@x:     rts
+
+c_bph:   .byte 0
 
 ; ---------------------------------------------------------------------------
 ; CutLamps: (v78, Josh: only the lamps over the doors flash, not the room)
@@ -1039,8 +1122,12 @@ CutSound:
         lda cut_snd_f,x
         sta AUDF1+2
         lda c_snd
+        cpx #4                          ; (v79: the clap and the thud loud -
+        bcs @loud                       ;  twice their frames left; the rest half)
         lsr
-        cmp #15
+        bpl @cl
+@loud:  asl
+@cl:    cmp #15
         bcc @v
         lda #15
 @v:     ora #$80
@@ -1050,8 +1137,8 @@ CutSound:
         sta AUDC1+2
         rts
 
-cut_snd_len: .byte 0, 0, 32, 24, 8, 16
-cut_snd_f:   .byte 0, 0, $40, $C0, $08, $E0
+cut_snd_len: .byte 0, 0, 32, 24, 10, 16
+cut_snd_f:   .byte 0, 0, $40, $C0, $03, $E0
 
 
 ; ---------------------------------------------------------------------------
@@ -1149,11 +1236,40 @@ CutScene:
         txa
         jsr CutCopy
         jsr CutPrep
+        jsr CutBorder
         jsr CutFrame                    ; (the new display list taken)
         lda #$3E
         sta SDMCTL
         lda #$C0
         sta NMIEN
+        rts
+
+; CutBorder: (v79, Josh: the wall flush to the screen's edge) outside,
+; P3 four times wide just past the picture's right edge, solid down the
+; wall's rows - the wall carried on into the border; in the hub P3 is
+; the fifth player's again
+CutBorder:
+        lda #0
+        tax
+@c:     sta P0MEM + $300,x
+        inx
+        bne @c
+        ldx c_scene
+        bne @hub
+        lda #3
+        sta SIZEP0+3
+        lda #HPOS0_CUT + 160
+        sta HPOSP0+3
+        lda #$FF
+        ldx #CUT_P3_TOP
+@w:     sta P0MEM + $300,x
+        inx
+        cpx #CUT_P3_BOT
+        bne @w
+        rts
+@hub:   lda #0
+        sta SIZEP0+3
+        sta HPOSP0+3
         rts
 
 ; CutPrep: for every row, its three changing registers' addresses and
@@ -1201,11 +1317,11 @@ CutCopy:
         sta c_s1
         lda cut_sc_src+1,x
         sta c_s1+1
-        ldy #0                          ; nine tables of 23, one after another
+        ldy #0                          ; ten tables of 23, one after another
 @c:     lda (c_s1),y
         sta t_ch,y
         iny
-        cpy #23 * 9
+        cpy #23 * 10
         bne @c
         rts
 
@@ -1284,6 +1400,8 @@ cut_st3: sty COLPF1
         sta COLPM0+1
         lda t_cm2,x
         sta COLPM0+2
+        lda t_cm3,x
+        sta COLPM0+3
         inx
         cpx c_ne
         bcc @s

@@ -55,7 +55,8 @@ def options(blk):
 
 def candidates(blk, want_pf3=None):
     """A row's possible registers: BAK, PF0, PF1, PF2, PF3 (None: free)."""
-    edge = [int(v) for v in list(blk[:, 0]) + list(blk[:, -1])]
+    edge = [int(v) for v in blk[:, 0]]           # (v79: the left edge - the right border is
+                                                 #  P3 outside, the wall carried on)
     edge_col = max(set(edge), key=edge.count)
     out = []
     for base, p2, p3 in options(blk):
@@ -199,6 +200,8 @@ SCENE_OUT, SCENE_HUB = 0, 1
 F_TIMER, F_GROW, F_SHRINK, F_FIVE, F_LAMPS = 2, 4, 8, 16, 1
 S_NONE, S_BEAM, S_CRASH, S_SLAM, S_CLAP, S_THUD = 0, 1, 2, 3, 4, 5
 LAMP_ON, LAMP_OFF = 0x36, 0x32
+WALL_TOP, WALL_RIM, WALL_BOT = 14, 21, 149   # the outer wall at the picture's right edge
+BIG = "POWER XTREME!"                         # (v79, Josh: bigger, the beams' colours)
 # (v78, Josh: Max at the hole's depth when he hits the wall) top to bottom:
 # Jake, Max, Ace
 LAND = dict(Jake=(28, 70), Max=(60, 106), Ace=(44, 130))
@@ -237,13 +240,13 @@ SHOTS = [
     # then the Centurions' own words tell it
     S(SCENE_OUT, 70, {}, caption=0, flags=F_GROW, sound=S_BEAM),
     S(SCENE_OUT, 50, {}, caption=0, flags=F_SHRINK, sound=S_BEAM),
-    S(SCENE_OUT, 40, {w: mv() for w in HEROES}, start=LAND),
+    S(SCENE_OUT, 40, {w: mv() for w in HEROES}, caption=0, start=LAND),
     # (Josh: a charge, not a crouched walk) 2 px a frame
     S(SCENE_OUT, 26, {"Jake": mv(), "Ace": mv(),
-                      "Max": mv("charge", to=(104, 106), step=(4, 0), walk=False)}),
-    S(SCENE_OUT, 40, {w: mv() for w in HEROES}, sound=S_CRASH, variant="broken"),
+                      "Max": mv("charge", to=(104, 106), step=(4, 0), walk=False)}, caption=0),
+    S(SCENE_OUT, 40, {w: mv() for w in HEROES}, caption=0, sound=S_CRASH, variant="broken"),
     S(SCENE_OUT, 60, {"Jake": mv(to=(50, 70), step=(1, 0)), "Ace": mv(to=(66, 130), step=(1, 0)),
-                      "Max": mv(to=(116, 106), step=(1, 0), vanish=True)}),
+                      "Max": mv(to=(116, 106), step=(1, 0), vanish=True)}, caption=0),
     S(SCENE_HUB, 120, {"Ace": mv(), "Jake": mv(), "Max": mv(mirror=True)}, flags=HUBF, five="Max",
       start=HUB),
     S(SCENE_HUB, 180, {"Ace": mv(), "Jake": mv(), "Max": mv(mirror=True)}, caption=1, flags=HUBF, five="Max"),
@@ -331,8 +334,15 @@ def owners(i, sh, hs):
             if here:
                 own.append(here[0])
             else:
-                below = [k for t, bt, k in spans if t > s0 + 7]
-                own.append(below[0] if below else 0xFF)
+                # (v79) a row nobody reaches stays with the hero above, while
+                # the one below can still take over at the next row: the
+                # owners then don't change with a pose (a hand-over moving
+                # between shots showed a hero's row at another's place)
+                below = [(t, k) for t, bt, k in spans if t > s0 + 7]
+                if own and own[-1] != 0xFF and below and below[0][0] >= s0 + 8 + 2:
+                    own.append(own[-1])
+                else:
+                    own.append(below[0][1] if below else 0xFF)
         for b in range(1, nb):
             if own[b] != own[b - 1] and own[b] != 0xFF:
                 t = [sp for sp in spans if sp[2] == own[b]][0][0]
@@ -457,8 +467,11 @@ def main(outdir):
             a = addrs[("base", b)]
             L.append(f"{name}_r{b}: .byte $C4, ${a & 0xFF:02X}, ${a >> 8:02X}")
         L.append("        .byte $10                               ; (2 blank lines: the captions' colours)")
-        L.append("        .byte $42, <cut_capbuf, >cut_capbuf")
-        L.append("        .byte $02")
+        if scene == SCENE_OUT:
+            L.append("        .byte $47, <cut_capbuf, >cut_capbuf     ; (v79) the big caption: ANTIC 7")
+        else:
+            L.append("        .byte $42, <cut_capbuf, >cut_capbuf")
+            L.append("        .byte $02")
         L.append(f"        .byte $41, <{name}, >{name}")
         return L
     ram += dl("cut_dl_out", SCENE_OUT, a8)
@@ -532,6 +545,16 @@ def main(outdir):
                 slots[k].append(ch[k])
         for k in range(3):
             flat += slots[k]
+        # (v79) P3's colour per row: outside it carries the wall on into the
+        # right border (its rim, then its face); the hub sets its own
+        cm3 = []
+        for e in range(23):
+            y0 = (8 if nm == "hub" else 0) + 8 * e
+            if nm == "out" and y0 + 7 >= WALL_TOP and y0 <= WALL_BOT:
+                cm3.append(C.STEEL_L if y0 <= WALL_RIM else C.STEEL)
+            else:
+                cm3.append(0)
+        flat += cm3
         ram.append(db(f"cut_{nm}_tab", flat))
     assert lamp_ofs, "no lamps found"
     ram.append(db("cut_lamp_ofs", lamp_ofs))
@@ -539,6 +562,18 @@ def main(outdir):
     ram.append(f"CUT_NE_OUT = {nbands(SCENE_OUT) + 1}")
     ram.append(f"CUT_NE_HUB = {nbands(SCENE_HUB) + 1}")
     ram.append(f"LAMP_ON = ${LAMP_ON:02X}")
+    ram.append(f"CUT_P3_TOP = {VOFF + WALL_TOP}")
+    ram.append(f"CUT_P3_BOT = {VOFF + WALL_BOT + 1}")
+    # the big caption: ANTIC 7, 20 columns - each letter in one of four
+    # colours (bits 6-7: PF0-PF3), turn about
+    big, k = [], 0
+    for ch in BIG.center(20):
+        c = atascii_internal(ch)
+        if ch != " ":
+            c |= (k % 4) << 6
+            k += 1
+        big.append(c)
+    ram.append(db("cut_big", big))
     ram.append(f"LAMP_OFF = ${LAMP_OFF:02X}")
     fr = []
     for name in FRAME_LIST:
