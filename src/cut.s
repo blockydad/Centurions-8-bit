@@ -1,28 +1,36 @@
 ; ---------------------------------------------------------------------------
-; cut.s - the breach-and-hub cut scene (Josh, 2026-12-18/22): the beam-in
-; outside Dominion, Max breaking the hub's wall, the alarm and the countdown
-; inside, the Centurions' words, and each one through his own door.
+; cut.s - the breach-and-hub cut scene (Josh, 2026-12-18/22; v78 after his
+; notes on v77): the beam-in outside Dominion, Max breaking the hub's
+; wall, the alarm and the countdown inside, the Centurions' words, and each
+; one through his own door - one at a time, the door opening and shutting.
 ;
 ; Its code and tables live in bank 9 and run in RAM ($6900, where the
-; briefing's screen was: CutGo copies them); the scenery - character sets
-; and screens - stays in the cartridge, banks 8 and 10, for ANTIC to read
-; (the broken outside sits in bank 10 at the outside's addresses, so
-; switching the bank is the cut). Built from tools/cutscene/cut_assets.py
-; (the approved mock-ups; every scene and shot checked against the
-; hardware's rules there).
+; briefing's screen was: CutGo copies them). The scenery - character sets
+; and rows - stays in the cartridge for ANTIC: the outside in bank 8, the
+; hub in bank 10. Every row of the picture has its own LMS, so a variant -
+; the broken wall, a door's states - is a few rows' addresses changed.
+; Built by tools/cutscene/cut_assets.py from the approved mock-ups, checked
+; there against the hardware's rules.
 ;
-; Each character row has its own colours and character set, and its own
-; owners of players 0-2: a DLI per row sets them (CutDli), from tables the
-; main loop fills each frame. Each Centurion is three layers - outline
-; (P0), armour (P1), skin (P2); standing at different depths, the three
-; share the players row by row. In the high-five and the run to the doors
-; the one in front uses P3 and the missiles (joined: a fifth player, in
-; PF3's colour) and shares P2 for his skin.
+; A DLI per character row sets its colours, font and its players' places
+; and colours. Each Centurion is three layers - outline (P0), armour (P1),
+; skin (P2) - and keeps his slot (Jake, Ace, Max); at different depths
+; they share the players row by row. In the hub Max, 6 rows in front of
+; Jake, uses P3 and the missiles (joined: a fifth player, in PF3's
+; colour) and shares P2 for his skin.
+;
+; (v78) Everything that changes the picture's layout - a new shot, a
+; variant, a hero moving up or down - happens just after the vertical
+; blank, before the beam reaches the heroes; heroes are only drawn again
+; when that changes, and only the rows they leave are cleared. CutVbi
+; resets the DLI's row first (v77 reset it after a long copy: a DLI could
+; come during the copy, and the whole frame's rows were one off - doubled
+; heroes, scrambled captions, red over the text).
 ; ---------------------------------------------------------------------------
 
 .segment "ZEROPAGE"
 c_ptr:   .res 2             ; the shot
-c_s0:    .res 2             ; (CutDraw) a frame
+c_s0:    .res 2             ; (CutDraw) a frame; (CutShot) a caption, owners
 c_p0:    .res 2             ; (CutDraw, CutBeams) player memory
 c_p1:    .res 2
 c_p2:    .res 2
@@ -32,7 +40,7 @@ c_nv2  = br_n1
 c_nv3  = br_n2
 c_zx   = br_zx
 c_zy   = br_zy
-c_s1   = bptr                ; (CutVbi's copy)
+c_s1   = bptr                ; (CutVbi's copy; CutVariant)
 c_src = c_s0
 c_d0p = c_p0
 c_d1p = c_p1
@@ -69,69 +77,76 @@ CutGo:
         rts
 
 .segment "CUTCODE"
-.export CutDli, cut_st1, cut_st2, cut_st3, t_s1, t_ch, c_alarm, c_shot, c_t, c_min, c_sec, cut_timer, c_ne, h_x, h_vis, CutMain
-.include "cut_consts.inc"
+.export c_pend, c_band, c_flags, c_ptr, c_scene, c_lamp, CutDli, t_s1, t_ch, c_shot, c_t, c_min, c_sec, c_ne, h_x, h_y, h_vis, c_dstate, CutMain
 
-CUT_DLI_BANDS_OUT = 22
-CUT_DLI_BANDS_HUB = 21
 TIMER_COL = 7                           ; "MM:SS" in the 20-column line
+HPOS0_CUT = 48
+FONT_PAGE_CUT = $24
+F_LAMPS = 1
+F_TIMER = 2
+F_GROW = 4
+F_SHRINK = 8
+F_FIVE = 16
+; shot record: header, then three slots of 9
+SH_SCENE = 0
+SH_FRAMES = 1
+SH_CAP = 2
+SH_FLAGS = 3
+SH_SOUND = 4
+SH_FIVE = 5
+SH_DOOR = 6
+SH_DHERO = 7
+SH_VAR = 8
+SH_OWN = 9
+SH_HEROES = 10
 
-; the display lists
-cut_dl_out:
-        .byte $70, $F0                              ; (DLI: the first row's colours)
-        .byte $C4, <cut_scr_out, >cut_scr_out
-        .repeat CUT_DLI_BANDS_OUT - 1
-        .byte $84
-        .endrepeat
-        .byte $10                                   ; (2 blank lines: the captions'
-cut_dlo_cap:                                        ;  colours are set there)
-        .byte $42, <cut_capbuf, >cut_capbuf         ; the captions: two lines
-        .byte $02
-        .byte $41, <cut_dl_out, >cut_dl_out
-cut_dl_hub:
-        .byte $70, $70
-        .byte $C6, <cut_timer, >cut_timer           ; the countdown: ANTIC 6, red (PF0)
-        .byte $C4, <cut_scr_hub, >cut_scr_hub       ;  (its DLI: the first row's CHBASE,
-        .repeat CUT_DLI_BANDS_HUB - 1               ;  PF0 and BAK; PF1-PF3, which the
-        .byte $84                                   ;  countdown doesn't use, CutVbi sets)
-        .endrepeat
-        .byte $10
-cut_dlh_cap:
-        .byte $42, <cut_capbuf, >cut_capbuf
-        .byte $02
-        .byte $41, <cut_dl_hub, >cut_dl_hub
+; (the captions and the countdown: ANTIC reads them - outside the copied
+; block, and clear of a 4 KB boundary)
+cut_timer  = $7F8C          ; the countdown's line (20)
+cut_capbuf = $7FA0          ; the caption shown (80: two lines)
 
 ; variables (in RAM with the code)
 c_band:  .byte 0            ; the row the DLI sets next
 c_ne:    .byte 0            ; rows (entries) this display list has
-c_pend:  .byte $FF          ; (CutVbi) a scene's colours to take: 0 out, 1 broken, 2 hub, 3 hub (alarm off)
-c_pbank: .byte $FF          ; (CutVbi) a bank to switch to
+c_pend:  .byte $FF          ; (CutVbi) a scene to take: 0 outside, 1 hub
 c_pne:   .byte 0
 c_shot:  .byte 0
 c_t:     .byte 0            ; frames into the shot
 c_flags: .byte 0
-c_five:  .byte $FF
+c_five:  .byte $FF          ; the slot on the fifth player ($FF: none)
 c_scene: .byte $FF
+c_door:  .byte $FF          ; this shot's door, and who goes through it
+c_dhero: .byte $FF
+c_dstate: .byte 0           ; its state shown (0 shut .. DOOR_STATES open)
 c_snd:   .byte 0            ; frames left of the sound effect
 c_sndk:  .byte 0
 c_siren: .byte 0
 c_sdir:  .byte 0
-c_alarm: .byte 0
+c_lamp:  .byte 0
 c_tmr:   .byte 0            ; the countdown started
 c_min:   .byte 0
 c_sec:   .byte 0
 c_sub:   .byte 0
+c_redraw: .byte 0
+c_hide:  .byte 0
+c_tmp:   .byte 0
+c_zx2:   .byte 0
+c_row:   .byte 0
 c_own01: .res 22            ; this shot's owners of P0/P1, P2 per row
 c_own2:  .res 22
-h_who:   .res 3             ; the heroes ($FF: none; bit 7: goes through a door at xend)
+h_vis:   .res 3             ; the heroes, by slot: Jake, Ace, Max
+h_van:   .res 3             ; (bit 7: gone once he's there)
 h_x:     .res 3
 h_y:     .res 3
 h_fid:   .res 3
 h_dx:    .res 3
 h_xend:  .res 3
+h_dy:    .res 3
+h_yend:  .res 3
 h_walk:  .res 3
-h_vis:   .res 3
-t_ch:    .res 23            ; per row: font, colours, players' places and colours
+h_dfid:  .res 3             ; the frame drawn ($FF: draw again)
+h_dpl:   .res 3             ; where drawn: 0 P0-P2, 1 P3/missiles/P2
+t_ch:    .res 23            ; per row: font, colours (CutCopy: nine of 23)
 t_pf0:   .res 23
 t_pf1:   .res 23
 t_pf2:   .res 23
@@ -140,45 +155,47 @@ t_bak:   .res 23
 t_s1:    .res 23            ; the registers changing into each row (0 CHBASE,
 t_s2:    .res 23            ;  1-4 PF0-PF3, 5 BAK): the DLI's quick writes
 t_s3:    .res 23
-t_hp0:   .res 23
+t_q1l:   .res 23            ; (CutPrep) per row: the quick stores' addresses, values
+t_q1h:   .res 23
+t_q1v:   .res 23
+t_q2l:   .res 23
+t_q2h:   .res 23
+t_q2v:   .res 23
+t_q3l:   .res 23
+t_q3h:   .res 23
+t_q3v:   .res 23
+t_hp0:   .res 23            ; per row: the players' places and colours
 t_hp1:   .res 23
 t_hp2:   .res 23
 t_cm0:   .res 23
 t_cm1:   .res 23
 t_cm2:   .res 23
-; (the captions and the countdown: ANTIC reads them, so outside this block
-; and clear of a 4 KB boundary - its screen counter wraps there)
-cut_timer  = $7F8C          ; the countdown's line (20)
-cut_capbuf = $7FA0          ; the caption shown (80: two lines)
-cut_blank  = cut_capbuf
 
 ; ---------------------------------------------------------------------------
 CutMain:
         lda #0
-        sta SIZEP0
-        sta SIZEP0+1
-        sta SIZEP0+2
-        sta SIZEP0+3
+        ldx #3
+@sz:    sta SIZEP0,x
+        dex
+        bpl @sz
         sta SIZEM
         sta AUDC1
         sta AUDC1+2
-        sta AUDC1+4
-        sta AUDC1+6
         sta c_shot
         sta c_tmr
-        sta c_alarm
+        ldx #2
+@hv:    sta h_vis,x
+        dex
+        bpl @hv
         lda #$FF
         sta c_scene
         sta c_pend
-        sta c_pbank
+        sta c_five
         jsr CutClearPM
         lda #$36                        ; the countdown's red (PF0 on its line)
         sta COLOR0
         lda #0
         sta COLOR4
-        sta COLOR1
-        sta COLOR2
-        sta COLOR3
         lda #FONT_PAGE_CUT
         sta CHBAS
         lda #1
@@ -200,23 +217,25 @@ CutMain:
         jsr CutFrame
         lda #$C0
         sta NMIEN
+        jmp @in
 @loop:  jsr CutFrame
-        jsr CutSound
-        jsr CutTimer
-        jsr CutAlarm
-        jsr CutHeroes
-        jsr CutBeams
-        jsr CutTables
-        inc c_t
-        ldy #1
-        lda (c_ptr),y                   ; the shot's length
+        ldy #SH_FRAMES                  ; the shot over: the next, at once
+        lda (c_ptr),y                   ;  after the vertical blank
         cmp c_t
-        bne @loop
+        bne @in
         inc c_shot
         lda c_shot
         cmp #CUT_NSHOTS
         beq @end
         jsr CutShot
+@in:    jsr CutDoor
+        jsr CutHeroes
+        jsr CutTables
+        jsr CutBeams
+        jsr CutSound
+        jsr CutTimer
+        jsr CutLamps
+        inc c_t
         jmp @loop
 @end:   lda #$40
         sta NMIEN
@@ -233,8 +252,6 @@ CutMain:
         ldy #<XITVBV
         jsr SETVBV
         rts
-
-FONT_PAGE_CUT = $24
 
 ; CutFrame: wait for the next vertical blank
 CutFrame:
@@ -256,55 +273,86 @@ CutClearPM:
         rts
 
 ; ---------------------------------------------------------------------------
-; CutShot: shot c_shot begins - its scene, caption, heroes and owners
+; CutShot: shot c_shot begins - its scene, caption, sound, heroes, owners
 CutShot:
         ldx c_shot
         lda cut_shot_lo,x
         sta c_ptr
         lda cut_shot_hi,x
         sta c_ptr+1
-        lda #0
-        sta c_t
-        sta AUDC1
-        ldy #3
+        ldy #SH_VAR                     ; a variant (the broken wall): first,
+        lda (c_ptr),y                   ;  before the beam reaches it
+        bmi @nv
+        jsr CutVariant
+@nv:
+        lda c_flags                     ; the beams over: their last rows go
+        and #(F_GROW | F_SHRINK)        ;  (the heroes are drawn this frame -
+        beq @nb                         ;  only the beams' rows, quickly)
+        ldy #SH_FLAGS
         lda (c_ptr),y
-        and #F_SHRINK                   ; (shrinking follows growing: the beams
-        bne @keep                       ;  stay as they are)
-        jsr CutClearPM
-        lda #$FF
-        sta h_dfid
-        sta h_dfid+1
-        sta h_dfid+2
-        lda #0
-        ldx #2
-@bz:    sta b_top,x
-        sta b_bot,x
+        and #(F_GROW | F_SHRINK)
+        bne @nb
+        lda #0                          ; (this frame no sprites - hidden at
+        ldx #22                         ;  once, before the heroes are drawn:
+@hz:    sta t_hp0,x                     ;  they appear on the next, whole)
+        sta t_hp1,x
+        sta t_hp2,x
         dex
-        bpl @bz
-@keep:  ldy #3
-        lda (c_ptr),y
-        sta c_flags
-        ldy #5
-        lda (c_ptr),y
-        sta c_five
-        ; the scene
-        ldy #0
+        bpl @hz
+        inc c_hide
+        jsr CutBeamsOff
+@nb:    ; a new scene: switched at the next vertical blank - wait for it, so
+        ; no frame shows the new shot's heroes on the old scene
+        ldy #SH_SCENE
         lda (c_ptr),y
         cmp c_scene
-        beq @same
+        beq @nsc
         sta c_scene
-        tax
-        lda cut_sc_bank,x
-        sta c_pbank
-        lda cut_sc_dl_lo,x
-        sta SDLSTL
-        lda cut_sc_dl_hi,x
-        sta SDLSTL+1
-        lda cut_sc_ne,x
-        sta c_pne
-        stx c_pend
-@same:  ; the caption, into its buffer (or none)
-        ldy #2
+        jsr CutScene
+@nsc:   lda #0
+        sta c_t
+        sta c_dstate
+        sta AUDC1
+        ; heroes who leave, move to another row or change players: their
+        ; old rows cleared (the rest are drawn over where they are)
+        ldx #0
+        ldy #SH_HEROES
+@u:     lda h_vis,x
+        beq @un
+        lda (c_ptr),y                   ; (present in the new shot?)
+        beq @und
+        iny
+        iny
+        lda (c_ptr),y                   ; (the same row?)
+        dey
+        dey
+        cmp h_y,x
+        bne @und
+        jsr CutWhere                    ; (the same players?)
+        cmp h_dpl,x
+        beq @un
+@und:   jsr CutUndraw
+@un:    tya
+        clc
+        adc #9
+        tay
+        inx
+        cpx #3
+        bne @u
+        ldy #SH_FLAGS
+        lda (c_ptr),y
+        sta c_flags
+        ldy #SH_FIVE
+        lda (c_ptr),y
+        sta c_five
+        ldy #SH_DOOR
+        lda (c_ptr),y
+        sta c_door
+        iny
+        lda (c_ptr),y
+        sta c_dhero
+        ; the caption, into its buffer (or none)
+        ldy #SH_CAP
         lda (c_ptr),y
         tax
         cpx #$FF
@@ -324,26 +372,38 @@ CutShot:
         sta cut_capbuf,y
         dey
         bpl @cp
-@cdone:
-        ; the sound
-        ldy #4
+@cdone: ldy #SH_SOUND
         lda (c_ptr),y
         sta c_sndk
         tax
         lda cut_snd_len,x
         sta c_snd
-        ; five players: missiles join as one, in PF3's colour
-        lda #1
-        ldx c_five
-        cpx #$FF
-        beq @g
+        lda #1                          ; five players: missiles join as one,
+        ldx c_five                      ;  in PF3's colour
+        bmi @g
         lda #$11
 @g:     sta GPRIOR
+        ; the owners, per row
+        ldy #SH_OWN
+        lda (c_ptr),y
+        tax
+        lda cut_own_lo,x
+        sta c_s0
+        lda cut_own_hi,x
+        sta c_s0+1
+        ldy #43
+@o:     lda (c_s0),y
+        sta c_own01,y
+        dey
+        bpl @o
         ; the heroes
         ldx #0
-        ldy #6
+        ldy #SH_HEROES
 @h:     lda (c_ptr),y
-        sta h_who,x
+        and #1
+        sta h_vis,x
+        lda (c_ptr),y
+        sta h_van,x
         iny
         lda (c_ptr),y
         sta h_x,x
@@ -361,74 +421,169 @@ CutShot:
         sta h_xend,x
         iny
         lda (c_ptr),y
+        sta h_dy,x
+        iny
+        lda (c_ptr),y
+        sta h_yend,x
+        iny
+        lda (c_ptr),y
         sta h_walk,x
         iny
-        lda h_who,x
-        cmp #$FF
-        lda #0
-        bcs @nv                         ; (none: $FF)
-        lda #1
-@nv:    sta h_vis,x
+        lda #$FF
+        sta h_dfid,x
         inx
         cpx #3
         bne @h
-        ldx #0                          ; the owners, per row
-@o:     lda (c_ptr),y
-        sta c_own01,x
-        iny
-        inx
-        cpx #22
-        bne @o
-        ldx #0
-@o2:    lda (c_ptr),y
-        sta c_own2,x
-        iny
-        inx
-        cpx #22
-        bne @o2
-        ; the fifth player's colour (P3: his outline)
-        ldx c_five
-        cpx #$FF
-        beq @x
-        lda h_who,x
-        and #$7F
-        tax
+        inc c_redraw
+        ldx c_five                      ; the fifth player's colour (P3: his outline)
+        bmi @x
         lda cut_col_o,x
         sta PCOLR0+3
 @x:     rts
 
+; CutWhere: which players slot X uses in this shot -> A (0 P0-P2, 1 fifth)
+CutWhere:
+        sty c_tmp
+        ldy #SH_FIVE
+        txa
+        cmp (c_ptr),y
+        beq @f
+        lda #0
+        ldy c_tmp
+        rts
+@f:     lda #1
+        ldy c_tmp
+        rts
+
+; CutVariant: variant A - its rows' addresses into the display list
+CutVariant:
+        tax
+        lda cut_var_lo,x
+        sta c_s1
+        lda cut_var_hi,x
+        sta c_s1+1
+        ldy #0
+        lda (c_s1),y                    ; rows
+        tax
+        iny
+@v:     lda (c_s1),y                    ; (the DL byte's address, its new value)
+        sta c_s0
+        iny
+        lda (c_s1),y
+        sta c_s0+1
+        iny
+        sty c_tmp
+        lda (c_s1),y
+        ldy #0
+        sta (c_s0),y
+        ldy c_tmp
+        iny
+        lda (c_s1),y
+        ldy #1
+        sta (c_s0),y
+        ldy c_tmp
+        iny
+        iny
+        dex
+        bne @v
+        rts
+
 ; ---------------------------------------------------------------------------
-; CutHeroes: walk them, take through their doors, draw them (top first:
-; the one below wins a shared player's rows)
+; CutDoor: a door shot - the door opens (DOOR_FRAMES a state), its hero
+; goes through, it shuts with a thud
+CutDoor:
+        lda c_door
+        bmi @x
+        lda c_t
+        cmp #3 * DOOR_FRAMES + 2
+        bne @nv
+        ldx c_dhero                     ; open: he steps through
+        jsr CutUndraw
+        lda #0
+        sta h_vis,x
+        inc c_redraw
+@nv:    lda c_t                         ; the state now
+        cmp #3 * DOOR_FRAMES
+        bcs @o
+        lsr                             ; opening: 1, 2, 3
+        lsr
+        clc
+        adc #1
+        bne @s
+@o:     cmp #5 * DOOR_FRAMES + 2        ; open a while, then shutting: 2, 1, 0
+        bcc @open
+        sbc #5 * DOOR_FRAMES + 2
+        lsr
+        lsr
+        eor #$FF
+        clc
+        adc #DOOR_STATES
+        bpl @s
+        lda #0
+        beq @s
+@open:  lda #DOOR_STATES
+@s:     cmp c_dstate
+        beq @x
+        sta c_dstate
+        pha
+        bne @nt
+        lda #5                          ; shut: the thud
+        sta c_sndk
+        lda #16
+        sta c_snd
+@nt:    lda c_door                      ; variant: CUT_VAR_DOOR + door * 4 + state
+        asl
+        asl
+        sta c_tmp
+        pla
+        clc
+        adc c_tmp
+        adc #CUT_VAR_DOOR
+        jmp CutVariant
+@x:     rts
+
+; ---------------------------------------------------------------------------
+; CutHeroes: walk them (every second frame), take them where they're going,
+; draw them again where something changed (top first: the one below wins a
+; shared player's rows)
 CutHeroes:
+        lda c_t
+        and #1
+        bne @draw
         ldx #0
 @m:     lda h_vis,x
         beq @n
-        lda c_t
-        and #1
-        bne @n
         lda h_x,x
         cmp h_xend,x
-        beq @at
+        beq @ny
         clc
         adc h_dx,x
         sta h_x,x
+@ny:    lda h_y,x
+        cmp h_yend,x
+        beq @at
+        jsr CutUndraw                   ; (up or down: his old rows cleared)
+        lda h_y,x
+        clc
+        adc h_dy,x
+        sta h_y,x
+        lda #$FF
+        sta h_dfid,x
+        inc c_redraw
         jmp @n
-@at:    lda h_who,x                     ; at his door: through it
+@at:    lda h_x,x
+        cmp h_xend,x
+        bne @n
+        lda h_van,x                     ; there: through the hole
         bpl @n
+        jsr CutUndraw
         lda #0
         sta h_vis,x
-        stx c_zx2
-        jsr CutClearPM                  ; (the others are drawn again below)
-        ldx c_zx2
         inc c_redraw
 @n:     inx
         cpx #3
         bne @m
-        ; (v77) drawn again only when a frame changes - every frame took too
-        ; long; then all of them, top first (the one below wins a shared
-        ; player's rows)
-        ldx #0
+@draw:  ldx #0
 @f:     lda h_vis,x
         beq @fn
         jsr CutFid
@@ -458,8 +613,11 @@ CutFid:
         beq @still
         lda h_x,x
         cmp h_xend,x
+        bne @w
+        lda h_y,x
+        cmp h_yend,x
         beq @still
-        lda h_fid,x
+@w:     lda h_fid,x
         and #1
         sta c_tmp
         lda c_t                         ; (c_t / 8) mod 3: the walk phase
@@ -478,25 +636,17 @@ CutFid:
 @still: lda h_fid,x
         rts
 
-c_redraw: .byte 0
-h_dfid:  .byte $FF, $FF, $FF
-
-; CutDraw: hero X into player memory
-CutDraw:
-        stx c_zx2
-        lda h_dfid,x
-        tay
-        lda cut_fr_lo,y
-        sta c_src
-        lda cut_fr_hi,y
-        sta c_src+1
+; CutPlayers: slot X's players' pages into c_d0..c_d2 (+1), its row into
+; c_row; h_dpl set
+CutPlayers:
+        jsr CutWhere
+        sta h_dpl,x
         lda h_y,x
         clc
         adc #VOFF
         sta c_row
-        ; destinations: o, g, s
-        cpx c_five
-        beq @fifth
+        lda h_dpl,x
+        bne @fifth
         lda #>P0MEM
         sta c_d0+1
         lda #>(P0MEM + $100)
@@ -512,6 +662,52 @@ CutDraw:
         sta c_d0
         sta c_d1
         sta c_d2
+        rts
+
+; CutUndraw: slot X's 20 rows cleared, where he was drawn
+CutUndraw:
+        sty c_zy2
+        lda h_dpl,x
+        pha
+        lda h_y,x
+        clc
+        adc #VOFF
+        sta c_d0
+        sta c_d1
+        sta c_d2
+        pla
+        bne @f5
+        lda #>P0MEM
+        sta c_d0+1
+        lda #>(P0MEM + $100)
+        sta c_d1+1
+        jmp @s
+@f5:    lda #>(P0MEM + $300)
+        sta c_d0+1
+        lda #>MMEM
+        sta c_d1+1
+@s:     lda #>(P0MEM + $200)
+        sta c_d2+1
+        lda #0
+        ldy #19
+@c:     sta (c_d0p),y
+        sta (c_d1p),y
+        sta (c_d2p),y
+        dey
+        bpl @c
+        ldy c_zy2
+        rts
+
+; CutDraw: slot X into player memory
+CutDraw:
+        stx c_zx2
+        jsr CutPlayers
+        ldx c_zx2
+        ldy h_dfid,x
+        lda cut_fr_lo,y
+        sta c_src
+        lda cut_fr_hi,y
+        sta c_src+1
         ldy #19
 @r:     lda (c_src),y
         sta (c_d0p),y
@@ -541,19 +737,24 @@ CutSrc20:
         inc c_src+1
 @x:     rts
 
-; (CutDraw's pointers: in zero page through the copies below)
-c_zx2:   .byte 0
-c_tmp:   .byte 0
-c_row:   .byte 0
-
 ; ---------------------------------------------------------------------------
 ; CutTables: each row's players - where and what colour
 CutTables:
-        lda c_flags
+        lda c_hide                      ;  appear on the next, whole)
+        beq @sh
+        lda #0
+        sta c_hide
+        ldx #22
+@z:     sta t_hp0,x
+        sta t_hp1,x
+        sta t_hp2,x
+        dex
+        bpl @z
+        rts
+@sh:    lda c_flags
         and #(F_GROW | F_SHRINK)
         beq @h
-        ; the beams: in every row, rainbow colours scrolling down
-        lda c_t
+        lda c_t                         ; the beams: rainbow colours scrolling
         lsr
         sta c_tmp
         ldx #0
@@ -597,9 +798,6 @@ CutTables:
         adc #HPOS0_CUT
         sta t_hp0,x
         sta t_hp1,x
-        lda h_who,y
-        and #$7F
-        tay
         lda cut_col_o,y
         sta t_cm0,x
         lda cut_col_g,y
@@ -617,9 +815,6 @@ CutTables:
         clc
         adc #HPOS0_CUT
         sta t_hp2,x
-        lda h_who,y
-        and #$7F
-        tay
         lda cut_col_s,y
         sta t_cm2,x
         jmp @nx
@@ -628,10 +823,8 @@ CutTables:
 @nx:    inx
         cpx #22
         bne @r
-        ; the fifth player follows its hero (P3 and the four missiles)
-        ldx c_five
-        cpx #$FF
-        beq @cap
+        ldx c_five                      ; the fifth player follows its hero
+        bmi @cap
         lda h_vis,x
         beq @off5
         lda h_x,x
@@ -660,11 +853,35 @@ CutTables:
         sta t_hp2,x
         rts
 
-HPOS0_CUT = 48
+; ---------------------------------------------------------------------------
+; CutLamps: (v78, Josh: only the lamps over the doors flash, not the room)
+CutLamps:
+        lda c_flags
+        and #F_LAMPS
+        beq @x
+        lda c_t
+        and #15
+        bne @x
+        lda c_lamp
+        eor #1
+        sta c_lamp
+        ldy #LAMP_ON
+        lsr
+        bcs @on
+        ldy #LAMP_OFF
+@on:    ldx #CUT_NLAMPS - 1
+@l:     lda cut_lamp_ofs,x
+        stx c_tmp
+        tax
+        tya
+        sta t_ch,x
+        ldx c_tmp
+        dex
+        bpl @l
+        jmp CutPrep
+@x:     rts
 
 ; ---------------------------------------------------------------------------
-; CutBeams: the beam-in's beams - growing down from the top of the screen
-; to where each lands, then shrinking down to their heroes
 CutBeams:
         lda c_flags
         and #(F_GROW | F_SHRINK)
@@ -753,6 +970,26 @@ CutBeams:
         jmp @beam
 @bx:    rts
 
+; CutBeamsOff: the beams' rows cleared (b_top..b_bot of each)
+CutBeamsOff:
+        ldx #2
+@b:     lda cut_pm_hi,x
+        sta c_p0+1
+        lda #VOFF
+        sta c_p0
+        lda b_bot,x
+        sta c_tmp
+        ldy b_top,x
+        lda #0
+@c:     cpy c_tmp
+        bcs @n
+        sta (c_p0),y
+        iny
+        bne @c
+@n:     dex
+        bpl @b
+        rts
+
 c_top:  .byte 0
 c_bot:  .byte 0
 b_top:  .byte 0, 0, 0       ; each beam's rows now drawn: b_top..b_bot-1
@@ -760,8 +997,8 @@ b_bot:  .byte 0, 0, 0
 c_zy2:  .byte 0
 cut_pm_hi: .byte >P0MEM, >(P0MEM + $100), >(P0MEM + $200)
 
+
 ; ---------------------------------------------------------------------------
-; CutSound: the shot's sound; the siren under the alarm
 CutSound:
         lda c_flags
         and #(F_GROW | F_SHRINK)
@@ -776,7 +1013,7 @@ CutSound:
         sta AUDC1
         jmp @fx
 @nb:    lda c_flags
-        and #F_ALARM
+        and #F_LAMPS
         beq @fx
         lda c_sdir                      ; the siren: a tone sweeping up and down
         bne @dn
@@ -813,11 +1050,11 @@ CutSound:
         sta AUDC1+2
         rts
 
-cut_snd_len: .byte 0, 0, 32, 24, 8
-cut_snd_f:   .byte 0, 0, $40, $C0, $08
+cut_snd_len: .byte 0, 0, 32, 24, 8, 16
+cut_snd_f:   .byte 0, 0, $40, $C0, $08, $E0
+
 
 ; ---------------------------------------------------------------------------
-; CutTimer: the countdown - from 15:00 once the alarm sounds
 CutTimer:
         lda c_flags
         and #F_TIMER
@@ -862,42 +1099,17 @@ CutTwo:
         inx
         bne @t
 @o:     ora #$10
+
         rts
 
 ; ---------------------------------------------------------------------------
-; CutAlarm: the hub's walls and lamps flash red with the alarm
-CutAlarm:
-        lda c_flags
-        and #F_ALARM
-        beq @x
-        lda c_t
-        and #15
-        bne @x
-        lda c_alarm
-        eor #1
-        sta c_alarm
-        clc
-        adc #2                          ; 2: alarm on (red), 3: off
-        sta c_pend
-@x:     rts
-
-; ---------------------------------------------------------------------------
-; CutVbi (deferred VBI): the new frame's first row staged; a scene's
-; colours, a bank, taken here so they change with the frame
+; CutVbi (deferred VBI): the DLI's row reset first; then a new scene's
+; colours (and bank) - quick, done before the picture starts; then the
+; first row's colours
 CutVbi:
-        lda c_pbank
-        bmi @nb
-        sta CARTBANK
-        lda #$FF
-        sta c_pbank
-@nb:    lda c_pend
-        bmi @np
-        jsr CutCopy
-        lda #$FF
-        sta c_pend
-        lda c_pne
-        sta c_ne
-@np:    lda t_pf1                       ; the first row's colours set here, in the
+        ldx #0
+        stx c_band
+        lda t_pf1                       ; the first row's colours set here, in the
         sta COLPF1                      ;  vertical blank - its DLI has time for
         lda t_pf2                       ;  only part of them (the hub: PF1-PF3
         sta COLPF2                      ;  only - the countdown above uses BAK,
@@ -913,9 +1125,73 @@ CutVbi:
         lda t_bak
         sta COLBK
 @st:    ldx #0
-        stx c_band
         jsr CutStage
         jmp XITVBV
+
+; CutScene: (v78) a new scene - with the picture off for a frame (a
+; clean cut): its bank, colour tables, display list. (v77 did the copy in
+; the vertical blank: too long - a DLI could come in the middle)
+CutScene:
+        lda #$40                        ; (no DLIs; the picture off)
+        sta NMIEN
+        lda #0
+        sta SDMCTL
+        jsr CutFrame
+        ldx c_scene
+        lda cut_sc_bank,x
+        sta CARTBANK
+        lda cut_sc_dl_lo,x
+        sta SDLSTL
+        lda cut_sc_dl_hi,x
+        sta SDLSTL+1
+        lda cut_sc_ne,x
+        sta c_ne
+        txa
+        jsr CutCopy
+        jsr CutPrep
+        jsr CutFrame                    ; (the new display list taken)
+        lda #$3E
+        sta SDMCTL
+        lda #$C0
+        sta NMIEN
+        rts
+
+; CutPrep: for every row, its three changing registers' addresses and
+; values, ready for the DLI to stage quickly (again when a lamp flips)
+CutPrep:
+        ldx #22
+@e:     ldy t_s1,x
+        lda cut_reg_lo,y
+        sta t_q1l,x
+        lda cut_reg_hi,y
+        sta t_q1h,x
+        jsr @val
+        sta t_q1v,x
+        ldy t_s2,x
+        lda cut_reg_lo,y
+        sta t_q2l,x
+        lda cut_reg_hi,y
+        sta t_q2h,x
+        jsr @val
+        sta t_q2v,x
+        ldy t_s3,x
+        lda cut_reg_lo,y
+        sta t_q3l,x
+        lda cut_reg_hi,y
+        sta t_q3h,x
+        jsr @val
+        sta t_q3v,x
+        dex
+        bpl @e
+        rts
+@val:   lda cut_tbl_lo,y                ; register Y's value in row X
+        sta c_s0
+        lda cut_tbl_hi,y
+        sta c_s0+1
+        txa
+        tay
+        lda (c_s0),y
+        rts
 
 ; CutCopy: scene A's colours and fonts into the row tables
 CutCopy:
@@ -933,41 +1209,27 @@ CutCopy:
         bne @c
         rts
 
-; CutStage: row X ready for the DLI: its three changing registers - their
-; addresses into the DLI's quick stores, their values staged
+; CutStage: row X ready for the DLI: its three changing registers'
+; addresses into the DLI's quick stores, their values staged (CutPrep
+; worked them out)
 CutStage:
-        ldy t_s1,x
-        lda cut_reg_lo,y
+        lda t_q1l,x
         sta cut_st1+1
-        lda cut_reg_hi,y
+        lda t_q1h,x
         sta cut_st1+2
-        lda cut_tbl_lo,y
-        sta @l1+1
-        lda cut_tbl_hi,y
-        sta @l1+2
-@l1:    lda $FFFF,x
-        sta c_nv1
-        ldy t_s2,x
-        lda cut_reg_lo,y
+        lda t_q2l,x
         sta cut_st2+1
-        lda cut_reg_hi,y
+        lda t_q2h,x
         sta cut_st2+2
-        lda cut_tbl_lo,y
-        sta @l2+1
-        lda cut_tbl_hi,y
-        sta @l2+2
-@l2:    lda $FFFF,x
-        sta c_nv2
-        ldy t_s3,x
-        lda cut_reg_lo,y
+        lda t_q3l,x
         sta cut_st3+1
-        lda cut_reg_hi,y
+        lda t_q3h,x
         sta cut_st3+2
-        lda cut_tbl_lo,y
-        sta @l3+1
-        lda cut_tbl_hi,y
-        sta @l3+2
-@l3:    lda $FFFF,x
+        lda t_q1v,x
+        sta c_nv1
+        lda t_q2v,x
+        sta c_nv2
+        lda t_q3v,x
         sta c_nv3
         rts
 
@@ -993,7 +1255,12 @@ cut_st1: sta CHBASE
 cut_st2: stx COLPF0
 cut_st3: sty COLPF1
         ldx c_band
-        lda t_ch,x
+        beq @all                        ; (all six only where it has time:
+        inx                             ;  the first row and the captions -
+        cpx c_ne                        ;  blank lines above them)
+        dex
+        bcc @spr
+@all:   lda t_ch,x
         sta CHBASE
         lda t_pf0,x
         sta COLPF0
@@ -1005,7 +1272,7 @@ cut_st3: sty COLPF1
         sta COLPF3
         lda t_bak,x
         sta COLBK
-        lda t_hp0,x
+@spr:   lda t_hp0,x
         sta HPOSP0
         lda t_hp1,x
         sta HPOSP0+1
@@ -1028,19 +1295,12 @@ cut_st3: sty COLPF1
         pla
         rti
 
-; (cut_mod3 gone: CutFid works out the walk phase)
 
-; per scene: bank, display list, rows, colour tables (out, broken, hub, hub off)
-cut_sc_bank:  .byte 8, 10, 8, 8
-cut_sc_dl_lo: .byte <cut_dl_out, <cut_dl_out, <cut_dl_hub, <cut_dl_hub
-cut_sc_dl_hi: .byte >cut_dl_out, >cut_dl_out, >cut_dl_hub, >cut_dl_hub
-cut_sc_ne:    .byte CUT_NE_OUT, CUT_NE_OUT, CUT_NE_HUB, CUT_NE_HUB
-cut_sc_src:   .word cut_out_tab, cut_brk_tab, cut_hub_tab, cut_hub_off_tab
-
-F_ALARM = 1
-F_TIMER = 2
-F_GROW = 4
-F_SHRINK = 8
-F_FIVE = 16
+; per scene: bank, display list, rows, colour tables (outside, hub)
+cut_sc_bank:  .byte 8, 10
+cut_sc_dl_lo: .byte <cut_dl_out, <cut_dl_hub
+cut_sc_dl_hi: .byte >cut_dl_out, >cut_dl_hub
+cut_sc_ne:    .byte CUT_NE_OUT, CUT_NE_HUB
+cut_sc_src:   .word cut_out_tab, cut_hub_tab
 
 .include "cut_ram.inc"

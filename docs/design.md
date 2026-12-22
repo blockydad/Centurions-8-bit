@@ -440,6 +440,43 @@ tentative - details to tinker with):**
   overran the frame and flickered); heroes are drawn again only when a
   frame changes. A blank line ($10) before the captions gives their
   colours time to be set.
+- **v78: the cut scene reworked after Josh's notes on v77** (doubled
+  heroes, flicker at shot changes, Max below the door and charging at
+  walking speed, a flash at the break, the room's flashing wrecking the
+  hub - doubled heroes, scrambled captions, red over the text, a pink line
+  under the countdown - and teleports to the doors). Causes and fixes:
+  - The VBI copied a scene's tables (~20 lines) and only then reset the
+    DLI's row: a DLI in the middle left the whole frame's rows one off.
+    Now the VBI resets the row first and copies nothing; a scene change
+    (outside to hub, once) is done by the main loop with the picture off
+    for a frame - a clean cut (two blank frames).
+  - The DLI ran ~6 of its 8 lines: each row's three quick stores are now
+    worked out once per scene (CutPrep), and the DLI writes all six
+    registers only where it has time (the first row, the captions).
+  - (Josh) the room no longer flashes: only the lamps over the doors (one
+    colour register's values flipped every 16 frames); the siren stays.
+  - Shot changes no longer clear all sprite memory: heroes keep their
+    slots (Jake, Ace, Max), only the rows a hero leaves are cleared, and
+    the layout changes right after the vertical blank. When the beams end,
+    the sprites are hidden for that one frame and the heroes appear whole
+    on the next.
+  - Max lands and charges at the hole's depth (top to bottom outside:
+    Jake, Max, Ace) at 2 px a frame; the broken wall is a variant (a few
+    rows' LMS changed) applied first thing in its frame. Every picture row
+    has its own LMS, so the broken wall and the doors' states are rows
+    swapped in the display list.
+  - (Josh: no teleports; doors clearly; one at a time) the hub is laid out
+    so they walk: Ace behind (52,90), Jake (70,114), Max 6 rows in front of
+    Jake (110,120, the fifth player). Ace waves, walks to the near left
+    door; it opens over 12 frames, he steps through, it shuts over 12 with
+    a thud. Max walks over to Jake for the high-five; Jake walks up to the
+    middle door, through; then Max to the right door, through - each door
+    on its own.
+  - Doors moved 1 px each (27, 94, 135) so their open states fit the
+    cells' colours; a sliver of each leaf stays when open. The hole in the
+    broken wall is $02, not black (so both walls share registers).
+  - Data both scenes' code reads (frames, captions, shots, owners) sits
+    at $9400 in both banks 8 and 10, so RAM holds only code and tables.
 - **The switch order (Josh, 2026-12-18): Ace, then Jake, then Max** - the
   order play takes after the hub (Ace first through a door), and the order
   Space switches through all of Dominion (Ace -> Jake -> Max -> Ace; the

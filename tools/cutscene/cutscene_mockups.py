@@ -201,7 +201,8 @@ def outside(s, broken=False):
                        ((116, 118), (121, 124)), ((124, 110), (122, 120))):
             s.d.line([a, b], fill=CRACK)
     else:
-        s.poly([(x0, yb0 - 34), (x1, yb1 - 38), (x1, yb1), (x0, yb0)], 0x00)   # the hole: dark inside
+        s.poly([(x0, yb0 - 34), (x1, yb1 - 38), (x1, yb1), (x0, yb0)], 0x02)   # the hole: dark inside
+        #  (v78: $02, not black - so the broken wall draws with the whole one's registers)
         s.poly([(x0, yb0 - 34), (x1, yb1 - 38), (x1, yb1 - 33), (x0, yb0 - 30)], STEEL_D)
         for (x, y) in ((104, 126), (108, 132), (128, 136), (99, 120), (132, 128)):   # rubble on the snow
             s.rect(x, y, x + 2, y + 1, STEEL_D)
@@ -263,7 +264,7 @@ DOOR, DOOR_L = 0x08, 0x0C
 ALARM = (0x34, 0x36)
 
 
-def hub(s, alarm=0):
+def hub(s, alarm=0, lamp=None, doors=(0, 0, 0)):
     """(mock-up 2, Josh: doors smaller, less symmetric, drawn cleanly on
     the floor; more texture) A round chamber: the back wall curves away,
     meeting the floor along an arc (farthest in the middle); three doors set
@@ -271,7 +272,9 @@ def hub(s, alarm=0):
     off-centre at the back (smallest), right a little nearer; panel seams,
     a pipe run, floor plates."""
     import math
-    wall = (HUB_W, 0x32)[alarm]                   # the alarm tints the walls red
+    wall = (HUB_W, 0x32)[alarm] if lamp is None else HUB_W   # the alarm tints the walls red
+    # (v78, Josh: the room's flashing out - only the lamps over the doors
+    # flash: lamp, their colour; doors: how far each door is open, 0-1)
     s.rect(0, 0, W - 1, CAP_ROW - 1, HUB_WD)
     edge = lambda x: int(124 - 30 * math.sqrt(max(0.0, 1 - ((x - 80) / 100) ** 2)))   # wall meets floor
     for x in range(W):
@@ -285,14 +288,30 @@ def hub(s, alarm=0):
     # (mock-up 3, Josh) the floor as in mock-up 1: plain, with its ring
     s.d.ellipse([20, 126, 139, 172], outline=HUB_FD)
     # the doors: upright, their sills on the wall's foot
-    for (cx, w, h) in ((26, 14, 34), (95, 10, 26), (134, 12, 30)):   # (v76: 95 - a cell's 4-colour limit)
+    for i, (cx, w, h) in enumerate(DOORS):
         x0, x1 = cx - w // 2, cx + w // 2
         sill = max(edge(x0), edge(x1))
         s.rect(x0 - 2, sill - h - 2, x1 + 2, sill, DOOR_L)     # the frame
         s.rect(x0, sill - h, x1, sill, DOOR)
-        s.rect(cx, sill - h, cx, sill, HUB_WD)                  # its two leaves
+        o = int(round(doors[i] * (w // 2 - 1)))                # (a sliver of each leaf stays: cell colours)
+        if o:                                                   # open: the leaves slide
+            s.rect(cx - o, sill - h, cx + o, sill, HUB_WD)      #  apart on the dark inside
+        else:
+            s.rect(cx, sill - h, cx, sill, HUB_WD)              # its two leaves
         ly = (sill - h - 2) // 8 * 8 - 3                         # its alarm light: in the character row
-        s.rect(cx - 1, ly - 2, cx + 1, ly, ALARM[alarm] if alarm else HUB_WD)   #  above the frame's (cell colours)
+        lc = lamp if lamp is not None else (ALARM[alarm] if alarm else HUB_WD)
+        s.rect(cx - 1, ly - 2, cx + 1, ly, lc)                   #  above the frame's (cell colours)
+
+
+DOORS = ((27, 14, 34), (94, 10, 26), (135, 12, 30))   # (v76: 95 - a cell's 4-colour limit; v78:
+                                                      #  each 1 px over, so they can open)
+
+
+def door_sill(i):
+    import math
+    cx, w, h = DOORS[i]
+    edge = lambda x: int(124 - 30 * math.sqrt(max(0.0, 1 - ((x - 80) / 100) ** 2)))
+    return max(edge(cx - w // 2), edge(cx + w // 2))
 
 
 def frame_alarm():
