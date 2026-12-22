@@ -393,6 +393,20 @@ tentative - details to tinker with):**
   shoulder; fair skin, blue eyes, red lips; navy uniform with a high
   collar under white/light-grey shoulder armour.
 - **Cut scene dialogue (Josh, 2026-12-18):** caption text.
+- **Cut scene mock-ups, hardware-true (2026-12-22; awaiting Josh):**
+  tools/cutscene/cut_hw.py puts every beat through the hardware's rules
+  and reports what can't be drawn (docs/mockups/cuthw_board.png, 12
+  beats). All 12 draw with no pixel recoloured. Findings: the outside
+  needs 2 character sets (173 different cells; the DLI switches set per
+  row), the hub 1 (122). The middle door moved 3 px right and the doors'
+  alarm lights up into the character row above the frames (a cell's
+  4-colour limit). The countdown can't be ANTIC 2 text - on black its
+  letters can only be white or grey - so it is an ANTIC 6 line (20
+  columns, big, red) at the top. Sprites: each Centurion is 3 layers;
+  standing at different depths they share players; the high-five puts
+  Max 6 rows in front of Jake (Jake's hand out, Max's up) so their skin
+  layers share one player - 5 of the 5 used. Captions on two ANTIC 2
+  lines; Max's long line split over two beats.
 - **The switch order (Josh, 2026-12-18): Ace, then Jake, then Max** - the
   order play takes after the hub (Ace first through a door), and the order
   Space switches through all of Dominion (Ace -> Jake -> Max -> Ace; the

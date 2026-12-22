@@ -285,13 +285,14 @@ def hub(s, alarm=0):
     # (mock-up 3, Josh) the floor as in mock-up 1: plain, with its ring
     s.d.ellipse([20, 126, 139, 172], outline=HUB_FD)
     # the doors: upright, their sills on the wall's foot
-    for (cx, w, h) in ((26, 14, 34), (92, 10, 26), (134, 12, 30)):
+    for (cx, w, h) in ((26, 14, 34), (95, 10, 26), (134, 12, 30)):   # (v76: 95 - a cell's 4-colour limit)
         x0, x1 = cx - w // 2, cx + w // 2
         sill = max(edge(x0), edge(x1))
         s.rect(x0 - 2, sill - h - 2, x1 + 2, sill, DOOR_L)     # the frame
         s.rect(x0, sill - h, x1, sill, DOOR)
         s.rect(cx, sill - h, cx, sill, HUB_WD)                  # its two leaves
-        s.rect(cx - 1, sill - h - 7, cx + 1, sill - h - 5, ALARM[alarm] if alarm else HUB_WD)   # its alarm light
+        ly = (sill - h - 2) // 8 * 8 - 3                         # its alarm light: in the character row
+        s.rect(cx - 1, ly - 2, cx + 1, ly, ALARM[alarm] if alarm else HUB_WD)   #  above the frame's (cell colours)
 
 
 def frame_alarm():
