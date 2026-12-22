@@ -33,6 +33,7 @@ br_zx:   .res 1             ; (BrDli: X and Y kept here, quicker than the stack)
 br_zy:   .res 1
 
 .segment "BSS2"
+br_cut:  .res 1             ; (v77) CutKey: skip to the cut scene
 br_dn:   .res 1             ; (BrDli) the band it sets up next (1-16)
 br_pg:   .res 1             ; the page being typed
 br_row:  .res 1             ; the cursor: text row (1-7)...
@@ -95,6 +96,9 @@ BrCopy:
 
 .segment "BANK0"
 ; BriefKey (B, HallKey): the briefing, then back to the game as it was
+CutKey:                                 ; (v77) C: the cut scene alone (for testing)
+        lda #1
+        sta br_cut
 BriefKey:
         lda #$FF
         sta CH
@@ -132,7 +136,13 @@ Briefing:
         ldx #>XITVBV
         ldy #<XITVBV
         jsr SETVBV
-        jsr BrCopy                      ; (leaves the DLIs off)
+        lda br_cut                      ; (C: the cut scene alone)
+        beq @br
+        lda #0
+        sta br_cut
+        jsr CutGo
+        jmp BrExit
+@br:    jsr BrCopy                      ; (leaves the DLIs off)
         jsr BrClearPM
         ; the display list
         ldx #BR_DLT_LEN - 1
@@ -254,6 +264,7 @@ Briefing:
         jmp @loop
 @end:   lda STRIG0                      ; let go of fire before the game
         beq @rel
+        jsr CutGo                       ; (v77) then the breach-and-hub cut scene
         jmp BrExit
 @rel:   jsr BrFrame
         jmp @end

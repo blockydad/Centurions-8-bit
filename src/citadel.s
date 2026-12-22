@@ -4929,3 +4929,6 @@ init:   rts
 .include "way.s"
 .include "tog.s"
 .include "brief.s"
+.include "cut.s"
+.include "cut_bank8.inc"
+.include "cut_bank10.inc"

@@ -382,8 +382,11 @@ HallKey:
         bne @nb
         jmp HubKey
 @nb:    cmp #$15                        ; (B: the briefing, v71)
-        bne @nj
+        bne @nc
         jmp BriefKey
+@nc:    cmp #$12                        ; (C: the cut scene, v77)
+        bne @nj
+        jmp CutKey
 @nj:    cmp #$2D                        ; (T)
         bne @x
         lda #$FF

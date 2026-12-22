@@ -407,6 +407,39 @@ tentative - details to tinker with):**
   Max 6 rows in front of Jake (Jake's hand out, Max's up) so their skin
   layers share one player - 5 of the 5 used. Captions on two ANTIC 2
   lines; Max's long line split over two beats.
+- **Josh (2026-12-22): build it** - one change: no "SELF-DESTRUCT
+  SEQUENCE ACTIVATED" caption; the players hear the alarm, see something
+  is wrong, and learn it from the Centurions' own words.
+- **v77: the breach-and-hub cut scene built** (`src/cut.s`,
+  `tools/cutscene/cut_assets.py`; C in the test hall plays it alone; it
+  follows the briefing's last page). 16 shots, ~24 s: beams grow, shrink
+  to the three (beam shimmer sound); Max charges; the wall gives (crash);
+  they head in, Max through the hole; the hub: alarm (walls and lamps
+  flash red, a siren), the countdown from 15:00 (stand-in), the four
+  lines of dialogue, Ace waves and goes through his door, the high-five,
+  Jake and Max to their doors, a door slam; then back to the game as it
+  was (Dominion's own rooms, where Ace's play starts, don't exist yet).
+  How: code and tables in bank 9, copied to RAM $6900 (where the
+  briefing's screen was) by CutGo (fixed bank); the scenery in banks 8
+  and 10, read by ANTIC there (the broken outside at the outside's
+  addresses in bank 10: switching the bank is the cut). A DLI per
+  character row sets its colours, character set and its players' places
+  and colours from tables the main loop fills.
+  Hardware lessons (emulator, checked pixel by pixel against the
+  mock-ups in tests/test_cutscene.py): ANTIC's DMA takes nearly all of a
+  character row's first line, so only the 3 stores right after WSYNC land
+  before it is drawn. So the asset tool plans every scene's registers so
+  that at most 3 of the 6 (CHBASE, BAK, PF0-PF3) change from row to row,
+  and the DLI's 3 quick stores are patched (CutStage) to be exactly those
+  registers; the first row's other registers are set in the vertical
+  blank. BAK also colours the borders, so it takes the colour at the
+  picture's edges where it can (the scene seems to carry on, no bars).
+  A screen must not cross a 4 KB boundary (the hub's at $9000); the
+  captions and countdown are copied into a buffer at $7F8C-$7FEF. The
+  beams are drawn only where they change (a whole redraw each frame
+  overran the frame and flickered); heroes are drawn again only when a
+  frame changes. A blank line ($10) before the captions gives their
+  colours time to be set.
 - **The switch order (Josh, 2026-12-18): Ace, then Jake, then Max** - the
   order play takes after the hub (Ace first through a door), and the order
   Space switches through all of Dominion (Ace -> Jake -> Max -> Ace; the

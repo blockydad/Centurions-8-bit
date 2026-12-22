@@ -2960,6 +2960,17 @@ class Briefing(RoomBase):
                     break
             self.a.run(2)
             self.a.run(1, fire=True)
+        # (v77) then the breach-and-hub cut scene: its DLI in, ~24 s, then out
+        cut = bytes([self.a.lbl["CutDli"] & 0xFF, self.a.lbl["CutDli"] >> 8])
+        for _ in range(60):
+            self.a.run(1)
+            if self.a.mem(0x200, 2) == cut:
+                break
+        self.assertEqual(self.a.mem(0x200, 2), cut)
+        for _ in range(2000):
+            self.a.run(1)
+            if self.a.mem(0x200, 2) == bytes([self.a.lbl["DliR"] & 0xFF, self.a.lbl["DliR"] >> 8]):
+                break
         for _ in range(20):
             self.a.run(1)
         self.assertEqual(self.a.mem(0x230, 2), dl)                    # the game's display list
