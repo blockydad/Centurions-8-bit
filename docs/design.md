@@ -440,6 +440,28 @@ tentative - details to tinker with):**
   overran the frame and flickered); heroes are drawn again only when a
   frame changes. A blank line ($10) before the captions gives their
   colours time to be set.
+- **v79: polish after Josh's notes on v78** (mock-ups approved 2026-12-22):
+  - The outer wall runs off the screen's right edge: outside, P3 (unused
+    there) sits four times wide just past the picture (HPOS 208), solid
+    down the wall's rows, coloured per character row from a tenth scene
+    table (the rim's light grey, then the face) - the wall carried on into
+    the border. Its colour changes two lines into a row (the DLI writes it
+    after its quick stores): the rim is 3 lines thicker in the border.
+  - The border colour (BAK) prefers the picture's left edge only: the
+    left border follows the sky and snow (no dark bars).
+  - POWER XTREME! is one ANTIC 7 line (20 columns, 16 lines - the two
+    caption lines' place) outside; its letters take PF0-PF3 in turn, run
+    through the beams' rainbow while they come down, then hold still. It
+    stays up through the charge and the breach; the hub has none (its
+    captions stay ANTIC 2).
+  - Sounds: the high-five's clap is a short full-volume crack (and the
+    thud louder); each door hisses on channel 3 while it slides open and
+    shut, over the siren (channel 1), the thud at shut (channel 2).
+  - Players pass from one hero to the next as late as they can (a row
+    nobody reaches stays with the hero above): the hand-over no longer
+    moves with a pose - Max's charge pose had shown a row of skin at Ace's
+    place for a frame. The row tables are also updated before heroes are
+    redrawn.
 - **v78: the cut scene reworked after Josh's notes on v77** (doubled
   heroes, flicker at shot changes, Max below the door and charging at
   walking speed, a flash at the break, the room's flashing wrecking the

@@ -264,5 +264,66 @@ class CutScene(RoomBase):
             self.assertGreater(drawn, want * 0.8, who)
 
 
+    def caption_colours(self):
+        im = self.a.screen().astype(int)
+        band = im[Y0 + 176 + 2:Y0 + 176 + 18, 32:352].reshape(-1, 3)
+        return sorted(c for c in set(map(tuple, band)) if sum(c) > 40)   # (not black)
+
+    def test_big_caption_flashes_then_holds(self):
+        """(v79, Josh) POWER XTREME! in the beams' colours, changing while
+        they come down; then still, up through the breach; gone in the hub."""
+        self.start()
+        seen = set()
+        for t in range(20, 60, 4):
+            self.to(0, t)
+            seen.add(tuple(self.caption_colours()))
+        self.assertGreater(len(seen), 3)
+        self.to(SHOT["heroes"], 5)
+        held = self.caption_colours()
+        self.assertGreater(len(held), 1)
+        for sh in (SHOT["charge"], SHOT["broken"], SHOT["broken"] + 1):
+            self.to(sh, 10)
+            self.assertEqual(self.caption_colours(), held)
+        self.to(SHOT["alarm"], 30)
+        self.assertEqual(self.caption_colours(), [])
+
+    def test_wall_into_the_right_border(self):
+        """(v79, Josh: flush to the screen's edge) the border right of the
+        picture is the wall's colour wherever the wall reaches the edge.
+        (Its colour changes by character rows: the rim's lighter grey runs
+        to the end of the rim's last row, and the next row's first two lines -
+        the DLI sets it after its quick stores - then the face.)"""
+        self.start()
+        self.to(SHOT["heroes"], 5)
+        im = self.a.screen().astype(int)
+        for y in range((CA.WALL_RIM // 8 + 1) * 8 + 2, CA.WALL_BOT):
+            self.assertEqual(tuple(im[Y0 + y, 356]), tuple(im[Y0 + y, 350]), f"row {y}")
+
+
+class CutSounds(RoomBase):
+    """(v79, Josh) the doors' own sound over the siren; a louder slap."""
+    start = CutScene.start
+    to = CutScene.to
+
+    def loud(self, sh, t0, n):
+        self.to(sh, t0)
+        fmt = self.a.rec("/tmp/a8_cut_snd.raw")
+        self.a.run(n)
+        self.a.rec(None)
+        x = self.a.pcm("/tmp/a8_cut_snd.raw", fmt)
+        return np.abs(x).max(), np.sqrt((x ** 2).mean())
+
+    def test_door_hiss_and_slap(self):
+        self.start()
+        opening = self.loud(SHOT["ace_door"], 0, 12)
+        held = self.loud(SHOT["ace_door"], 14, 6)            # open: the siren alone
+        shutting = self.loud(SHOT["ace_door"], 22, 10)
+        self.assertGreater(opening[1], 1.5 * held[1])
+        self.assertGreater(shutting[1], 1.5 * held[1])
+        clap = self.loud(SHOT["high_five"], 0, 10)
+        after = self.loud(SHOT["high_five"], 20, 10)
+        self.assertGreater(clap[0], 3 * after[0])            # a crack well over the siren
+
+
 if __name__ == "__main__":
     unittest.main()
