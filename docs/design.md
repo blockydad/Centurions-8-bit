@@ -440,6 +440,25 @@ tentative - details to tinker with):**
   overran the frame and flickered); heroes are drawn again only when a
   frame changes. A blank line ($10) before the captions gives their
   colours time to be set.
+- **v81: Josh's 800XL notes on v80, and a clean-up** (2026-12-22):
+  - The hub's siren blipped at every shot change: channel 1 was silenced
+    at each shot's start (most of a frame - ~17 ms - before the sound
+    routine set it again). Now only the sound routine touches it, quiet
+    only when neither the siren nor the beams play.
+  - A fast garbled flash going from the briefing (or C) into the beam-in:
+    the briefing's display list stayed on while the cut scene's code was
+    copied from another bank, and then a frame of the first row's blue
+    filled the screen while the picture was off. Now BrBlank, at the
+    vertical blank, turns DLIs, DMA, the border colour and the sound off
+    and the briefing's VBI back to the OS's; the cut scene's VBI keeps the
+    border black while its picture is off. Game (or briefing), black, the
+    beam-in.
+  - (Josh) the H key's hub breach test removed, and with it everything
+    only it used: the together rooms (outside the hub, the hub; tog.s,
+    rm_tog, TogFollow), the waiting heroes drawn into a room (DrawHero,
+    the standby images, CHARRAM3) and its tests; the model mirrors it. The
+    room transfer's two steps that drew them are kept, so its timing is
+    unchanged. T (the test hall) stays: B, C and J work from there.
 - **v80: the walk to the hole** (Josh after v79: Jake and Ace only
   sidestepped, stopped well short, and the hub came after a pause). Max
   walks in first (26 frames, the others still walking right); then Jake
@@ -2008,6 +2027,7 @@ third time, escalating per encounter) is retired.
      spare space split top and bottom. Player memory row = 24 + y (VOFF;
      CLAUDE.md's verified fact updated, the screenshot test re-checks it);
      the oof's set-up windows, the test hall's DLI line and ST_ROW follow.
+     (Removed in v81 - the cut scene replaced them - with H: points 2-3.)
      (2) Together rooms (rooms.py "together"; tog.s): outside the hub (room
      8) and the hub (room 9, a placeholder). H puts all three outside the
      hub (H again: back where the game starts them). The two waiting

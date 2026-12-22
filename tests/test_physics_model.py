@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "tools", "citadel"))
 from a8 import Atari as _Atari  # noqa: E402
 import physics_model as pm  # noqa: E402
 import reach  # noqa: E402
-from rooms import ROOMS, START, TEST_START, CAVE_START, JAM_START, HUB_START, OUTSIDE_HUB, HUB, TOG_GAP  # noqa: E402
+from rooms import ROOMS, START, TEST_START, CAVE_START, JAM_START  # noqa: E402
 
 
 def Atari(*args, heroes=TEST_START, **kw):
@@ -1280,43 +1280,6 @@ class ModelMatchesCartridge(unittest.TestCase):
         p.press(0, 4)
         real = self.check(p.seq, "the crate stays put")
         self.assertEqual((real.bcol, real.rcoff5), (12, 0))
-
-    def test_v70_outside_the_hub_switching_needs_no_shield(self):
-        """v70 (Dominion step 5): outside the hub all three stand together;
-        no enemies there, so a switch is at once - no shield forms, none is
-        used, and no away timer runs for the one left waiting."""
-        p = Planner(HUB_START)
-        self.assertEqual((p.s.room, p.s.act), (OUTSIDE_HUB, 0))
-        p.press(K)
-        self.assertEqual(p.s.shf, 0)                       # no shield forming
-        p.press(0, 10)
-        self.assertEqual(p.s.act, 1)
-        p.press(0, 60 * 40)                                # (longer than a shield holds)
-        self.assertEqual((p.s.hsh0, p.s.hph0, p.s.hst0, p.s.hlv0), (pm.SHIELDS, 0, 0, pm.LIVES))
-        self.check(p.seq[:400], "outside the hub: switch", layout=HUB_START)
-
-    def test_v70_max_breaches_the_hub_and_all_three_go_in(self):
-        """v70: switched to Max, his charge breaks the hub's cracked wall;
-        through it, all three come into the hub together - the other two
-        TOG_GAP px apart behind him."""
-        p = Planner(HUB_START)
-        p.press(K)
-        p.press(0, 10)
-        p.press(K)
-        p.press(0, 10)
-        self.assertEqual(p.s.act, 2)                       # Max
-        p.until(lambda s: s.px > 100 and s.vx == 0, R, 400)   # (up against the cracked wall,
-        p.press(L, 12)                                     #  then a step back: a run-up)
-        p.press(0, 20)
-        self.assertEqual((p.s.room, p.s.rbroke8), (OUTSIDE_HUB, 0))
-        charge(p, R)
-        p.until(lambda s: s.room == HUB and not s.xfer, R, 300)
-        p.press(0, 5)
-        self.assertEqual([getattr(p.s, f"hroom{k}") for k in range(3)], [HUB] * 3)
-        self.assertEqual((p.s.hx0, p.s.hx1), (18 + TOG_GAP, 18 + 2 * TOG_GAP))   # Jake, then Ace
-        self.assertEqual(p.s.hy0, 156)
-        real = self.check(p.seq + random_inputs(70, 300), "the breach into the hub + seed 70", layout=HUB_START)
-        self.assertEqual(real.room, HUB)
 
     def test_max_charge_needs_back_then_forward(self):
         """Forward alone, or back then forward too late (past CHARGE_WIN

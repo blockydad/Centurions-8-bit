@@ -341,85 +341,6 @@ ROOMS.append(
                      path=[(140, 24), (118, 40), (128, 10), (96, 30),
                            (110, 0), (104, 18), (140, 0), (96, 36)])))
 JAM_HALL = len(ROOMS) - 1
-# Outside the hub (v70, Dominion step 5; design.md "Where the Centurions
-# are together"): the three Centurions stand together before the hub's
-# wall; the player switches to Max and charges its cracked part (C: stacked
-# cracks - Max's charge breaks them) - the breach; through it all three go
-# into the hub together. H on the keyboard puts the three here (H again:
-# back to the game's start). "together" rooms: the two waiting Centurions
-# are drawn into the room (background characters, the room's colours), no
-# enemies, so switching here needs no shield and no timers run; going
-# through a door, the other two come along.
-ROOMS.append(
-    dict(name="outside hub", background="panels", exits=dict(right=9), test=True, together=True,
-         map=[
-             "########################################",  # 0
-             "#.................................##...#",  # 1   the hub's outer wall (2 thick),
-             "#.................................##...#",  # 2   its door beyond it
-             "#.................................##...#",  # 3
-             "#.................................##...#",  # 4
-             "#.................................##...#",  # 5
-             "#.................................##...#",  # 6
-             "#.................................##...#",  # 7
-             "#.................................##...#",  # 8
-             "#.................................##...#",  # 9
-             "#.................................##...#",  # 10
-             "#.................................##...#",  # 11
-             "#.................................##...#",  # 12
-             "#.................................##...#",  # 13
-             "#.................................##...#",  # 14
-             "#.................................##...#",  # 15
-             "#.................................CC...#",  # 16  its cracked part (C, rows 16-21):
-             "#.................................CC...#",  # 17  Max's charge breaks it - the
-             "#.................................CC...#",  # 18  breach
-             "#.................................CC....",  # 19  the door into the hub (rows
-             "#.................................CC....",  # 20  19-21)
-             "#.................................CC....",  # 21
-             "#======================================#",  # 22  floor (top 176)
-             "########################################",  # 23
-         ],
-         elevators=[],
-         spawn=(18, 156)))
-OUTSIDE_HUB = len(ROOMS) - 1
-
-# The hub (v70: a placeholder - all three come in together through the
-# breach; its three doors (two in the side walls, one up top by a lift),
-# the self-destruct countdown and the doors sealing come next build).
-ROOMS.append(
-    dict(name="hub", background="panels", exits=dict(left=8), test=True, together=True,
-         map=[
-             "########################################",  # 0
-             "#......................................#",  # 1
-             "#......................................#",  # 2
-             "#......................................#",  # 3
-             "#......................................#",  # 4
-             "#......................................#",  # 5
-             "#......................................#",  # 6
-             "#......................................#",  # 7
-             "#......................................#",  # 8
-             "#......................................#",  # 9
-             "#......................................#",  # 10
-             "#......................................#",  # 11
-             "#......................................#",  # 12
-             "#......................................#",  # 13
-             "#......................................#",  # 14
-             "#......................................#",  # 15
-             "#......................................#",  # 16
-             "#......................................#",  # 17
-             "#......................................#",  # 18
-             ".......................................#",  # 19  the breach (from outside;
-             ".......................................#",  # 20  shut behind them: its back
-             ".......................................#",  # 21  door)
-             "#======================================#",  # 22  floor (top 176)
-             "########################################",  # 23
-         ],
-         elevators=[]))
-HUB = len(ROOMS) - 1
-assert ROOMS[OUTSIDE_HUB]["exits"]["right"] == HUB
-# together rooms: all three come through a door together, the others at
-# these px behind the one in control (ARRIVE + 24, + 48)
-TOG_GAP = 24
-
 # the machine (Josh, v66): shots to destroy it (a drone takes 3); its
 # charges: fall this many px a frame (drifting 1 px a frame the hero's way),
 # one at a time, this many frames apart
@@ -455,9 +376,6 @@ CAVE_START = [(START_ROOM, _x, _y) for _, (_x, _y) in HEROES]
 TEST_START = [(START_ROOM,) + START_SPAWN] + START[1:]
 # the jammer room, as J puts the heroes there (make_assets.py jh_lay)
 JAM_START = [(JAM_HALL, ROOMS[JAM_HALL]["spawn"][0] + 24 * k, ROOMS[JAM_HALL]["spawn"][1]) for k in range(3)]
-# outside the hub, as H puts the heroes there (v70; make_assets.py hb_lay)
-HUB_START = [(OUTSIDE_HUB, ROOMS[OUTSIDE_HUB]["spawn"][0] + TOG_GAP * k, ROOMS[OUTSIDE_HUB]["spawn"][1])
-             for k in range(3)]
 
 # Arriving through a door, the hero stands at the first px of these, on the
 # floor (left door, right door). Up to v54 all three travelled together and
@@ -502,8 +420,7 @@ def door_rows(room, side):
 # live floor; Max's breach; the hall beyond, where Ace and Max meet; the
 # test rooms, where J / T put all three.
 ROOM_HEROES = {"outer cave": "J", "inner hall": "AM", "guard post": "J", "sentry hall": "J",
-               "live floor": "A", "breach": "M", "test hall": "JAM", "jammer room": "JAM",
-               "outside hub": "M", "hub": "JAM"}   # (v70: only Max breaks the hub's wall)
+               "live floor": "A", "breach": "M", "test hall": "JAM", "jammer room": "JAM"}
 HERO_LETTERS = "JAM"
 
 
@@ -521,9 +438,9 @@ def hero_starts(i, k):
     into room i: through each of its doors; his own start spot if the game
     starts him here; in a room without doors, where T / J put him (its
     spawn, 24 px apart)."""
-    if not ROOMS[i]["exits"] or (ROOMS[i].get("together") and "spawn" in ROOMS[i]):
-        x, y = ROOMS[i]["spawn"]                  # (v70: outside the hub, where H
-        return [(x + 24 * k, y)]                  #  puts them)
+    if not ROOMS[i]["exits"]:
+        x, y = ROOMS[i]["spawn"]
+        return [(x + 24 * k, y)]
     out = entries(i)
     r, x, y = START[k]
     if r == i:
@@ -537,7 +454,7 @@ def entries(i):
     """Where Jake stands on arriving in room i: (x, y) per door with a
     neighbour behind it (feet on the floor below the door); a room without
     doors (the test hall): its spawn."""
-    if "spawn" in ROOMS[i] and (not ROOMS[i]["exits"] or ROOMS[i].get("together")):
+    if "spawn" in ROOMS[i] and not ROOMS[i]["exits"]:
         return [ROOMS[i]["spawn"]]
     out = []
     for side in ("left", "right"):              # (v68: in only through its back
@@ -550,11 +467,6 @@ def entries(i):
 for _i, _room in enumerate(ROOMS):
     _m = _room["map"]
     _room["heroes"] = ROOM_HEROES[_room["name"]]        # (every room says who)
-    _room.setdefault("together", False)
-    # a together room: no lifts (the waiting heroes' characters take the
-    # lifts' codes in its own character set) and no enemies
-    assert not _room["together"] or not (_room["elevators"] or _room.get("drone")
-                                         or _room.get("sentry") or _room.get("jammer")), _room["name"]
     assert _room["heroes"] and set(_room["heroes"]) <= set(HERO_LETTERS), _room["name"]
     assert 0 <= len(_room["elevators"]) <= 2, _room["name"]
     _room.setdefault("drone", None)
@@ -606,8 +518,6 @@ for _r, _x, _y in START:
     assert standing_spot_ok(ROOMS[_r], _x, _y), (_r, _x)
 for _i, _room in enumerate(ROOMS):
     for _side in _room["exits"]:
-        if _room["together"] and _side == "right":
-            continue                    # (v70: the way on out of the hub's outside - nobody comes in by it)
         for _x in ARRIVE[_side]:
             assert standing_spot_ok(_room, _x), (_room["name"], _side, _x)
 

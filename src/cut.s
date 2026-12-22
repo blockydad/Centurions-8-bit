@@ -312,11 +312,10 @@ CutShot:
         beq @nsc
         sta c_scene
         jsr CutScene
-@nsc:   lda #0
-        sta c_t
-        sta c_dstate
-        sta AUDC1
-        sta AUDC1+4
+@nsc:   lda #0                          ; (v81, Josh: a blip in the siren at
+        sta c_t                         ;  each shot change - channel 1 was
+        sta c_dstate                    ;  silenced here; CutSound does it, if
+        sta AUDC1+4                     ;  neither siren nor beams goes on)
         ; heroes who leave, move to another row or change players: their
         ; old rows cleared (the rest are drawn over where they are)
         ldx #0
@@ -1097,7 +1096,10 @@ CutSound:
         jmp @fx
 @nb:    lda c_flags
         and #F_LAMPS
+        bne @sir
+        sta AUDC1                       ; (neither: channel 1 quiet)
         beq @fx
+@sir:
         lda c_sdir                      ; the siren: a tone sweeping up and down
         bne @dn
         inc c_siren
@@ -1211,7 +1213,10 @@ CutVbi:
         sta COLPF0
         lda t_bak
         sta COLBK
-@st:    ldx #0
+@st:    lda SDMCTL                      ; (v81) the picture off (CutScene): black,
+        bne @on                         ;  not a frame of the first row's colour
+        sta COLBK
+@on:    ldx #0
         jsr CutStage
         jmp XITVBV
 

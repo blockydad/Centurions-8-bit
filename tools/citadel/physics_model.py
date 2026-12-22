@@ -11,7 +11,7 @@ from dataclasses import dataclass, field, replace
 import os as _os
 import sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
-from rooms import JM_HP, CHG_V, CHG_CD, SOLID_CELLS, TOG_GAP  # noqa: E402  (v66: the jammer's numbers;
+from rooms import JM_HP, CHG_V, CHG_CD, SOLID_CELLS  # noqa: E402  (v66: the jammer's numbers;
                                                         #  v68: which symbols are solid)
 
 # tuning: must equal src/citadel.s
@@ -406,7 +406,6 @@ class World:
         for r, d in zip(rooms, defs):
             r.jam = d.get("jammer")              # (v65: a jammer room; v66 its machine)
             r.challenge = d.get("challenge")     # (v68: what has to be done in it)
-            r.together = bool(d.get("together")) # (v70: all three share it - tog.s)
         return cls(rooms)
 
 
@@ -458,15 +457,7 @@ def _go_room(world, s, new):
     """GoRoom: the hero in control goes to room 'new'. The room he leaves is
     kept if another hero waits in it; the new one is set up (SetRoom) - as
     it was kept, its enemies put back (PlaceFoes), if it was - and drawn
-    over the next frames. (v70, TogFollow: from a together room the other
-    two come along, TOG_GAP px apart behind him, on his line.)"""
-    if getattr(world.rooms[s.room], "together", False):
-        x, k = s.px, s.act
-        for _ in range(2):
-            k = (k + 1) % 3
-            x = (x + TOG_GAP) & 0xFF
-            setattr(s, f"hroom{k}", new)
-            _set_hero(s, k, x, s.py, 0)
+    over the next frames."""
     if any(getattr(s, f"hroom{k}") == s.room for k in range(3) if k != s.act):
         setattr(s, f"rsnap{s.room}", 1)
         s.snap = {**s.snap, s.room: tuple(getattr(s, f) for f in SNAP)}
@@ -1288,9 +1279,9 @@ def _switch(room, s):
         return
     if any(_both(room, s, _shaft_blocked)):
         return                                   # his drawing would meet a shaft
-    if getattr(s, f"hsh{s.act}") and not getattr(room, "together", False):
+    if getattr(s, f"hsh{s.act}"):
         s.shf = FORM_FR                          # SwitchGo: a shield forms first
-        return                                   # (v70: not in a together room)
+        return
     _switch_now(room, s)
 
 
@@ -1299,10 +1290,7 @@ def _switch_now(room, s):
     left, else exposed for twice as long); the next takes over."""
     _set_hero(s, s.act, s.px, s.py, s.facing)
     setattr(s, f"hhp{s.act}", s.hp)
-    if getattr(room, "together", False):         # (v70: no enemies - no shield,
-        setattr(s, f"hph{s.act}", 0)             #  no timer)
-        setattr(s, f"hst{s.act}", 0)
-    elif getattr(s, f"hsh{s.act}"):
+    if getattr(s, f"hsh{s.act}"):
         setattr(s, f"hsh{s.act}", getattr(s, f"hsh{s.act}") - 1)
         setattr(s, f"hph{s.act}", 1)
         setattr(s, f"hst{s.act}", SHIELD_S)

@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "citadel"))
 from a8 import Atari as _Atari  # noqa: E402
-from rooms import TEST_START, CAVE_START, START, JAM_START, ROOMS, JAM_HALL, TEST_HALL, HUB_START, OUTSIDE_HUB, HUB  # noqa: E402
+from rooms import TEST_START, CAVE_START, START, JAM_START, ROOMS, JAM_HALL, TEST_HALL  # noqa: E402
 
 
 def Atari(*args, heroes=TEST_START, **kw):
@@ -2801,92 +2801,6 @@ class StatusLine(RoomBase):
         act = np.nonzero(np.abs(x - np.median(x[:2000])) > 0.01)[0]
         n = act[-1] - act[0]
         self.assertTrue(11224 <= n <= 11224 * 1.015, n)
-
-
-class TogetherRooms(RoomBase):
-    """v70 (Dominion step 5): outside the hub the three Centurions stand
-    together; the two waiting are drawn into the room (background
-    characters, the room's colours, in its own character set - CHARRAM3,
-    codes TGLYPH..TGLYPH+23 in place of the lifts'). No enemies there:
-    switching needs no shield and runs no timer. Max's charge breaks the
-    hub's cracked wall; through the door beyond, all three go into the hub
-    together. H puts them outside the hub (H again: back)."""
-    HEROES_AT = HUB_START
-    TG = 72                                   # (make_assets.py: LIFTG)
-
-    def drawn(self, x, y=156):
-        """How many of a hero's 3 x 4 cells at (x, y) show his glyphs."""
-        scr = self.a.mem(0x2000, 960)
-        c0, r0 = x >> 2, y >> 3
-        return sum(1 for r in range(r0, min(24, r0 + 4)) for c in range(c0, c0 + 3)
-                   if self.TG <= (scr[r * 40 + c] & 0x7F) < self.TG + 24)
-
-    def test_the_waiting_two_are_drawn_in(self):
-        self.assertEqual((self.a.peek("room"), self.a.peek("act")), (OUTSIDE_HUB, 0))
-        self.assertEqual(self.a.peek("CHBAS") if "CHBAS" in self.a.lbl else self.a.mem(0x2F4)[0], 0x58)
-        self.assertGreaterEqual(self.drawn(42), 6)                # Ace
-        self.assertGreaterEqual(self.drawn(66), 6)                # Max
-        self.assertEqual(self.drawn(18), 0)                       # Jake: the sprite
-        im = self.a.screen().astype(int)[Y0:Y0 + 192, 32:352]
-        ace = im[156:176, 2 * 42:2 * 50]
-        self.assertGreater((ace.sum(axis=2) > 150).sum(), 30)     # on the screen
-
-    def test_switching_needs_no_shield(self):
-        self.a.run(1, key=" ")
-        self.assertEqual(self.a.peek("shf"), 0)
-        self.a.run(10)
-        self.assertEqual(self.a.peek("act"), 1)
-        self.assertEqual(list(self.a.mem(self.a.lbl["hsh"], 3)), [3, 3, 3])
-        self.assertEqual(self.a.peek("hph"), 0)                   # Jake: no timer
-        self.assertGreaterEqual(self.drawn(18), 6)                # Jake drawn now,
-        self.assertEqual(self.drawn(42), 0)                       # Ace the sprite
-        self.a.run(60 * 40)
-        self.assertEqual((self.a.peek("hlv"), self.a.peek("dead")), (5, 0))
-
-    def test_max_breaches_and_all_three_go_into_the_hub(self):
-        import test_physics_model as M
-        p = M.Planner(HUB_START)
-        p.press(M.K)
-        p.press(0, 10)
-        p.press(M.K)
-        p.press(0, 10)
-        p.until(lambda s: s.px > 100 and s.vx == 0, M.R, 400)
-        p.press(M.L, 12)
-        p.press(0, 20)
-        M.charge(p, M.R)
-        p.until(lambda s: s.room == HUB and not s.xfer, M.R, 300)
-        self.replay(p.seq + [0] * 10)
-        self.assertEqual(self.a.peek("room"), HUB)
-        self.assertEqual(list(self.a.mem(self.a.lbl["hroom"], 3)), [HUB] * 3)
-        self.assertEqual(self.a.mem(self.a.lbl["rbroke"] + OUTSIDE_HUB)[0], 1)
-        self.assertGreaterEqual(self.drawn(42), 6)                # Jake and Ace,
-        self.assertGreaterEqual(self.drawn(66), 6)                # behind Max
-        self.assertEqual(self.a.mem(0x2000 + 20 * 40)[0] & 0x7F, 127)   # the breach shut behind
-
-    def test_h_toggles_back_to_the_start(self):
-        self.a.run(1, key="h")
-        self.a.run(20)
-        self.assertEqual(list(self.a.mem(self.a.lbl["hroom"], 3)), [r for r, _, _ in START])
-        self.assertEqual(self.a.mem(0x2F4)[0], 0x28)              # the usual characters
-
-
-class NotTogether(RoomBase):
-    """v70: elsewhere the waiting heroes stay undrawn (J's jammer room puts
-    all three in one room too, but it isn't a together room)."""
-    HEROES_AT = JAM_START
-
-    def test_jammer_room_draws_no_waiting_heroes(self):
-        scr = self.a.mem(0x2000, 960)
-        for x in (JAM_START[1][1], JAM_START[2][1]):              # Ace's and Max's cells:
-            cells = [scr[r * 40 + c] & 0x7F for r in range(19, 22) for c in range(x >> 2, (x >> 2) + 3)]
-            self.assertFalse([c for c in cells if 72 <= c < 96], x)   # the room's own (panels)
-        self.assertEqual(self.a.mem(0x2F4)[0], 0x50)              # its own copy (CHARRAM2)
-
-    def test_h_from_the_game_puts_them_outside_the_hub(self):
-        self.a.run(1, key="h")
-        self.a.run(20)
-        self.assertEqual((self.a.peek("room"), list(self.a.mem(self.a.lbl["hroom"], 3))),
-                         (OUTSIDE_HUB, [OUTSIDE_HUB] * 3))
 
 
 class Briefing(RoomBase):

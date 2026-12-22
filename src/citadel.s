@@ -28,9 +28,6 @@ CHARRAM2 = $5000            ; (v66) the jammer room's own copy (jam.s)
 MAPRAM = $5400              ; (v67) the current room's map, copied from its bank
                             ;  (room_bank) on entering it: what play reads
 CHARRAM = $2800             ; the character set, copied to RAM
-CHARRAM3 = $5800            ; (v70) the together rooms' copy (tog.s): the two
-                            ;  waiting heroes drawn into it (TGLYPH.., in place
-                            ;  of the lifts' glyphs - those rooms have none)
 PMG     = $3000             ; player/missile area (2 KB aligned)
 STATUS  = $3000             ; the status line: 40 characters (ANTIC codes) - in
                             ; PMG's unused first pages (v53: not just after the
@@ -374,7 +371,7 @@ charset:
 .include "citadel_charset.inc"
 
 .import __SFXDATA_LOAD__, __SFXDATA_RUN__, __SFXDATA_SIZE__
-.import __BSS2_RUN__, __STANDBY_LOAD__, __STANDBY_RUN__, __STANDBY_SIZE__
+.import __BSS2_RUN__
 .import __RAMCODE_LOAD__, __RAMCODE_RUN__, __RAMCODE_SIZE__
 
 .segment "DLIST"
@@ -509,16 +506,12 @@ start:
         ldy #0                          ; (v66) the jammer room's own copy:
 @c2:    lda CHARRAM,y                   ; the same, with its characters in
         sta CHARRAM2,y                  ; place of the lifts' (bank 1 still in)
-        sta CHARRAM3,y                  ; (v70: and the together rooms' copy:
-        lda CHARRAM + $100,y            ;  their waiting heroes are drawn into
-        sta CHARRAM2 + $100,y           ;  it, in place of the lifts' glyphs)
-        sta CHARRAM3 + $100,y
+        lda CHARRAM + $100,y
+        sta CHARRAM2 + $100,y
         lda CHARRAM + $200,y
         sta CHARRAM2 + $200,y
-        sta CHARRAM3 + $200,y
         lda CHARRAM + $300,y
         sta CHARRAM2 + $300,y
-        sta CHARRAM3 + $300,y
         iny
         bne @c2
 @c3:    lda jam_chars,y                 ; (304 bytes: 256 + 48)
@@ -541,16 +534,6 @@ start:
         lda #>__SFXDATA_RUN__
         sta dst+1
         ldx #>(__SFXDATA_SIZE__ + 255)
-        jsr CopyPages
-        lda #<__STANDBY_LOAD__          ; (v70) the standby images too
-        sta ptr
-        lda #>__STANDBY_LOAD__
-        sta ptr+1
-        lda #<__STANDBY_RUN__
-        sta dst
-        lda #>__STANDBY_RUN__
-        sta dst+1
-        ldx #>(__STANDBY_SIZE__ + 255)
         jsr CopyPages
         lda #4                          ; code run from RAM (v56: bank 4)
         sta CARTBANK
@@ -1056,18 +1039,9 @@ Transfer:
         bne @x2
         jmp OpenBarrier
 @x2:    rts
-@heroes:
-        ldx act
-        jsr NextHero
-        cmp #2                          ; (A = xfer still)
-        beq @first
-        jsr NextHero
-@first: stx hh
-        lda xfer                        ; slot: 0 for the first (xfer now 1),
-        eor #1                          ; 1 for the second (xfer now 0)
-        sta slot
-        jsr DrawHero
-        lda xfer
+@heroes:                                ; (v70-v80 these two steps drew the
+        lda xfer                        ;  waiting heroes in the rooms all three
+                                        ;  shared - gone in v81; the steps kept)
         bne @x
         lda #$3E                        ; picture back on
         sta SDMCTL
@@ -2766,83 +2740,6 @@ ShaftClear:
         rts
 
 .segment "BANK0"
-; (v70: the waiting heroes' drawing moved to bank 0 - the fixed bank was
-; full; it runs in play only, with bank 0 in. Drawn again since v70, in the
-; rooms all three share: rm_tog.)
-;
-; EraseHeroes: put the room's own cells back where the two waiting heroes
-; are drawn.
-EraseHeroes:
-        ldx act
-        jsr NextHero
-        stx hh
-        jsr EraseHero
-        ldx hh
-        jsr NextHero
-        stx hh
-        jmp EraseHero
-
-EraseHero:
-        jsr TogHere                     ; (v70: only in a together room, and
-        bne @x                          ;  only a hero waiting in it)
-        jsr HeroCells
-        lda #0
-        sta jj
-@row:   lda r0
-        clc
-        adc jj
-        cmp #24
-        bcs @x
-        jsr RowPtrs
-        ldy c0
-        ldx #3
-@cell:  cpy #40
-        bcs @nr
-        lda (rptr),y
-        cmp #BARRIER                    ; (the barrier: only while it's shut -
-        bne @ck                         ; Josh, v26: switching heroes by the
-        lda locked                      ; opened door brought it back)
-        beq @put
-        lda #BARRIER
-        bne @put
-@ck:    cmp #CRACKED                    ; (cracked plates: only till broken)
-        bne @put
-        ldx room
-        lda rbroke,x
-        beq @kc
-        lda #0
-        beq @put
-@kc:    lda #CRACKED
-@put:   sta (sptr),y
-        iny
-        dex
-        bne @cell
-@nr:    inc jj
-        lda jj
-        cmp #4
-        bne @row
-@x:     rts
-
-; HeroCells: hero hh's top-left cell (c0, r0), shift and line offset.
-HeroCells:
-        ldx hh
-        lda hx0,x
-        and #3
-        sta sh
-        lda hx0,x
-        lsr
-        lsr
-        sta c0
-        lda hy0,x
-        and #7
-        sta yoff
-        lda hy0,x
-        lsr
-        lsr
-        lsr
-        sta r0
-        rts
-
 ; RowPtrs: A = row -> sptr (screen row), rptr (the room map's row)
 RowPtrs:
         tax
@@ -2855,183 +2752,6 @@ RowPtrs:
         sta sptr+1
         adc rmoff+1
         sta rptr+1
-        rts
-
-; GlyphPtr: A = glyph number (0-127) -> cptr = its 8 bytes in CHARRAM3
-; (v70: the together rooms' own character set)
-GlyphPtr:
-        pha
-        asl
-        asl
-        asl
-        sta cptr
-        pla
-        lsr
-        lsr
-        lsr
-        lsr
-        lsr
-        clc
-        adc #>CHARRAM3
-        sta cptr+1
-        rts
-
-; DrawHero: hero hh into slot 'slot': each of his 3 x 4 cells gets its own
-; glyph = the cell's own glyph (whatever is there, the other hero too) with
-; his pixels laid over it. The standby images come pre-shifted for each of
-; the 4 pixel offsets in a cell (make_assets.py), so this fits in a frame.
-DrawHero:
-        jsr TogHere                     ; (v70: only in a together room, and
-        beq @in                         ;  only a hero waiting in it)
-        rts
-@in:    jsr HeroCells
-        lda slot                        ; the slot's 12 glyphs: gb, cbase
-        beq @g0
-        lda #TGLYPH + 12
-        ldx #<(CHARRAM3 + (TGLYPH + 12) * 8)
-        ldy #>(CHARRAM3 + (TGLYPH + 12) * 8)
-        bne @g1
-@g0:    lda #TGLYPH
-        ldx #<(CHARRAM3 + TGLYPH * 8)
-        ldy #>(CHARRAM3 + TGLYPH * 8)
-@g1:    sta gb
-        sta kk
-        stx cbase
-        stx dptr
-        sty cbase+1
-        sty dptr+1
-        ; pass 1: copy each cell's glyph into the slot, point the cell at it
-        lda #0
-        sta jj
-@row:   lda #0
-        sta ii
-        lda r0
-        clc
-        adc jj
-        cmp #24
-        bcs @skiprow
-        jsr RowPtrs
-@cell:  lda c0
-        clc
-        adc ii
-        cmp #40
-        bcs @nextc
-        tay
-        lda (sptr),y                    ; what's in the cell now
-        pha
-        and #$80
-        ora kk
-        sta (sptr),y                    ; the cell now shows our glyph
-        pla
-        and #$7F
-        jsr GlyphPtr
-        ldy #7
-@cp:    lda (cptr),y
-        sta (dptr),y
-        dey
-        bpl @cp
-@nextc: jsr NextSlotGlyph
-        inc ii
-        lda ii
-        cmp #3
-        bne @cell
-        jmp @nrow
-@skiprow:
-        jsr NextSlotGlyph
-        jsr NextSlotGlyph
-        jsr NextSlotGlyph
-@nrow:  inc jj
-        lda jj
-        cmp #4
-        bne @row
-        ; pass 2: lay his 20 rows over the slot's glyphs
-        ldx hh                          ; image: (hero * 2 + facing) * 4 + shift
-        lda hface0,x
-        and #1
-        sta tmp
-        txa
-        asl
-        ora tmp
-        asl
-        asl
-        ora sh
-        tax
-        lda sb_lo,x
-        sta bptr
-        lda sb_hi,x
-        sta bptr+1
-        lda #0
-        sta hrow
-@line:  lda hrow                        ; row data: 3 values, 3 masks
-        asl
-        adc hrow
-        asl
-        tay
-        ldx #0
-@ld:    lda (bptr),y
-        sta v0,x
-        iny
-        inx
-        cpx #6
-        bne @ld
-        lda yoff                        ; glyph byte = cell row * 24 + line
-        clc
-        adc hrow
-        pha
-        and #7
-        sta tmp
-        pla
-        lsr
-        lsr
-        lsr
-        tax                             ; cell row (0-3) -> * 24
-        lda tmp
-        clc
-        adc times24,x
-        tay
-        ldx #0
-@put:   lda m0,x
-        eor #$FF
-        and (cbase),y
-        ora v0,x
-        sta (cbase),y
-        tya
-        clc
-        adc #8                          ; the next cell to the right
-        tay
-        inx
-        cpx #3
-        bne @put
-        inc hrow
-        lda hrow
-        cmp #20
-        bne @line
-        rts
-
-; NextSlotGlyph: kk + 1, dptr + 8
-NextSlotGlyph:
-        inc kk
-        lda dptr
-        clc
-        adc #8
-        sta dptr
-        bcc @x
-        inc dptr+1
-@x:     rts
-
-times24: .byte 0, 24, 48, 72
-
-; TogHere (v70): Z set if hero hh waits in this room and it's a together
-; room (rm_tog) - the only rooms where the waiting heroes are drawn
-TogHere:
-        ldx room
-        lda rm_tog,x
-        beq @no
-        ldx hh
-        lda hroom,x
-        cmp room
-        rts
-@no:    lda #1
         rts
 
 .segment "CODE"
@@ -4927,7 +4647,6 @@ init:   rts
 .include "crumble.s"
 .include "jam.s"
 .include "way.s"
-.include "tog.s"
 .include "brief.s"
 .include "cut.s"
 .include "cut_bank8.inc"

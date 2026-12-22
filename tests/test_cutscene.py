@@ -287,6 +287,51 @@ class CutScene(RoomBase):
         self.to(SHOT["alarm"], 30)
         self.assertEqual(self.caption_colours(), [])
 
+    def test_no_garbled_frames_going_in(self):
+        """(v81, Josh: a fast garbled flash where the briefing cut to the
+        beam-in - its display list showed another bank while the cut
+        scene's code was copied) from the key to the first cut scene frame,
+        every frame is the game as it was, then black, then the cut scene."""
+        before = self.a.screen().astype(int)
+        self.a.run(1, key="c")
+        frames = []
+        for _ in range(120):
+            self.a.run(1)
+            frames.append(self.a.screen().astype(int))
+            if self.a.peek("c_shot") == 0 and self.a.peek("c_t") > 2:
+                break
+        kinds = []
+        for im in frames:
+            if (im != before).any(axis=2).mean() < 0.02:          # (the game: a sprite
+                kinds.append("game")                               #  or two may move)
+            elif im.sum(axis=2).max() < 40:
+                kinds.append("black")
+            else:
+                kinds.append("other")
+        k = "".join(x[0] for x in kinds)
+        self.assertRegex(k, r"^g*b+o+$")
+        first = frames[k.index("o")][Y0:Y0 + 176, 32:352]
+        sky = first[:40].reshape(-1, 3)
+        self.assertGreater(len({tuple(c) for c in sky}), 1)        # the outside, its sky
+        for im in frames[k.index("o"):]:
+            self.assertLess(np.abs(im - frames[-1]).sum(axis=2).astype(bool).mean(), 0.2)
+
+    def test_siren_unbroken_at_shot_changes(self):
+        """(v81, Josh: a blip in the hub's siren) channel 1 was silenced at
+        every shot change, for most of a frame: no gap in it now."""
+        self.start()
+        self.to(SHOT["alarm"], 2)
+        fmt = self.a.rec("/tmp/a8_siren.raw")
+        self.a.run(600)
+        self.a.rec(None)
+        x = self.a.pcm("/tmp/a8_siren.raw", fmt)
+        flat = np.abs(np.diff(x)) < 1e-4
+        run = best = 0
+        for v in flat:
+            run = run + 1 if v else 0
+            best = max(best, run)
+        self.assertLess(best / fmt[0], 0.003)
+
     def test_approach_angled_and_moving_at_the_cut(self):
         """(v80, Josh) after Max goes in, Jake heads down and Ace up toward
         the hole, both walking right - and still walking when the hub comes."""

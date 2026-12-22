@@ -50,6 +50,7 @@ GRACTL   = $D01D
 
 ; --- ANTIC ---
 PMBASE   = $D407
+DMACTL   = $D400    ; (the OS copies SDMCTL here each vertical blank)
 DLISTL   = $D402
 DLISTH   = $D403
 CHBASE   = $D409

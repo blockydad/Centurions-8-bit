@@ -846,12 +846,6 @@ COL_COARSE = 0x0C       # the coarse enemies' light grey (Josh, 2026-12-07)
 HERO_COLORS = {"Jake": (0x2A, 0x04, 0x3C),   # gold-orange suit (Josh's pick), grey, skin
                "Ace": (0x88, 0x0E, 0x3C),    # blue suit, white trim and hair
                "Max": (0xC6, 0x02, 0x3C)}    # green suit, black hair and trim
-# Waiting: drawn into the room in its own two cool tones (1 = steel blue,
-# 2 = ice), so they read as "on standby"; each hero maps his suit / accents
-# / skin differently so the three can be told apart.
-STANDBY_TONES = {"Jake": {"o": 2, "g": 1, "s": 1},
-                 "Ace": {"o": 1, "g": 2, "s": 2},
-                 "Max": {"o": 1, "g": 1, "s": 2}}
 lines.append("; heroes: colors in control (P0, P1, P2), in switching order")
 for k, n in enumerate(("hero_c0", "hero_c1", "hero_c2")):
     lines.append(f"{n}: .byte " + ",".join(f"${HERO_COLORS[h][k]:02X}" for h, _ in HEROES))
@@ -863,32 +857,6 @@ lines.append(f"ARRIVE_Y = {ARRIVE_Y}")
 lines.append("; arriving through a door: px of the leader, next, last - at the")
 lines.append("; next room's left edge, then at its right edge")
 lines.append("arrive: .byte " + ",".join(str(v) for v in ARRIVE["left"] + ARRIVE["right"]))
-lines.append("; standby images (waiting heroes): per hero, facing and pixel offset")
-lines.append("; in the cell (0-3), 20 rows of 3 values + 3 masks (one byte per cell,")
-lines.append("; 4 px x 2 bits)")
-lines.append('.segment "STANDBY"    ; (v70: copied to RAM at power-on - the waiting heroes')
-lines.append("                      ; are drawn again, in the rooms all three share)")
-_sb = []
-for h, _ in HEROES:
-    for mirror in (False, True):
-        for shift in range(4):
-            name = f"sb_{h.lower()}_{'l' if mirror else 'r'}{shift}"
-            _sb.append(name)
-            rows = []
-            for r in FRAMES["idle"]:
-                r = r[::-1] if mirror else r
-                v = m = 0
-                for ch in r:
-                    t = STANDBY_TONES[h].get(ch, 0)
-                    v = (v << 2) | t
-                    m = (m << 2) | (3 if t else 0)
-                v <<= 8 - 2 * shift              # 8 px into 12, shifted right
-                m <<= 8 - 2 * shift
-                rows += [v >> 16, (v >> 8) & 0xFF, v & 0xFF, m >> 16, (m >> 8) & 0xFF, m & 0xFF]
-            lines.append(f"{name}: .byte " + ",".join(f"${b:02X}" for b in rows))
-lines.append('.segment "RODATA"')
-lines.append("sb_lo: .byte " + ",".join(f"<{n}" for n in _sb))
-lines.append("sb_hi: .byte " + ",".join(f">{n}" for n in _sb))
 lines.append(f"NROOMS = {len(ROOMS)}")
 assert len(ROOMS) <= 16                     # rsolved etc. have 16 slots (v70)
 lines.append(f"BARRIER = {BARRIER}")
@@ -1075,9 +1043,6 @@ cols["rm_bdr"] = [min(door_rows(r, r["back"])) if r["back"] else 0 for r in ROOM
 cols["rm_bdn"] = [len(door_rows(r, r["back"])) if r["back"] else 0 for r in ROOMS]
 cols["rm_bsol"] = [r["crate"]["solved"] if r.get("crate") else 0 for r in ROOMS]
 cols["rm_jam"] = [1 if room.get("jammer") else 0 for room in ROOMS]
-# (v70) the rooms all three share (outside the hub, the hub): the waiting
-# two drawn in, no shields or timers, all three through a door together
-cols["rm_tog"] = [1 if room.get("together") else 0 for room in ROOMS]
 for k, vals in list(cols.items()) + list(lcols.items()):
     lines.append(f"{k}: .byte " + ",".join(str(v) for v in vals))
 # (v67) the rooms' maps live in more than one bank: the path's rooms in
@@ -1210,17 +1175,7 @@ lines.append("th_lay: .byte " + ",".join(str(v) for v in [r for r, _, _ in _tl] 
 _jl = [(_jh[0], _JH["spawn"][0] + 24 * k, _JH["spawn"][1]) for k in range(3)]
 lines.append("jh_lay: .byte " + ",".join(str(v) for v in [r for r, _, _ in _jl] + [x for _, x, _ in _jl] + [y for _, _, y in _jl]))
 lines.append(f"JAM_HALL = {_jh[0]}")
-# (v70) outside the hub, as H puts the heroes there (and H again: back)
-from rooms import HUB_START, OUTSIDE_HUB, HUB, TOG_GAP
-lines.append('.segment "BANK0"      ; (v70: read only in play)')
-lines.append("hb_lay: .byte " + ",".join(str(v) for v in [r for r, _, _ in HUB_START] + [x for _, x, _ in HUB_START]
-                                          + [y for _, _, y in HUB_START]))
 lines.append('.segment "RAMCODE"')
-lines.append(f"OUTSIDE_HUB = {OUTSIDE_HUB}")
-lines.append(f"HUB = {HUB}")
-lines.append(f"TOG_GAP = {TOG_GAP}")
-lines.append(f"TGLYPH = {LIFTG}   ; (v70) the waiting heroes' glyphs in a together room's character set (the lifts' codes)")
-assert LIFTG + 24 <= 116
 lines.append(f"SHUT = {SHUT}   ; (v68) a shut back door's character")
 lines.append(f"JAM_Y = {JAM_Y}   ; the jammer's light glyphs: yellow, white-grey")
 lines.append(f"JAM_W = {JAM_W}")

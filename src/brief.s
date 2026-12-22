@@ -140,6 +140,7 @@ Briefing:
         beq @br
         lda #0
         sta br_cut
+        jsr BrBlank
         jsr CutGo
         jmp BrExit
 @br:    jsr BrCopy                      ; (leaves the DLIs off)
@@ -264,10 +265,33 @@ Briefing:
         jmp @loop
 @end:   lda STRIG0                      ; let go of fire before the game
         beq @rel
+        jsr BrBlank
         jsr CutGo                       ; (v77) then the breach-and-hub cut scene
         jmp BrExit
 @rel:   jsr BrFrame
         jmp @end
+
+; BrBlank: (v81, Josh: a garbled flash going into the beam-in) the
+; screen black and still before the cut scene switches banks - no DLIs,
+; no briefing VBI, no picture DMA (else, while its code is copied, the
+; briefing's display list shows another bank's bytes)
+BrBlank:
+        jsr BrFrame                     ; (in the vertical blank: the next
+        lda #$40                        ;  frame black from its top line)
+        sta NMIEN
+        lda #0
+        sta DMACTL
+        sta SDMCTL
+        sta COLBK
+        sta COLOR4
+        sta AUDC1
+        sta AUDC1 + 2
+        sta AUDC1 + 4
+        sta AUDC1 + 6
+        lda #7
+        ldx #>XITVBV
+        ldy #<XITVBV
+        jmp SETVBV
 
 ; BrExit: the game's screen and VBI back
 BrExit:

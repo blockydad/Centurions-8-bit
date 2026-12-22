@@ -90,7 +90,6 @@ HallEnter:
         dex
         bpl @c
         jsr JamEnter                    ; (v66, jam.s: a jammer room's set-up)
-        jsr TogEnter                    ; (v70, tog.s: a together room's characters)
         ldx room                        ; (v65: the halls)
         lda rm_hall,x
         beq @x
@@ -378,10 +377,7 @@ HallKey:
         cmp #$01                        ; (J: the jammer hall, v65)
         bne @nh
         jmp JamKey
-@nh:    cmp #$39                        ; (H: outside the hub, v70)
-        bne @nb
-        jmp HubKey
-@nb:    cmp #$15                        ; (B: the briefing, v71)
+@nh:    cmp #$15                        ; (B: the briefing, v71)
         bne @nc
         jmp BriefKey
 @nc:    cmp #$12                        ; (C: the cut scene, v77)

@@ -58,9 +58,6 @@ shbt:   .res 1
 
 ; SwitchGo: with a shield left, it forms first (Forming); else at once
 SwitchGo:
-        ldy room                        ; (v70: a together room - no enemies:
-        lda rm_tog,y                    ;  no shield needed)
-        bne SwitchNow
         ldx act
         lda hsh,x
         beq SwitchNow
@@ -78,7 +75,6 @@ Forming:
 ; SwitchNow: the hero in control waits (shielded if he has a shield left,
 ; else exposed for twice as long); the next takes over, where he was left
 SwitchNow:
-        jsr EraseHeroes
         ldx act
         lda px
         sta hx0,x
@@ -88,9 +84,6 @@ SwitchNow:
         sta hface0,x
         lda hp
         sta hhp0,x
-        ldy room                        ; (v70: a together room - he waits
-        lda rm_tog,y                    ;  there unshielded, no timer: no
-        bne @tog                        ;  enemies)
         lda hsh,x
         beq @bare
         dec hsh,x
@@ -103,9 +96,6 @@ SwitchNow:
         lda #EXPOSE_S * 2
 @set:   sta hst,x
         jmp @nx
-@tog:   lda #0
-        sta hph,x
-        beq @set
 @nx:    jsr NextHero
         stx act
         lda #0
@@ -234,8 +224,7 @@ SNAP_N = * - snap_a
 ; kept (rsnap) if another hero waits in it; the new one is set up - as it
 ; was kept, its enemies put back, if it was - and drawn over the next 6
 ; frames with the picture off, play paused (Transfer).
-GoRoom: jsr TogFollow                   ; (v70: from a together room, the
-        pha                             ;  other two come along; A kept)
+GoRoom: pha
         ldx act
         jsr NextHero
         lda hroom,x
