@@ -221,11 +221,12 @@ CAPTIONS = ["POWER XTREME!",
             "ACE: See you guys when this is all over!"]
 
 
-def mv(frame="idle", mirror=False, to=None, step=(0, 0), vanish=False, walk=None):
+def mv(frame="idle", mirror=False, to=None, step=(0, 0), vanish=False, walk=None, cut=False):
     """A hero in a shot: his frame, where he walks to (from where he is),
-    by step px every 2 frames."""
+    by step px every 2 frames. cut: the shot ends before he gets there (the
+    next scene comes with him mid-stride)."""
     return dict(frame=frame, mirror=mirror, to=to, step=step, vanish=vanish,
-                walk=(to is not None) if walk is None else walk)
+                walk=(to is not None) if walk is None else walk, cut=cut)
 
 
 def S(scene, frames, heroes, caption=None, flags=0, sound=S_NONE, five=None, door=None,
@@ -245,8 +246,15 @@ SHOTS = [
     S(SCENE_OUT, 26, {"Jake": mv(), "Ace": mv(),
                       "Max": mv("charge", to=(104, 106), step=(4, 0), walk=False)}, caption=0),
     S(SCENE_OUT, 40, {w: mv() for w in HEROES}, caption=0, sound=S_CRASH, variant="broken"),
-    S(SCENE_OUT, 60, {"Jake": mv(to=(50, 70), step=(1, 0)), "Ace": mv(to=(66, 130), step=(1, 0)),
+    S(SCENE_OUT, 26, {"Jake": mv(to=(41, 70), step=(1, 0)), "Ace": mv(to=(57, 130), step=(1, 0)),
                       "Max": mv(to=(116, 106), step=(1, 0), vanish=True)}, caption=0),
+    # (v80, Josh: angled toward the hole, still walking at the cut) Max
+    # gone, Jake heads down and Ace up toward it - as far as they can: two
+    # heroes can't share a character row (the players), so Jake stops
+    # coming down at 88 and Ace going up at 114; the hub comes mid-stride
+    S(SCENE_OUT, 56, {"Jake": mv(to=(100, 88), step=(1, 1), cut=True),
+                      "Ace": mv(to=(100, 114), step=(1, -1), cut=True)},
+      caption=0),
     S(SCENE_HUB, 120, {"Ace": mv(), "Jake": mv(), "Max": mv(mirror=True)}, flags=HUBF, five="Max",
       start=HUB),
     S(SCENE_HUB, 180, {"Ace": mv(), "Jake": mv(), "Max": mv(mirror=True)}, caption=1, flags=HUBF, five="Max"),
@@ -292,7 +300,10 @@ def resolve():
                     assert d and (b - a) % d == 0 and (b - a) // d > 0, (i, who, a, b, d)
             steps = max(abs(x1 - x0) // max(1, abs(dx)) if dx else 0,
                         abs(y1 - y0) // max(1, abs(dy)) if dy else 0)
-            assert 2 * steps <= sh["frames"], (i, who, steps)
+            if m["cut"]:
+                assert 2 * steps > sh["frames"] and SHOTS[i + 1]["start"], (i, who)
+            else:
+                assert 2 * steps <= sh["frames"], (i, who, steps)
             hs[who] = dict(m, x0=x0, y0=y0, x1=x1, y1=y1)
             pos[who] = (x1, y1)
         out.append(hs)

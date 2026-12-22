@@ -440,6 +440,14 @@ tentative - details to tinker with):**
   overran the frame and flickered); heroes are drawn again only when a
   frame changes. A blank line ($10) before the captions gives their
   colours time to be set.
+- **v80: the walk to the hole** (Josh after v79: Jake and Ace only
+  sidestepped, stopped well short, and the hub came after a pause). Max
+  walks in first (26 frames, the others still walking right); then Jake
+  heads down-right and Ace up-right toward the hole (45 degrees, 1 px a
+  step each way), and the hub cuts in mid-stride (56 frames). Hardware
+  limit: two heroes can't share a character row (the players), so Jake
+  stops coming down at y 88 and Ace going up at 114 - from there they walk
+  straight on. (A shot's walk may now be cut off by the next scene: cut.)
 - **v79: polish after Josh's notes on v78** (mock-ups approved 2026-12-22):
   - The outer wall runs off the screen's right edge: outside, P3 (unused
     there) sits four times wide just past the picture (HPOS 208), solid

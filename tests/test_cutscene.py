@@ -20,8 +20,8 @@ import cut_assets as CA  # noqa: E402
 
 TOTAL = sum(s["frames"] for s in CA.SHOTS)
 HS = CA.resolve()
-SHOT = {"heroes": 2, "charge": 3, "broken": 4, "alarm": 6, "max1": 7, "ace_walk": 12,
-        "ace_door": 13, "high_five": 15, "jake_walk": 16, "max_walk": 18}
+SHOT = {"heroes": 2, "charge": 3, "broken": 4, "enter": 5, "approach": 6, "alarm": 7, "max1": 8,
+        "ace_walk": 13, "ace_door": 14, "high_five": 16, "jake_walk": 17, "max_walk": 19}
 
 
 class CutScene(RoomBase):
@@ -281,11 +281,31 @@ class CutScene(RoomBase):
         self.to(SHOT["heroes"], 5)
         held = self.caption_colours()
         self.assertGreater(len(held), 1)
-        for sh in (SHOT["charge"], SHOT["broken"], SHOT["broken"] + 1):
+        for sh in (SHOT["charge"], SHOT["broken"], SHOT["enter"], SHOT["approach"]):
             self.to(sh, 10)
             self.assertEqual(self.caption_colours(), held)
         self.to(SHOT["alarm"], 30)
         self.assertEqual(self.caption_colours(), [])
+
+    def test_approach_angled_and_moving_at_the_cut(self):
+        """(v80, Josh) after Max goes in, Jake heads down and Ace up toward
+        the hole, both walking right - and still walking when the hub comes."""
+        self.start()
+        n = CA.SHOTS[SHOT["approach"]]["frames"]
+        self.to(SHOT["approach"], 1)
+        (_, jx0, jy0), (_, ax0, ay0), (mv, _, _) = self.heroes()
+        self.assertEqual(mv, 0)                              # (Max gone in)
+        self.to(SHOT["approach"], n - 3)
+        a = self.heroes()
+        self.to(SHOT["approach"], n - 1)
+        (jv, jx, jy), (av, ax, ay), _ = self.heroes()
+        self.assertTrue(jv and av)
+        self.assertGreater(jx, jx0)
+        self.assertGreater(jy, jy0)                          # Jake: down toward it
+        self.assertGreater(ax, ax0)
+        self.assertLess(ay, ay0)                             # Ace: up toward it
+        self.assertGreater(jx, a[0][1])                      # both still walking
+        self.assertGreater(ax, a[1][1])
 
     def test_wall_into_the_right_border(self):
         """(v79, Josh: flush to the screen's edge) the border right of the
