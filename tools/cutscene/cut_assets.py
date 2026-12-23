@@ -489,9 +489,16 @@ def main(outdir):
     ram += dl("cut_dl_hub", SCENE_HUB, a10)
     # variants: (DL byte, lo, hi) triples; door d state 0 = its base rows
     variants = {"broken": ("cut_dl_out", a8, out["vrows"]["broken"].keys(), "broken")}
-    vrec, vnames = [], []
+    vrec, vnames, vwin = [], [], []
     def add_var(name, dlname, addrs, bands, key):
         vnames.append(name)
+        # (v82) the VCOUNT window in which ANTIC fetches these rows'
+        # addresses: CutVariant doesn't write them then (two bytes each -
+        # a row fetched between them shows another part of the picture)
+        row0 = 0 if dlname == "cut_dl_out" else 8
+        top = VOFF + row0 + 8 * min(bands)
+        bot = VOFF + row0 + 8 * max(bands)
+        vwin.append(((top // 2) - 3, (bot // 2) + 2))
         rec = [len(bands)]
         for b in sorted(bands):
             rec.append(f"<({dlname}_r{b}+1)")
@@ -519,6 +526,8 @@ def main(outdir):
         ram.append(f"cut_var{i}: .byte " + ",".join(str(v) for v in r))
     ram.append("cut_var_lo: .byte " + ",".join(f"<cut_var{i}" for i in range(len(vrec))))
     ram.append("cut_var_hi: .byte " + ",".join(f">cut_var{i}" for i in range(len(vrec))))
+    ram.append("cut_var_w0: .byte " + ",".join(str(a) for a, _ in vwin))
+    ram.append("cut_var_w1: .byte " + ",".join(str(b) for _, b in vwin))
     VAR = {n: i for i, n in enumerate(vnames)}
 
     def table(sc):

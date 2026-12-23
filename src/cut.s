@@ -466,9 +466,19 @@ CutWhere:
         ldy c_tmp
         rts
 
-; CutVariant: variant A - its rows' addresses into the display list
+; CutVariant: variant A - its rows' addresses into the display list.
+; (v82) Not while ANTIC fetches those rows' addresses (cut_var_w0-w1, in
+; VCOUNT): each is two bytes, and Altirra showed a row fetched between
+; the two writes as Jake's door opened - new low byte, old high byte,
+; another part of the picture (a red line over the hub's floor).
 CutVariant:
         tax
+@w:     lda VCOUNT
+        cmp cut_var_w0,x
+        bcc @go
+        cmp cut_var_w1,x
+        bcc @w
+@go:
         lda cut_var_lo,x
         sta c_s1
         lda cut_var_hi,x
