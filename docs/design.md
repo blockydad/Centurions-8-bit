@@ -402,6 +402,16 @@ tentative - details to tinker with):**
     Terror's drones and machines - varying mixes of enemies in variously
     built rooms - with melee challenges from time to time, each suited to
     that path's Centurion (a conceit Josh accepts).
+- **New enemies and sentries (Josh, 2026-12-23):**
+  - New enemies are welcome, each from a concept mock-up first - but
+    evocative of the show: Josh is gathering reference images of Doc
+    Terror's typical machines as the starting point.
+  - Shots stay *directly* useless against sentries; they can be beaten
+    *indirectly*. Josh's ideas: shoot down something hanging from the
+    ceiling so it falls on one; shoot a mine as a sentry rattles past it;
+    set off a timed mine to blow as it passes; push a crate into one so it
+    is knocked into an electric pool and fries. (So rooms 1-2 of a path
+    can have sentries, beaten without melee.)
 - **Crystal Kane reference (Josh, 2026-12-19):** `docs/reference/
   crystal_kane_1-3.png` (stills from the show; 3 is her on a Sky Vault
   monitor - the briefing's framing). Long orange-red hair, swept over one
