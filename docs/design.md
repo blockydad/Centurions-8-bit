@@ -412,6 +412,11 @@ tentative - details to tinker with):**
     set off a timed mine to blow as it passes; push a crate into one so it
     is knocked into an electric pool and fries. (So rooms 1-2 of a path
     can have sentries, beaten without melee.)
+  - Claude's additions, approved (Josh: use as many as we can, against
+    monotony): shoot a lift down onto a sentry patrolling under it; shoot
+    a floor hatch open as it crosses (it drops into a pit); shoot a power
+    switch that turns on a stretch of electric floor as it crosses; shoot
+    a bomb out of a drone's grip onto it.
 - **Crystal Kane reference (Josh, 2026-12-19):** `docs/reference/
   crystal_kane_1-3.png` (stills from the show; 3 is her on a Sky Vault
   monitor - the briefing's framing). Long orange-red hair, swept over one
