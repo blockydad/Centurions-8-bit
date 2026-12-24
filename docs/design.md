@@ -387,6 +387,21 @@ tentative - details to tinker with):**
   after, found by trial and error or by reading the game manual (to be
   written, included when Josh puts the game online; players read it or
   struggle through).
+- **The solo paths, first slice (Josh, 2026-12-23):**
+  - Door slams: after the cut scene, Ace's first room opens with his door
+    slamming behind him. Switching to Jake or Max for the first time shows
+    no slam - from then on a door slams only when a Centurion passes into
+    a new room.
+  - Size: not decided in advance - room complexity per difficulty level,
+    the 15-minute countdown and how much the whole game (all four phases)
+    leaves for Dominion all bear on it, and the heroes move fast, so thin
+    rooms go quickly. First slice: **four playable rooms per Centurion
+    (12)**, challenges mixed across them, harder room by room; Josh plays
+    the 12 for a baseline, then we iterate.
+  - Content: each path is mainly about destroying or neutralising Doc
+    Terror's drones and machines - varying mixes of enemies in variously
+    built rooms - with melee challenges from time to time, each suited to
+    that path's Centurion (a conceit Josh accepts).
 - **Crystal Kane reference (Josh, 2026-12-19):** `docs/reference/
   crystal_kane_1-3.png` (stills from the show; 3 is her on a Sky Vault
   monitor - the briefing's framing). Long orange-red hair, swept over one
