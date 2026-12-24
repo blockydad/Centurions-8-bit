@@ -408,6 +408,17 @@ tentative - details to tinker with):**
   - New enemies are welcome, each from a concept mock-up first - but
     evocative of the show: Josh is gathering reference images of Doc
     Terror's typical machines as the starting point.
+  - **The Traumatizer (Josh, 2026-12-24; refs `docs/reference/
+    traumatizer_1-3.png`: the Kenner toy front and back, and its box).**
+    A walking Doom Drone - for Dominion and for Desert Intercept. Green
+    (lighter body, dark-green clawed feet with spikes), a squat head with
+    orange slit eyes and a sensor box on top, a U-shaped frame body with a
+    red-and-orange cone (a gun or drill) hanging in the middle, two long
+    arms each with a gun barrel, spiked shoulders and knees; coloured
+    decals (orange, yellow, red, blue). The box art shows it striding and
+    firing from both arm guns, in groups. In Dominion it would stand a
+    good deal taller than a Centurion (as tall as a room's level?): to
+    settle with the concept mock-up.
   - Shots stay *directly* useless against sentries; they can be beaten
     *indirectly*. Josh's ideas: shoot down something hanging from the
     ceiling so it falls on one; shoot a mine as a sentry rattles past it;
@@ -1198,6 +1209,9 @@ plus a mission-specific twist.
 - **Feel:** heavier than the others — the walker's steps are visible, top
   speed a bit lower, but turning stays instant (no tank controls). Holding
   fire locks the facing so he can strafe.
+
+- **Enemy: the Traumatizer** (Josh, 2026-12-24): also here - see Dominion's
+  new enemies (refs `docs/reference/traumatizer_1-3.png`).
 
 ### Dominion Descent — all three on foot (platformer)
 - **Each Centurion's journey is linear: forward only, no backtracking**
