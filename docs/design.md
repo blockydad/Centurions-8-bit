@@ -403,6 +403,8 @@ tentative - details to tinker with):**
     built rooms - with melee challenges from time to time, each suited to
     that path's Centurion (a conceit Josh accepts).
 - **New enemies and sentries (Josh, 2026-12-23):**
+  - (References come one machine at a time, not all for Dominion; each is
+    filed under the phase Josh names - the Strafer: Stratosphere Strike.)
   - New enemies are welcome, each from a concept mock-up first - but
     evocative of the show: Josh is gathering reference images of Doc
     Terror's typical machines as the starting point.
@@ -1158,6 +1160,13 @@ plus a mission-specific twist.
 - **Feel:** 8-direction flight, tight with a touch of momentum (lighter
   than Jake, never floaty); booster pods as a brief speed burst (maybe tied
   to the special).
+- **Enemy: the Strafer (Josh, 2026-12-24; refs `docs/reference/
+  strafer_1-3.png`: two show stills and the Kenner toy box).** A Doom
+  Drone fighter - must appear in this mission. White/light-grey, with a
+  tall pointed nose and a robot-like upright body, swept wings with
+  missile pods and small guns, two big boot-like feet below, an orange
+  "1"-shaped panel on its chest (the toy: blue-grey trim, yellow stripes).
+  Flies in groups, nose first. Concept mock-up before it's drawn.
 
 ### Tidal Siege — Max in Depth Charger (side-scrolling sea shooter)
 - **Main gun:** the two forward Sea Torpedoes (a pair of shots, slower but
