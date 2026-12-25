@@ -38,7 +38,7 @@ Storyline: TBD. Mission order may later depend on the story (TBD).
 | Operation | Hero | Style (reference) | Setting | Structure |
 |---|---|---|---|---|
 | Tidal Siege | Max Ray (sea) | Side-scrolling shooter (R-Type); bi-directional like Defender if feasible | Aquatic | One continuous level → Mako (boss) |
-| Stratosphere Strike | Ace McCloud (air) | Vertical scrolling shooter (1942) | Sky, not explicitly over water | One continuous level → flying command craft boss |
+| Stratosphere Strike | Ace McCloud (air) | Vertical scrolling shooter (1942) | Sky, not explicitly over water | One continuous level → flying Cybervore Shark (boss) |
 | Desert Intercept | Jake Rockwell (land) + Shadow | Overhead run-and-gun (Commando / Front Line) | Desert: terrain, textures, colors | One continuous level → Gog (boss) |
 | Dominion Descent | All three | Multi-room platformer (Montezuma's Revenge) | Doc Terror's underground HQ, Dominion | ~12–16 flip-screen rooms → Doc Terror |
 
@@ -1179,6 +1179,13 @@ plus a mission-specific twist.
   missile pods and small guns, two big boot-like feet below, an orange
   "1"-shaped panel on its chest (the toy: blue-grey trim, yellow stripes).
   Flies in groups, nose first. Concept mock-up before it's drawn.
+- **Boss: the flying Cybervore Shark** (Josh, 2026-12-24; refs
+  `docs/reference/cybervore_shark_1-2.png`, the Kenner toy). A robot shark
+  in gold and purple-grey armour, a gaping mouth of white teeth, a red eye,
+  grey fins and tail; a black cannon on its back firing an orange
+  fish-shaped missile, more orange fish missiles under its fins, a blue
+  jet thruster at the rear (the toy's blue wheeled base is left out - it
+  flies). The stage's final boss (replacing the command craft).
 
 ### Tidal Siege — Max in Depth Charger (side-scrolling sea shooter)
 - **Main gun:** the two forward Sea Torpedoes (a pair of shots, slower but
@@ -1348,8 +1355,9 @@ third time, escalating per encounter) is retired.
     drones Max fights through the level.~~ **Mako** (Josh, 2026-12-24,
     "probably"): the show's green fish-man in grey armour - see Tidal
     Siege's enemies. (The battle sharks are his robot-harnessed sharks.)
-  - Stratosphere Strike (Ace): a heavy flying command craft that
-    launches the jet drones of the level.
+  - Stratosphere Strike (Ace): ~~a heavy flying command craft that
+    launches the jet drones of the level.~~ **The flying Cybervore Shark**
+    (Josh, 2026-12-24) - see Stratosphere Strike's enemies.
   - Desert Intercept (Jake + Shadow): ~~a giant treaded ground-assault
     robot.~~ **Gog** (Josh, 2026-12-24): the show's giant grey robot - see
     Desert Intercept's enemies.
