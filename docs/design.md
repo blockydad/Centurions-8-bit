@@ -1342,6 +1342,73 @@ plus a mission-specific twist.
   Hardware note: waiting heroes stand still, so they're drawn into the
   background cheaply; only the active hero is a full sprite.
 
+### The first 12 rooms (Proposed, Claude, 2026-12-24 - for Josh)
+Four rooms per Centurion, harder room by room (normal difficulty). Rooms
+1-2 of each path need no melee; 3-4 bring in his melee move. Each path's
+room 4 ends on a big machine from the show. Every sentry trap appears
+once. Each room's main challenge opens its exit barrier (the room resets
+on a death until then). No unsupported platforms (walls, supports, hung
+from the ceiling, or a door behind). Mock-ups of every room before code.
+
+Ace (agile; the hop kick crosses wide gaps, kicks sentries over):
+- **A1 The drop shaft.** Play starts here: Ace's door slams behind him,
+  high on the left. Down three levels by two lifts; two drones on the
+  way; a wall cannon guards the floor. Exit (bottom right) when both
+  drones are down. Teaches lifts, shooting, ducking a cannon bolt.
+- **A2 The mine gallery.** Two long levels joined by stairs; floor mines
+  along the lower one; a hover probe overhead. A sentry patrols past a
+  mine: shoot the mine as it passes (trap: the mine). Exit when the
+  sentry and the probe are gone.
+- **A3 The chasm.** Ledges across a deep drop, gaps only the hop kick
+  crosses; ceiling crawlers under the ledges; a clinger over one gap; a
+  sentry on a landing to kick over (melee). Exit when the sentry is down.
+- **A4 Traumatizer hall.** The Traumatizer strides the floor level; a
+  crusher hangs over the walkway where a sentry patrols (trap: the
+  crusher); a drone; a kick gap on the way up. Exit when the Traumatizer
+  is destroyed.
+
+Jake (strong; the dive breaks cracked plates, knocks sentries over):
+- **J1 Low corridors.** Low passages to duck through, wall cannons firing
+  along them (duck their bolts or wreck them), one drone. Exit when the
+  drone is down.
+- **J2 The lift trap.** A lift on a timed cycle, a sentry patrolling the
+  floor beneath it: shoot the lift's control as it passes under and the
+  lift comes down on it (trap: the lift). A hover probe; timed lift rides
+  up to the exit. Exit when the sentry is crushed and the probe down.
+  (Hardware: the lift and the sentry share a band - one of them drawn as
+  characters, or the sentry on the fifth player: to settle in its
+  mock-up.)
+- **J3 The cracked floors.** Three levels of cracked plates; dive through
+  them down to the exit; a sentry on each of two levels, knocked out by
+  the dive (melee); a ceiling crawler; a clinger. Exit (bottom) when both
+  sentries are down.
+- **J4 The panther's den.** A Cybervore Panther (from the show) prowls the
+  lowest level and pounces; a floor hatch over a pit with a sentry on it
+  (trap: the hatch); drones; cracked plates down to the den. Exit when
+  the panther is destroyed.
+
+Max (heavy; the charge breaks walls, he pushes crates):
+- **M1 The stepped bay.** Stepped ledges up and across; two drones and a
+  clinger. Exit when both drones are down.
+- **M2 The bomb run.** A drone carries a bomb back and forth over a
+  sentry's beat: shoot the bomb out of its grip onto the sentry (trap:
+  the bomb); a fatal drop to jump; a wall cannon. Exit when the sentry
+  and the drone are gone.
+- **M3 The breach walls.** Walls to charge through (melee); a crate to
+  push into a sentry, knocking it into an electric pool where it fries
+  (trap: Josh's crate idea); a ceiling crawler over the crate's path; a
+  floor mine by the pool. Exit when the sentry is down.
+- **M4 The Groundborg yard.** A Groundborg (from the show) rolls along the
+  floor level firing its shoulder guns; a crate to push and climb, a wall
+  to charge, the power switch and electric floor to fry a sentry (trap:
+  the switch); a hover probe. Exit when the Groundborg is destroyed.
+
+Notes: the Panther and the Groundborg need concept mock-ups (sideways,
+Dominion size) first; the Strafer, Seaborg and battle sharks belong to
+the air and sea missions and stay out of the fortress. Sprite budget per
+room follows "Enemy numbers per room" (player 3 band by band; one fifth
+player; lifts take sprites).
+
 ### Bosses
 **Revised (Josh, Dec 1):** the show gives no precedent for Hacker
 fighting in the air or at sea, so Hacker no longer ends missions 1–3.
