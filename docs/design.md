@@ -1213,6 +1213,11 @@ plus a mission-specific twist.
 
 - **Enemy: the Traumatizer** (Josh, 2026-12-24): also here - see Dominion's
   new enemies (refs `docs/reference/traumatizer_1-3.png`).
+- **Enemy: the Groundborg** (Josh, 2026-12-24; ref `docs/reference/
+  groundborg_1.png`, a show still). Grey robot torso on six orange wheels
+  (the still hides them - Josh), a big chest screen with a green waveform,
+  two round yellow eyes on top, a pink mouth light, heavy clawed arms, two
+  shoulder guns firing pink-red beams. Comes in groups over rough ground.
 
 ### Dominion Descent — all three on foot (platformer)
 - **Each Centurion's journey is linear: forward only, no backtracking**
