@@ -1376,6 +1376,13 @@ third time, escalating per encounter) is retired.
   idea: when Terror and Hacker are each worn down far enough they vanish
   and Uniborg appears in their place, with their remaining energy
   combined - the last-gasp end of the final battle.
+  **Decided (Josh, 2026-12-24): three stages - Hacker, Terror, Uniborg.**
+  Hacker is worn down but escapes into the background; Terror fights
+  alone; when Terror is low, Hacker comes back, the two merge (a flash or
+  static burst), and Uniborg is the finale with their remaining energy
+  added together. Built like the villains: mostly from the room's own
+  character graphics (blocky, blue half / red half), a few chunky poses.
+  (Still open: whether a death during Uniborg restarts Uniborg only.)
 - **Dominion's own enemies (Josh, 2026-12-24):** made up freely - many of
   Doc Terror's best-known machines don't fit inside the fortress.
 - Source note: the list of Doc Terror's robot forces came via Gemini
