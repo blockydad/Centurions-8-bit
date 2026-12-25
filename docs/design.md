@@ -1394,6 +1394,15 @@ third time, escalating per encounter) is retired.
   floor mine (characters, blinking light; shot, it blows up with any
   sentry beside it) and the wall cannon (characters in a wall, a bolt
   along its floor, muzzle flash first).
+  **Batch 2 approved (Josh, 2026-12-24; `docs/mockups/enemies2_*.png`,
+  tools/citadel/enemy_mockups2.py):** the ceiling crawler (player 3,
+  magenta), the hover probe (player 3, yellow), the crusher, the floor
+  hatch, the power switch (lever shaded for a pseudo-3D look, Josh) and
+  the electric floor.
+  **No floating platforms (Josh, 2026-12-24):** in real rooms every
+  walkway or ledge is visibly held up - joined to a wall, on supports or
+  hung from the ceiling - and never a sentry on an unexplained floating
+  one. (The mock-ups' free-floating walkways were only for show.)
 - Source note: the list of Doc Terror's robot forces came via Gemini
   (Josh); it is used as inspiration only, under the naming rule.
 

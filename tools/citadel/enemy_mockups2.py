@@ -57,10 +57,42 @@ HATCH_SHUT = ["111111111111", "122222222221", "122232232221", "111111111111",
               "000000000000", "000000000000", "000000000000", "000000000000"]
 HATCH_OPEN = ["100000000001", "100000000001", "100000000001", "100000000001",
               "100000000001", "100000000001", "100000000001", "100000000001"]
-SWITCH_UP = ["01111110", "01222210", "01232210", "01232210",
-             "01222210", "01222210", "01111110", "00000000"]
-SWITCH_DN = ["01111110", "01222210", "01222210", "01222210",
-             "01232210", "01232210", "01111110", "00000000"]
+# (Josh, 2026-12-24: shades round the lever, a pseudo-3D look) a bevelled
+# box - lit edge (ice) top and left, shadow (steel) bottom and right - the
+# knob white with a steel shadow, the shaft ice on its lit side and steel
+# on its shadow side, a pivot boss shaded the same way. 8 x 16 (2 rows).
+SWITCH_UP = ["22222221",
+             "20000001",
+             "20330001",
+             "20331001",
+             "20021001",
+             "20021001",
+             "20002101",
+             "20002101",
+             "20022211",
+             "20012111",
+             "20000001",
+             "20000001",
+             "21111111",
+             "00000000",
+             "00000000",
+             "00000000"]
+SWITCH_DN = ["22222221",
+             "20000001",
+             "20022211",
+             "20012111",
+             "20021001",
+             "20021001",
+             "20210001",
+             "20210001",
+             "23310001",
+             "23310001",
+             "21100001",
+             "20000001",
+             "21111111",
+             "00000000",
+             "00000000",
+             "00000000"]
 ELEC_OFF = ["1111111111111111", "1222222222222222", "1212121212121212", "1111111111111111",
             "0000000000000000", "0000000000000000", "0000000000000000", "0000000000000000"]
 ELEC_ON = ["3003300330033003", "0330033003300330", "3003300330033003", "1111111111111111",
@@ -96,7 +128,7 @@ def build(state_on):
         n = s.art(r, 10, CHAIN, n)                              # the chain, from the ceiling
     n = s.art(3, 8, CRUSH, n)               # the weight (2 rows)
     n = s.art(FLOOR, 26, HATCH_OPEN if state_on else HATCH_SHUT, n)
-    n = s.art(FLOOR - 2, 37, SWITCH_DN if state_on else SWITCH_UP, n)
+    n = s.art(FLOOR - 3, 37, SWITCH_DN if state_on else SWITCH_UP, n)
     k0 = n
     n = s.art(FLOOR, 14, ELEC_ON if state_on else ELEC_OFF, n)
     if state_on:
@@ -152,7 +184,7 @@ cards = [
          "Electric floor (sentry trap): off / on",
          "Background characters. Live, it crackles yellow for a few seconds: a sentry on it "
          "fries - so does a Centurion. The same idea as the live floor we already have.", w=1060),
-    card(pair(zoom(shut, (144, 140, 160, 162), 4), zoom(live, (144, 140, 160, 162), 4)),
+    card(pair(zoom(shut, (140, 128, 160, 160), 4), zoom(live, (140, 128, 160, 160), 4)),
          "Power switch: up / down",
          "Background characters in the wall. Shoot it: its lever drops and the electric floor "
          "goes live."),
