@@ -1403,6 +1403,9 @@ third time, escalating per encounter) is retired.
   walkway or ledge is visibly held up - joined to a wall, on supports or
   hung from the ceiling - and never a sentry on an unexplained floating
   one. (The mock-ups' free-floating walkways were only for show.)
+  Exception (Josh, 2026-12-24): a raised platform away from the walls is
+  fine with a door in the back wall behind it - it reads as a landing
+  fixed to the back wall.
 - Source note: the list of Doc Terror's robot forces came via Gemini
   (Josh); it is used as inspiration only, under the naming rule.
 
