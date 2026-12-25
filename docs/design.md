@@ -1368,6 +1368,16 @@ third time, escalating per encounter) is retired.
   2. Doc Terror after him: the final boss (claw arm, bare cyborg face).
   Reaching the last checkpoint starts the Hacker fight. A death during
   Doc Terror restarts Doc Terror only, not Hacker (Decided, Josh).
+  **Uniborg (Josh, 2026-12-24, asked: possible? - Claude: yes; shape to
+  settle):** refs `docs/reference/uniborg_1-3.png` (the toy, two show
+  stills): the two machine halves of Doc Terror and Hacker joined - one
+  side blue (Hacker's), one red (Terror's), a dome head-piece on each
+  half, mismatched arms (a grey grabber / a claw), spiked feet. Josh's
+  idea: when Terror and Hacker are each worn down far enough they vanish
+  and Uniborg appears in their place, with their remaining energy
+  combined - the last-gasp end of the final battle.
+- **Dominion's own enemies (Josh, 2026-12-24):** made up freely - many of
+  Doc Terror's best-known machines don't fit inside the fortress.
 - Source note: the list of Doc Terror's robot forces came via Gemini
   (Josh); it is used as inspiration only, under the naming rule.
 
