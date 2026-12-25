@@ -416,9 +416,10 @@ tentative - details to tinker with):**
     red-and-orange cone (a gun or drill) hanging in the middle, two long
     arms each with a gun barrel, spiked shoulders and knees; coloured
     decals (orange, yellow, red, blue). The box art shows it striding and
-    firing from both arm guns, in groups. In Dominion it would stand a
-    good deal taller than a Centurion (as tall as a room's level?): to
-    settle with the concept mock-up.
+    firing from both arm guns, in groups. **Size (Josh, 2026-12-24):** a
+    bit taller than Doc Terror or Hacker, not filling a whole level - with
+    the villains at about 30 px (1.5x a Centurion's 20), Claude's starting
+    point for the mock-up is ~34-36 px.
   - Shots stay *directly* useless against sentries; they can be beaten
     *indirectly*. Josh's ideas: shoot down something hanging from the
     ceiling so it falls on one; shoot a mine as a sentry rattles past it;
