@@ -1232,6 +1232,11 @@ plus a mission-specific twist.
   (the still hides them - Josh), a big chest screen with a green waveform,
   two round yellow eyes on top, a pink mouth light, heavy clawed arms, two
   shoulder guns firing pink-red beams. Comes in groups over rough ground.
+- **Enemy: the Cybervore Panther** (Josh, 2026-12-24; refs `docs/reference/
+  cybervore_panther_1-2.png`: the toy and a show still). A black robot
+  panther in gold armour plates (shoulders, haunches, legs, a gold collar),
+  red eyes, white fangs, pink/purple missiles along its flanks and a
+  purple launcher on its back. Prowls and pounces - a fast hunter.
 
 ### Dominion Descent — all three on foot (platformer)
 - **Each Centurion's journey is linear: forward only, no backtracking**
