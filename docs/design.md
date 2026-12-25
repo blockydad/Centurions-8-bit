@@ -1385,6 +1385,15 @@ third time, escalating per encounter) is retired.
   (Still open: whether a death during Uniborg restarts Uniborg only.)
 - **Dominion's own enemies (Josh, 2026-12-24):** made up freely - many of
   Doc Terror's best-known machines don't fit inside the fortress.
+  **Concepts batch 1 approved (Josh, 2026-12-24; `docs/mockups/
+  enemies1_room.png`, `enemies1_board.png`, tools/citadel/enemy_mockups.py):**
+  the Traumatizer (player 3 at double width, green, 36 lines; the fifth
+  player for orange eyes, chest cone and muzzle flashes - both spare
+  sprites in its band), the clinger (player 3, violet, hangs on a cable
+  under a walkway, drops on a Centurion; shoot the cable to drop it), the
+  floor mine (characters, blinking light; shot, it blows up with any
+  sentry beside it) and the wall cannon (characters in a wall, a bolt
+  along its floor, muzzle flash first).
 - Source note: the list of Doc Terror's robot forces came via Gemini
   (Josh); it is used as inspiration only, under the naming rule.
 
