@@ -39,7 +39,7 @@ Storyline: TBD. Mission order may later depend on the story (TBD).
 |---|---|---|---|---|
 | Tidal Siege | Max Ray (sea) | Side-scrolling shooter (R-Type); bi-directional like Defender if feasible | Aquatic | One continuous level → Mako (boss) |
 | Stratosphere Strike | Ace McCloud (air) | Vertical scrolling shooter (1942) | Sky, not explicitly over water | One continuous level → flying command craft boss |
-| Desert Intercept | Jake Rockwell (land) + Shadow | Overhead run-and-gun (Commando / Front Line) | Desert: terrain, textures, colors | One continuous level → treaded robot boss |
+| Desert Intercept | Jake Rockwell (land) + Shadow | Overhead run-and-gun (Commando / Front Line) | Desert: terrain, textures, colors | One continuous level → Gog (boss) |
 | Dominion Descent | All three | Multi-room platformer (Montezuma's Revenge) | Doc Terror's underground HQ, Dominion | ~12–16 flip-screen rooms → Doc Terror |
 
 - **Desert Intercept:** Shadow accompanies Jake and can be sent to complete
@@ -1237,6 +1237,11 @@ plus a mission-specific twist.
   panther in gold armour plates (shoulders, haunches, legs, a gold collar),
   red eyes, white fangs, pink/purple missiles along its flanks and a
   purple launcher on its back. Prowls and pounces - a fast hunter.
+- **Boss: Gog** (Josh, 2026-12-24; ref `docs/reference/gog_1.png`, a
+  show still). A giant blocky grey robot - a tall slab of a body with a
+  narrow head-block on top and one red eye, square shoulders, long arms
+  ending in clawed hands; seen towering against a red sky. The stage's
+  final boss (replacing the treaded robot).
 
 ### Dominion Descent — all three on foot (platformer)
 - **Each Centurion's journey is linear: forward only, no backtracking**
@@ -1345,8 +1350,9 @@ third time, escalating per encounter) is retired.
     Siege's enemies. (The battle sharks are his robot-harnessed sharks.)
   - Stratosphere Strike (Ace): a heavy flying command craft that
     launches the jet drones of the level.
-  - Desert Intercept (Jake + Shadow): a giant treaded ground-assault
-    robot.
+  - Desert Intercept (Jake + Shadow): ~~a giant treaded ground-assault
+    robot.~~ **Gog** (Josh, 2026-12-24): the show's giant grey robot - see
+    Desert Intercept's enemies.
   Each boss is the "big version" of the mission's common enemy, so it
   can reuse that enemy's art style and behaviour code.
 - **Dominion Descent: two-stage boss battle (Decided, Josh).**
