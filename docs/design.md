@@ -1196,6 +1196,13 @@ plus a mission-specific twist.
 - **Feel:** underwater movement glides a little (water drag) and he drifts
   slowly up when idle (buoyancy); on the surface it's quick and bouncy.
 
+- **Enemy: the Seaborg** (Josh, 2026-12-24; refs `docs/reference/
+  seaborg_1-2.png`, show stills). A Doom Drone that swims at the surface:
+  a blue-grey whale-like hull with dark gill stripes on its rounded head,
+  orange-yellow jet intakes at the back, red-tipped missile pods on short
+  side arms and small red-tipped guns on jointed mounts. Leaves a wake;
+  comes in pairs or groups, firing red and white beams.
+
 ### Desert Intercept — Jake in Detonator (overhead run-and-gun, Commando)
 - **Main gun:** twin Freeze Ray cannons, rapid fire in the direction he
   faces; frozen enemies stop for a moment and shatter on a second hit.
