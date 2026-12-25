@@ -37,7 +37,7 @@ Storyline: TBD. Mission order may later depend on the story (TBD).
 
 | Operation | Hero | Style (reference) | Setting | Structure |
 |---|---|---|---|---|
-| Tidal Siege | Max Ray (sea) | Side-scrolling shooter (R-Type); bi-directional like Defender if feasible | Aquatic | One continuous level → robot shark boss |
+| Tidal Siege | Max Ray (sea) | Side-scrolling shooter (R-Type); bi-directional like Defender if feasible | Aquatic | One continuous level → Mako (boss) |
 | Stratosphere Strike | Ace McCloud (air) | Vertical scrolling shooter (1942) | Sky, not explicitly over water | One continuous level → flying command craft boss |
 | Desert Intercept | Jake Rockwell (land) + Shadow | Overhead run-and-gun (Commando / Front Line) | Desert: terrain, textures, colors | One continuous level → treaded robot boss |
 | Dominion Descent | All three | Multi-room platformer (Montezuma's Revenge) | Doc Terror's underground HQ, Dominion | ~12–16 flip-screen rooms → Doc Terror |
@@ -1202,6 +1202,13 @@ plus a mission-specific twist.
   orange-yellow jet intakes at the back, red-tipped missile pods on short
   side arms and small red-tipped guns on jointed mounts. Leaves a wake;
   comes in pairs or groups, firing red and white beams.
+- **Boss: Mako; enemy: battle sharks** (Josh, 2026-12-24; ref
+  `docs/reference/mako_battle_sharks_1.png`, comic art). Mako: a green
+  fish-man - finned crest and gills, yellow eyes, fanged mouth - in dark
+  grey armour with a big arm cannon; probably the stage's final boss
+  (replacing the earlier robot-shark boss). Battle sharks: real
+  light-blue sharks in grey harness bands with mounted gear on their
+  backs and flanks; they swim in schools.
 
 ### Desert Intercept — Jake in Detonator (overhead run-and-gun, Commando)
 - **Main gun:** twin Freeze Ray cannons, rapid fire in the direction he
@@ -1327,8 +1334,10 @@ third time, escalating per encounter) is retired.
 - **Missions 1–3 (Decided, Josh):** each ends in a fight with one of
   Doc Terror's specialised robot forces, matched to the environment.
   Which unit for which mission (Decided, Josh confirmed Claude's proposal):
-  - Tidal Siege (Max): a giant robot shark, the leader of the aquatic
-    drones Max fights through the level.
+  - Tidal Siege (Max): ~~a giant robot shark, the leader of the aquatic
+    drones Max fights through the level.~~ **Mako** (Josh, 2026-12-24,
+    "probably"): the show's green fish-man in grey armour - see Tidal
+    Siege's enemies. (The battle sharks are his robot-harnessed sharks.)
   - Stratosphere Strike (Ace): a heavy flying command craft that
     launches the jet drones of the level.
   - Desert Intercept (Jake + Shadow): a giant treaded ground-assault
