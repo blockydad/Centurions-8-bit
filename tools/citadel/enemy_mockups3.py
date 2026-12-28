@@ -32,35 +32,35 @@ def dbl_w(r8):                                  # player 3 at double width
 def dbl_h(rows_):                               # each art row 2 lines
     return [r for r in rows_ for _ in (0, 1)]
 
-PANTHER_PROWL = [dbl_w(r) for r in [     # one line per row (finer up and down)
-    ".X.X....",           # ears
-    ".XXX....",
-    "XXXX....",           # head (gold eye)
-    "XXXX....",
-    "XX.X...X",           # jaws open; tail tip
-    ".XXXXX.X",
-    ".XXXXXXX",           # back
-    "..XXXXX.",
-    "..XXXXX.",
-    "..XX.XX.",           # legs
+PANTHER_PROWL = [dbl_w(r) for r in [     # (Josh: taller, an arched back, the head
+    "....XX.X",           #  not so far above it) the arch; tail tip
+    "...XXXXX",
+    "X.XXXXXX",           # ear; head level with the shoulders
+    "XXXXXXXX",
+    "XXXXXXXX",
+    "XX.XXXXX",           # jaws open (gold eye above)
+    "X..XXXX.",
+    "...XXXX.",
+    "...X.XX.",
+    "..XX..X.",           # legs
+    "..X...X.",
     "..X...X.",
     "..X...X.",
     ".XX..XX.",
-    "........",
     "........",
     "........"]]
 PANTHER_POUNCE = [dbl_w(r) for r in [
     "........",
     "........",
+    ".....XX.",
+    "X..XXXXX",           # stretched out, back still arched
+    "XXXXXXXX",
+    "XXXXXXXX",
+    "XX.XXXXX",
+    "X...XXX.",
+    "X..X..XX",           # forelegs reaching, hind legs pushing off
+    "X.X....X",
     "........",
-    ".X.X....",
-    ".XXX....",
-    "XXXXX...",
-    "XX.XXXXX",           # jaws open, stretched out
-    ".XXXXXXX",
-    "X..XXX.X",
-    "X......X",
-    "X.......",
     "........",
     "........",
     "........",
@@ -73,31 +73,34 @@ def fifth(h, parts):
             for x in range(x0, x1 + 1):
                 out[y][x] = "X"
     return ["".join(r) for r in out]
-PANTHER_GOLD = fifth(16, [(2, 3, 2, 2),            # eye
-                          (4, 5, 5, 8),            # collar / shoulder plate
-                          (6, 7, 6, 7),
-                          (10, 11, 6, 8)])         # haunch plate
-PANTHER_GOLD_P = fifth(16, [(2, 3, 5, 5), (4, 5, 6, 8), (6, 7, 7, 7), (10, 11, 7, 8)])
+PANTHER_GOLD = fifth(16, [(2, 3, 3, 3),            # eye
+                          (6, 7, 3, 5),            # collar / shoulder plate
+                          (12, 13, 3, 4)])         # haunch plate
+PANTHER_GOLD_P = fifth(16, [(2, 3, 4, 4), (6, 7, 4, 6), (12, 13, 4, 5)])
 
-GROUNDBORG = dbl_h([dbl_w(r) for r in [
+GROUNDBORG = dbl_h([dbl_w(r) for r in [     # (Josh: the wheels a bigger share of him)
     ".X.XX.X.",           # shoulder guns, head top
-    ".X.XX.X.",
     "XXXXXXXX",
     "XX....XX",           # the chest screen (dark)
     "XX....XX",
     "XXX..XXX",
-    "XXXXXXXX",
-    "X.XXXX.X",
-    "X.XXXX.X",
+    "X.XXXX.X",           # arms
     "XX.XX.XX",           # claws
     "..XXXX..",
-    ".XXXXXX.",
-    "........"]])         # the wheels (fifth player)
-GB_ORANGE = fifth(26, [(0, 3, 23, 25), (6, 9, 23, 25), (12, 15, 23, 25),   # wheels (double-width missiles)
-                       (7, 8, 10, 10)])                                    # mouth light
+    ".XXXXXX.",           # the axle housing
+    "........",           # the wheels (fifth player), 10 lines
+    "........",
+    "........",
+    "........",
+    "........"]])[:28]
+GB_WHEEL = [(0, 3), (6, 9), (12, 15)]
+GB_ORANGE = fifth(28, [(x0, x1, 17, 26) for x0, x1 in GB_WHEEL] + [(7, 8, 5, 5)])
+# the wheels' hubs: a dark line across each (the missiles leave a gap)
+GB_ORANGE = [r if y not in (21, 22) else "".join("." if (x in (1, 2, 7, 8, 13, 14)) else ch for x, ch in enumerate(r))
+             for y, r in enumerate(GB_ORANGE)]
 
-PAN_Y = 22 * 8 - 13
-GB_Y = UPPER * 8 - 26
+PAN_Y = 22 * 8 - 14
+GB_Y = UPPER * 8 - 27
 s = Screen(rows, dict(STD), [(GB_Y // 8, {"PF3": 0x28}), (UPPER + 1, {"PF3": 0x1C}),
                              (22, {"PF3": STD["PF3"]})])
 s.hero(18, 22 * 8 - 20, "Jake", "aim")
@@ -109,8 +112,8 @@ s.p3.append((96, GB_Y, GB_ORANGE, 0x28))
 room = s.render()
 
 s2 = Screen(rows, dict(STD), [(PAN_Y // 8, {"PF3": 0x1C}), (22, {"PF3": STD["PF3"]})])
-s2.p3.append((60, PAN_Y - 5, PANTHER_POUNCE, 0x04))
-s2.p3.append((60, PAN_Y - 5, PANTHER_GOLD_P, 0x1C))
+s2.p3.append((60, PAN_Y - 6, PANTHER_POUNCE, 0x04))
+s2.p3.append((60, PAN_Y - 6, PANTHER_GOLD_P, 0x1C))
 pounce = s2.render()
 
 try:
@@ -134,15 +137,15 @@ def card(im, title, text, w=520):
     d.multiline_text((10, im.height + 38), "\n".join(lines), fill=(190, 190, 200), font=F2, spacing=4)
     return c
 
-c1 = card(pair(zoom(room, (92, PAN_Y - 4, 116, 22 * 8 + 2), 4), zoom(pounce, (56, PAN_Y - 4, 80, 22 * 8 + 2), 4)),
+c1 = card(pair(zoom(room, (92, PAN_Y - 4, 116, 22 * 8 + 2), 4), zoom(pounce, (56, PAN_Y - 8, 80, 22 * 8 - 2), 4)),
           "Cybervore Panther: prowl / pounce",
-          "13 lines tall, 16 long (Jake 20 tall): low and long. Charcoal body - true black would vanish on the "
+          "14 lines tall, 16 long (Jake 20 tall), its back arched. Charcoal body - true black would vanish on the "
           "room's black - with gold collar, shoulder and haunch plates and a gold eye (the second colour; "
           "its red eye and pink missiles would need a third). Prowls a floor, then springs at a "
           "Centurion in a long, low pounce. 3 hits.", w=540)
 c2 = card(zoom(room, (90, GB_Y - 4, 118, UPPER * 8 + 2), 4), "Groundborg",
-          "26 lines tall (between Jake's 20 and the Traumatizer's 36). Grey, front-on, rolling "
-          "on its orange wheels (three show), orange mouth light; the chest screen is dark - its "
+          "27 lines tall (between Jake's 20 and the Traumatizer's 36), a third of it wheels. Grey, front-on, "
+          "rolling on its big orange wheels (three show, dark hubs), orange mouth light; the chest screen is dark - its "
           "green waveform and yellow eyes would need more colours. Rolls back and forth, firing "
           "from its shoulder guns. 4 hits.", w=540)
 board = Image.new("RGB", (c1.width + c2.width + 30, max(c1.height, c2.height) + 20), (16, 16, 22))
