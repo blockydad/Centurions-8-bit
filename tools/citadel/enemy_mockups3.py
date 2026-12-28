@@ -33,13 +33,12 @@ def dbl_h(rows_):                               # each art row 2 lines
     return [r for r in rows_ for _ in (0, 1)]
 
 PANTHER_PROWL = [dbl_w(r) for r in [     # (Josh: taller, an arched back, the head
-    "....XX.X",           #  not so far above it) the arch; tail tip
-    "...XXXXX",
-    "X.XXXXXX",           # ear; head level with the shoulders
+    "....XX.X",           #  not so far above it; a cat's face, not a long snout)
+    ".X.XXXXX",           # ear; the arch; tail tip
+    "XXXXXXXX",           # brow and nose (gold eye)
     "XXXXXXXX",
-    "XXXXXXXX",
-    "XX.XXXXX",           # jaws open (gold eye above)
-    "X..XXXX.",
+    ".XXXXXXX",           # the open mouth
+    "X.XXXXX.",           # lower jaw
     "...XXXX.",
     "...X.XX.",
     "..XX..X.",           # legs
@@ -48,18 +47,19 @@ PANTHER_PROWL = [dbl_w(r) for r in [     # (Josh: taller, an arched back, the he
     "..X...X.",
     ".XX..XX.",
     "........",
+    "........",
     "........"]]
 PANTHER_POUNCE = [dbl_w(r) for r in [
     "........",
     "........",
-    ".....XX.",
-    "X..XXXXX",           # stretched out, back still arched
+    ".X...XX.",           # ear; the arch
+    "XXX.XXXX",
     "XXXXXXXX",
-    "XXXXXXXX",
-    "XX.XXXXX",
-    "X...XXX.",
-    "X..X..XX",           # forelegs reaching, hind legs pushing off
-    "X.X....X",
+    ".XXXXXXX",           # the open mouth
+    "X.XXXXX.",
+    "...X..XX",           # forelegs reaching, hind legs pushing off
+    "..X....X",
+    ".X......",
     "........",
     "........",
     "........",
@@ -73,10 +73,10 @@ def fifth(h, parts):
             for x in range(x0, x1 + 1):
                 out[y][x] = "X"
     return ["".join(r) for r in out]
-PANTHER_GOLD = fifth(16, [(2, 3, 3, 3),            # eye
+PANTHER_GOLD = fifth(16, [(2, 3, 2, 2),            # eye
                           (6, 7, 3, 5),            # collar / shoulder plate
                           (12, 13, 3, 4)])         # haunch plate
-PANTHER_GOLD_P = fifth(16, [(2, 3, 4, 4), (6, 7, 4, 6), (12, 13, 4, 5)])
+PANTHER_GOLD_P = fifth(16, [(2, 3, 3, 3), (6, 7, 4, 6), (12, 13, 4, 5)])
 
 GROUNDBORG = dbl_h([dbl_w(r) for r in [     # (Josh: the wheels a bigger share of him)
     ".X.XX.X.",           # shoulder guns, head top
@@ -93,10 +93,13 @@ GROUNDBORG = dbl_h([dbl_w(r) for r in [     # (Josh: the wheels a bigger share o
     "........",
     "........",
     "........"]])[:28]
-GB_WHEEL = [(0, 3), (6, 9), (12, 15)]
-GB_ORANGE = fifth(28, [(x0, x1, 17, 26) for x0, x1 in GB_WHEEL] + [(7, 8, 5, 5)])
-# the wheels' hubs: a dark line across each (the missiles leave a gap)
-GB_ORANGE = [r if y not in (21, 22) else "".join("." if (x in (1, 2, 7, 8, 13, 14)) else ch for x, ch in enumerate(r))
+# (Josh: one continuous orange apparatus with three holes) the four
+# missiles side by side at double width cover all 16 px; the holes are
+# bits left out. (Their 2 px steps put the middle hole at 4 px - the
+# outer two 2 px.)
+GB_ORANGE = fifth(28, [(0, 15, 17, 26), (7, 8, 5, 5)])
+GB_ORANGE = [r if y not in (20, 21, 22, 23) else
+             "".join("." if x in (2, 3, 6, 7, 8, 9, 12, 13) else ch for x, ch in enumerate(r))
              for y, r in enumerate(GB_ORANGE)]
 
 PAN_Y = 22 * 8 - 14
@@ -145,7 +148,7 @@ c1 = card(pair(zoom(room, (92, PAN_Y - 4, 116, 22 * 8 + 2), 4), zoom(pounce, (56
           "Centurion in a long, low pounce. 3 hits.", w=540)
 c2 = card(zoom(room, (90, GB_Y - 4, 118, UPPER * 8 + 2), 4), "Groundborg",
           "27 lines tall (between Jake's 20 and the Traumatizer's 36), a third of it wheels. Grey, front-on, "
-          "rolling on its big orange wheels (three show, dark hubs), orange mouth light; the chest screen is dark - its "
+          "rolling on one big orange wheel housing with three holes, orange mouth light; the chest screen is dark - its "
           "green waveform and yellow eyes would need more colours. Rolls back and forth, firing "
           "from its shoulder guns. 4 hits.", w=540)
 board = Image.new("RGB", (c1.width + c2.width + 30, max(c1.height, c2.height) + 20), (16, 16, 22))
