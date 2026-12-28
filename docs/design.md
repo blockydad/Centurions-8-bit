@@ -1343,6 +1343,20 @@ plus a mission-specific twist.
   background cheaply; only the active hero is a full sprite.
 
 ### The first 12 rooms (Proposed, Claude, 2026-12-24 - for Josh)
+**Josh on the A1-A4 mock-ups (2026-12-27) - rules every room must meet
+before Josh sees it (Claude checks them itself):**
+- Nothing placed where it makes no sense: no wall gun in a lift shaft or
+  on anything that isn't a wall; no prop (crusher, mine, switch) there
+  only for convenience - each needs a reason to be in the room.
+- The energy barrier is always red. (A1's was grey: rooms with lifts set
+  PF2 to the machinery grey, and the barrier is drawn in PF2 - a real
+  conflict, to be fixed in the engine, not only in mock-ups.)
+- No hazard or enemy near where a Centurion comes in (the cushion rule
+  holds for mines and cannons too).
+- No pointless hazards: live floor that nobody can reach or fall onto is
+  just decoration in the way - leave it out.
+- Fights need room: a big enemy gets a stretch it can move on and the
+  Centurion space to meet it at range - never a landing on top of it.
 Four rooms per Centurion, harder room by room (normal difficulty). Rooms
 1-2 of each path need no melee; 3-4 bring in his melee move. Each path's
 room 4 ends on a big machine from the show. Every sentry trap appears
