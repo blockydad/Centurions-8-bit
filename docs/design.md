@@ -1474,7 +1474,11 @@ third time, escalating per encounter) is retired.
   enemies3_board.png`, tools/citadel/enemy_mockups3.py):** player 3 at
   double width (charcoal, 14 lines, arched back, a cat's face, open mouth)
   plus the fifth player (gold eye, collar/shoulder and haunch plates);
-  prowl and pounce frames. (The Groundborg: still in mock-ups.)
+  prowl and pounce frames.
+  **The Groundborg approved (Josh, 2026-12-27; same files):** player 3 at
+  double width (grey, front-on, 28 lines: shoulder guns, dark chest
+  screen, clawed arms) on three solid orange wheels (missiles at double
+  width, 4 px each, 5 lines), an orange mouth light (the fifth player).
   Exception (Josh, 2026-12-24): a raised platform away from the walls is
   fine with a door in the back wall behind it - it reads as a landing
   fixed to the back wall.
