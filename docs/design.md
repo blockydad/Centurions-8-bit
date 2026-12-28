@@ -1351,10 +1351,15 @@ on a death until then). No unsupported platforms (walls, supports, hung
 from the ceiling, or a door behind). Mock-ups of every room before code.
 
 Ace (agile; the hop kick crosses wide gaps, kicks sentries over):
-- **A1 The drop shaft.** Play starts here: Ace's door slams behind him,
-  high on the left. Down three levels by two lifts; two drones on the
-  way; a wall cannon guards the floor. Exit (bottom right) when both
-  drones are down. Teaches lifts, shooting, ducking a cannon bolt.
+- **A1 The lift shaft.** Play starts here: Ace's door slams behind him.
+  (Doors are at floor level, as the engine has them - so not a drop
+  shaft.) A bulkhead blocks the floor: a lift up beside it, a drone over
+  its top, three steps down its far side, a drone by the exit; a wall
+  cannon in the bulkhead fires back at the door. Exit when both drones
+  are down. Teaches lifts, shooting, ducking a cannon bolt.
+  (Mock-ups of A1-A4: `docs/mockups/ace_rooms.png`; maps in
+  tools/citadel/ace_rooms_draft.py, checked with reach.py: A1-A2 need no
+  kick, A3-A4 can't be done without it.)
 - **A2 The mine gallery.** Two long levels joined by stairs; floor mines
   along the lower one; a hover probe overhead. A sentry patrols past a
   mine: shoot the mine as it passes (trap: the mine). Exit when the
