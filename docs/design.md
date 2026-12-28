@@ -1470,6 +1470,11 @@ third time, escalating per encounter) is retired.
   walkway or ledge is visibly held up - joined to a wall, on supports or
   hung from the ceiling - and never a sentry on an unexplained floating
   one. (The mock-ups' free-floating walkways were only for show.)
+  **The Cybervore Panther approved (Josh, 2026-12-27; `docs/mockups/
+  enemies3_board.png`, tools/citadel/enemy_mockups3.py):** player 3 at
+  double width (charcoal, 14 lines, arched back, a cat's face, open mouth)
+  plus the fifth player (gold eye, collar/shoulder and haunch plates);
+  prowl and pounce frames. (The Groundborg: still in mock-ups.)
   Exception (Josh, 2026-12-24): a raised platform away from the walls is
   fine with a door in the back wall behind it - it reads as a landing
   fixed to the back wall.
