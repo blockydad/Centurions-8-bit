@@ -88,27 +88,23 @@ GROUNDBORG = dbl_h([dbl_w(r) for r in [     # (Josh: the wheels a bigger share o
     "XX.XX.XX",           # claws
     "..XXXX..",
     ".XXXXXX.",           # the axle housing
-    "........",           # the wheels (fifth player), 8 lines
+    "........",           # the wheels (fifth player), 10 lines
     "........",
     "........",
     "........",
-    "........"]])[:27]
+    "........"]])[:28]
 
-# (Josh: three wheels again, spaced, each wider) three missiles at quad
-# width: 8 px each (two 4 px halves), 2 px apart - a wheelbase wider than
-# the body; the fourth missile the mouth light. A hub hole can't be
-# centred in a quad missile (its halves are 4 px), so the wheels are solid.
-GB_W = 32
-def gb_fifth():
-    out = [["."] * GB_W for _ in range(28)]
-    for x0 in (2, 12, 22):                    # (8 px left of the body's x)
-        for y in range(19, 27):
-            for x in range(x0, x0 + 8):
-                out[y][x] = "X"
-    for y in (5,):
-        for x in (15, 16): out[y][x] = "X"
-    return ["".join(r) for r in out]
-GB_ORANGE = gb_fifth()
+# (Josh: back to the oblong wheels, evenly spaced, equal holes in the
+# middle) three missiles at double width, 4 px each, at 0, 6 and 12; 10
+# lines tall. A double-width missile's bits are 2 px halves, so it can't
+# leave its own middle 2 px dark - the holes come from player 3 instead:
+# the body sits 1 px right of the wheels, so its 2 px columns fall on each
+# wheel's middle, and in 4 lines across the wheels it draws a hub there
+# (player 3 is over the fifth player). The holes are the body's grey.
+GB_ORANGE = fifth(28, [(0, 3, 17, 26), (6, 9, 17, 26), (12, 15, 17, 26), (7, 8, 5, 5)])
+GROUNDBORG = list(GROUNDBORG)
+for y in range(20, 24):                       # hubs: body columns 0, 3, 6 (1 px left of the wheels' middles)
+    GROUNDBORG[y] = "".join("X" if x // 2 in (0, 3, 6) else "." for x in range(16))
 
 PAN_Y = 22 * 8 - 14
 GB_Y = UPPER * 8 - 27
@@ -118,8 +114,8 @@ s.hero(18, 22 * 8 - 20, "Jake", "aim")
 s.hero(22, UPPER * 8 - 20, "Max", "aim")
 s.p3.append((96, PAN_Y, PANTHER_PROWL, 0x04))
 s.p3.append((96, PAN_Y, PANTHER_GOLD, 0x1C))
-s.p3.append((96, GB_Y, GROUNDBORG, 0x08))
-s.p3.append((96 - 8, GB_Y, GB_ORANGE, 0x28))
+s.p3.append((96, GB_Y, GB_ORANGE, 0x28))          # (drawn first: player 3 is over it)
+s.p3.append((97, GB_Y, GROUNDBORG, 0x08))
 room = s.render()
 
 s2 = Screen(rows, dict(STD), [(PAN_Y // 8, {"PF3": 0x1C}), (22, {"PF3": STD["PF3"]})])
@@ -154,12 +150,12 @@ c1 = card(pair(zoom(room, (92, PAN_Y - 4, 116, 22 * 8 + 2), 4), zoom(pounce, (56
           "room's black - with gold collar, shoulder and haunch plates and a gold eye (the second colour; "
           "its red eye and pink missiles would need a third). Prowls a floor, then springs at a "
           "Centurion in a long, low pounce. 3 hits.", w=540)
-c2 = card(zoom(room, (84, GB_Y - 4, 124, UPPER * 8 + 2), 3), "Groundborg",
+c2 = card(zoom(room, (90, GB_Y - 4, 118, UPPER * 8 + 2), 4), "Groundborg",
           "27 lines tall (between Jake's 20 and the Traumatizer's 36). Grey, front-on, on three "
-          "wide orange wheels (8 px each, 8 lines tall), 2 px apart - a wheelbase wider than its "
-          "body. The wheels are solid: at this width a hub hole can't sit in the middle. Orange "
-          "mouth light; the chest screen dark. Rolls back and forth, firing from its shoulder "
-          "guns. 4 hits.", w=540)
+          "evenly spaced orange wheels, 4 px wide and 10 lines tall, each with an equal hub hole in "
+          "the middle - grey, the body's colour (the only way to centre it on this hardware). Orange "
+          "mouth light; the chest screen dark. Rolls back and forth, firing from its shoulder guns. "
+          "4 hits.", w=540)
 board = Image.new("RGB", (c1.width + c2.width + 30, max(c1.height, c2.height) + 20), (16, 16, 22))
 board.paste(c1, (10, 10)); board.paste(c2, (c1.width + 20, 10))
 board.save(os.path.join(OUT, "enemies3_board.png"))
